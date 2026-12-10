@@ -42,6 +42,10 @@ name); with a valid `progress` the renderer draws a bar and a "Step N of M · Ne
 `oneos_boot_begin` removes both files. With `ONEOS_BOOT_HOME` unset nothing here changes for an Android guest
 (it never writes `progress`, so its screen is as before).
 
+The `0.5.155` APK shipped an older renderer that rejected the iOS invocation's third argument before
+creating a layer. Build `OneOSBootStatus.dex` from the checked-in Java source when changing the renderer
+or its invocation. The rebuilt renderer accepted the three arguments and posted the boot screen on SM-S731B.
+
 Run `python3 scripts/test-boot-status.py` for the event parser and cleanup tests.
 The owner verified both entry and return on the physical Fold8 with the
 0.4.38 debug host/stage pair, including the retained return frame. That pair
