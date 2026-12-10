@@ -40,7 +40,7 @@ Android target. The package's version must be above the staged one so the app of
 | Release | Base | Contents | Tested |
 |---|---|---|---|
 | `v0.1.73` | OneiOS 0.1.72 | the Galaxy S25 FE host row; the app's iOS card fix; releases from this repository | release check passed; package files equal to OneiOS 0.1.72's except the S25 FE profile; booted on the S25 FE to the lock screen and returned in place (it has the 5-second display stall the CFMS stand-in fixes) |
-| `v0.1.74` | OneiOS 0.1.72 | the CFMS stand-in in the display helper (no 5-second display stalls); OneOS app 0.5.156 (boot screen fix) | release check passed; the display helper and app booted on the S25 FE (lock screen, posts under 4 ms, return in place); the package itself not booted |
+| `v0.1.74` | OneiOS 0.1.72 | the CFMS stand-in in the display helper (no 5-second display stalls); OneOS app 0.5.156 (boot screen fix) | release check passed; the published package booted on the S25 FE to the lock screen (CFMS stand-in registered, 195 posts in 10 s) and returned in place |
 
 ## What a release is
 
