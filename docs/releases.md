@@ -1,4 +1,5 @@
 # Releases
+
 ## obviouslydarwin releases
 
 obviouslydarwin publishes its own releases on `obviouslyvoid/obviouslydarwin`. The OneOS app (branch `app`) reads
@@ -10,6 +11,10 @@ runtime packages, kernels and app updates from there (`OneiosReleases.REPO`) and
 | `oneios-runtime-VERSION-arm64.tar.zst` (+ `.sha256`) | `oneios-tool build package VERSION` on this repository |
 | `oneios-tool-VERSION-android-arm64` (+ `.sha256`) | the same run |
 | `OneOS-oneios-VERSIONNAME-debug.apk` (+ `.sha256`) | `app/`: `scripts/build-guest-manager.sh --debug`, then `./gradlew assembleFullDebug` |
+
+OneOS `0.5.155` bundled a boot-screen DEX that rejected the iOS supervisor's third argument. The rebuilt
+DEX in a full debug build of `0.5.156` posted the boot screen on SM-S731B.
+[App boot screen documentation](../app/docs/boot-status.md).
 
 The Android side of the package is built from this repository. The iOS-side parts are not built here (they need
 Apple's iOS toolchain): they are OneiOS's prebuilt files from the OneiOS release the fork is based on, passed to
