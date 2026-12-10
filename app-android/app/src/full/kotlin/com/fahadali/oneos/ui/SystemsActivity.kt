@@ -586,10 +586,12 @@ class SystemsFragment : Fragment() {
         val prep = PrepareJob.state
         val picked = SessionPrefs.picked(ctx)
         val jobsBusy = prep.busy || LaunchJob.state.busy || LogJob.state.busy || OldStagesJob.state.busy || com.fahadali.oneos.session.RemoveJob.state.busy
-        // PrepareJob reports every few MB: redraw only when something on the cards changes.
+        // PrepareJob reports every few MB: redraw only when something on the cards changes. The device list is on the
+        // cards too (it offers the iOS card): without it here, the list arriving after the first draw changed nothing.
         val key = listOf(
             p?.id, profileRead, check.busy, check.result?.at, prep.phase, prep.image?.id,
             picked?.uri, picked?.sha256, jobsBusy, resources.configuration.screenWidthDp,
+            com.fahadali.oneos.session.OneiosDevices.state.devices, facts?.model, facts?.socProps?.model,
         )
         if (key == lastKey && root.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel).adapter != null) return
         lastKey = key
