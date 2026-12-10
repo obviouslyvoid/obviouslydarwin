@@ -501,7 +501,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (tag == null) {
             return OneiosAppReleases.recent(body)
                 .getOrElse { throw Failed(it.message ?: "could not read the releases") }
-                .runtime ?: throw Failed("No recent OneiOS release has a runtime package.")
+                .runtime ?: throw Failed("No recent obviouslydarwin release has a runtime package.")
         }
         return OneiosReleases.parse(body).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
     }
@@ -576,7 +576,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      * (no staging), compares its kernel for the staged set's build (`kernel`,
      * or its `kernels[]` entry for iOS 27.2.1) with the staged one.
      */
-    fun checkKernel(ctx: Context) = job(ctx, Phase.CHECKING, OneiosFlow.Job.CHECK, "Looking for a newer OneiOS kernel…") { app ->
+    fun checkKernel(ctx: Context) = job(ctx, Phase.CHECKING, OneiosFlow.Job.CHECK, "Looking for a newer obviouslydarwin kernel…") { app ->
         val line = try {
             checkKernelNow(app)
         } catch (e: Failed) {

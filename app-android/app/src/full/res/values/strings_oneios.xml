@@ -19,7 +19,7 @@
     <!-- Set up iOS 27: the steps, as Setting up shows an Android system's. -->
     <string name="oneios_setup_title">Set up iOS 27</string>
     <string name="oneios_step_runtime">Get the obviouslydarwin runtime</string>
-    <string name="oneios_step_runtime_about">Holds xnuhost, the program that runs iOS. From OneiOS\'s releases, or your own file.</string>
+    <string name="oneios_step_runtime_about">Holds xnuhost, the program that runs iOS. From obviouslydarwin\'s releases, or your own file.</string>
     <string name="oneios_step_image">Make your iOS image</string>
     <string name="oneios_step_image_about">This phone downloads iOS from Apple (iOS 27.0.1, tested, or iOS 27.2.1, not booted yet) and builds the image itself. Or use an image set you already have.</string>
     <string name="oneios_step_data">iOS\'s own data</string>
@@ -38,7 +38,7 @@
     <!-- The runtime and image choices (OneiosActions.askRuntime, askImage): the recommended way first, each with its line. -->
     <string name="oneios_runtime_choose_title">Where should the runtime come from?</string>
     <string name="oneios_runtime_choice_download">Download the latest release</string>
-    <string name="oneios_runtime_choice_download_line">Recommended. From OneiOS on GitHub: only OneiOS\'s own code.</string>
+    <string name="oneios_runtime_choice_download_line">Recommended. From obviouslydarwin on GitHub: only obviouslydarwin\'s own code.</string>
     <string name="oneios_runtime_choice_tag">Download an older release</string>
     <string name="oneios_runtime_choice_tag_line">By its tag, such as v0.1.13</string>
     <string name="oneios_runtime_choice_file">Use a runtime file I have</string>
@@ -154,10 +154,10 @@
     <string name="oneios_check_stop_line">Stops asking root. Nothing on this phone changes.</string>
     <string name="oneios_checks_elapsed">%1$d s of at most %2$d s</string>
     <string name="oneios_runtime_none_title">No runtime on this phone yet</string>
-    <string name="oneios_runtime_none">It holds xnuhost, the program that runs iOS, and comes from OneiOS\'s releases.</string>
+    <string name="oneios_runtime_none">It holds xnuhost, the program that runs iOS, and comes from obviouslydarwin\'s releases.</string>
     <string name="oneios_runtime_details">xnuhost at %1$s · session ABI %2$s (this OneOS: %3$s) · boots image format %4$s</string>
-    <string name="oneios_runtime_download">Download from OneiOS\'s releases</string>
-    <string name="oneios_runtime_download_line">The latest release. Only OneiOS\'s own code.</string>
+    <string name="oneios_runtime_download">Download from obviouslydarwin\'s releases</string>
+    <string name="oneios_runtime_download_line">The latest release. Only obviouslydarwin\'s own code.</string>
     <string name="oneios_runtime_other">Other ways to get it</string>
     <string name="oneios_runtime_other_line">An older release by its tag, or a runtime file you have</string>
     <string name="oneios_runtime_tag">Download an older release</string>
@@ -181,7 +181,7 @@
     <string name="oneios_kernel_cache_yes">Apple\'s kernelcache is on this phone</string>
     <string name="oneios_kernel_cache_no">Apple\'s kernelcache comes with the next update</string>
     <string name="oneios_kernel_check">Check for a newer kernel</string>
-    <string name="oneios_kernel_check_line">The latest OneiOS release\'s runtime kernel against the staged one</string>
+    <string name="oneios_kernel_check_line">The latest obviouslydarwin release\'s runtime kernel against the staged one</string>
     <string name="oneios_kernel_kernelcache">I have the kernelcache file (optional)</string>
     <string name="oneios_kernel_kernelcache_line">Only without a network: the kernelcache.macho a PC wrote. Update the kernel gets it from Apple itself</string>
     <string name="oneios_kernel_update">Update the kernel</string>
@@ -262,7 +262,7 @@
     <string name="oneios_checks_runtime">Using the tools of obviouslydarwin runtime %1$s</string>
     <string name="oneios_checks_no_runtime">No obviouslydarwin runtime on this phone</string>
     <string name="oneios_checks_no_runtime_line">The checks are tools that come in the runtime. Download it first.</string>
-    <string name="oneios_checks_download_line">The latest release. Only OneiOS\'s own code.</string>
+    <string name="oneios_checks_download_line">The latest release. Only obviouslydarwin\'s own code.</string>
     <string name="oneios_checks_session_open">An iOS session is open. The checks only run beside One UI.</string>
     <string name="oneios_checks_session_returning">Finishing return to One UI. The checks unlock in a few seconds.</string>
     <string name="oneios_checks_problem">Could not ask root</string>

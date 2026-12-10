@@ -17,7 +17,7 @@ data class OneiosAppRelease(
     val sha256Url: String,
 ) {
     /** The [AppUpdate] the updater downloads and checks, once the `.sha256` file was read. */
-    fun update(sha256: String): AppUpdate = AppUpdate(versionCode, versionName, url, bytes, sha256.lowercase(), notes = "OneiOS release $tag")
+    fun update(sha256: String): AppUpdate = AppUpdate(versionCode, versionName, url, bytes, sha256.lowercase(), notes = "obviouslydarwin release $tag")
 }
 
 object OneiosAppReleases {
