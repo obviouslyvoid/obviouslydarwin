@@ -123,6 +123,12 @@ use git branches.
   with `read:packages` for the One UI design libraries (`GH_PACKAGES_USER`, `GH_PACKAGES_TOKEN`, e.g. from
   `gh auth token`). Build the guest manager first: `scripts/build-guest-manager.sh --debug`, then
   `./gradlew assembleFullDebug` in `app-android/`.
+- The Android runtime (`oneios-tool build runtime STAGE`) needs the NDK at `~/Android/Sdk/ndk/28.2.13676358`, the
+  Rust targets `aarch64-linux-android` and `aarch64-unknown-none`, the pinned GPU renderer
+  (`scripts/setup/get-references.sh virglrenderer`, into `external/`), and `javac` on `PATH` (the same local JDK 21)
+  for the display helper's dex.
+- Check a new `xnuhost` on the phone without staging it: push it to a temporary path and run
+  `xnuhost --host-info` as root; it prints the host row it picks (`device=galaxy-s25-fe`). Delete the copy after.
 - No qemu boots to check a change: the phone is the test.
 
 ## The phone

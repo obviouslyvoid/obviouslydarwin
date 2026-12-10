@@ -47,6 +47,14 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 An earlier unbooted S25 FE row is in the fork `i72882055-beep/OneiOS` (`d18be2a`, `docs/forks.md`); this row
 starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measured facts and the tighter match.
 
+## Verified on the phone
+
+- `[F]` A runtime built from this repository (`oneios-tool build runtime`, NDK 28.2) picks this row on the
+  SM-S731B: `xnuhost --host-info` prints `device=galaxy-s25-fe takeover=no (matched by ro.product.model=SM-S731B)`
+  (2026-12-10). Nothing staged, no session.
+- `[F]` The OneOS app (branch `app`) shows the "iOS 27 (obviouslydarwin)" card on this phone, offered by this row in
+  `devices.json` fetched from this repository's `main`.
+
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
