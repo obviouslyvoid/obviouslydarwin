@@ -157,7 +157,7 @@ latter: every check is one atomic load.
 ## build kit: the SAPD kit release archive (2026-12-10)
 
 `oneios-tool build kit VERSION [--out DIR] [--work DIR] [--sapd DIR] [--helpers DIR] [--jobs N]` builds, checks and
-packs the SAPD kit the phone fetches without a PC (docs/releases.md, "The SAPD kit"): `sapd-kit-<VERSION>.tar.zst`
+packs the SAPD kit the phone fetches without a PC (docs/history.md#releases, "The SAPD kit"): `sapd-kit-<VERSION>.tar.zst`
 and its `.sha256` in `--out` (default `out/kit/<VERSION>`), with the builders' output, the stage, the members list
 and the tar in `--work` (default `<out>/work`).
 
@@ -4298,7 +4298,7 @@ oneios-tool sapd kit-fetch --out DIR [--release TAG]
                                             #  file, then `@@KIT placed: N files`; `@@KIT none: WHY` (exit 0, nothing
                                             #  written) when no kit release is published; `@@KIT error: WHY` (exit 1); exit 3
                                             #  for a wrong command line. The result is the `--kit DIR` of `image sapd-place`
-                                            #  (docs/releases.md, "The SAPD kit"; docs/sapd.md)
+                                            #  (docs/history.md#releases, "The SAPD kit"; docs/sapd.md)
 oneios-tool kernel gen fairplay             # the kernel-side archive (liboneiosfairplay.a): the FairPlayIOKit
                                             #  IOService + user client of series 0118; built by kernel/build-hosted.sh
 ```

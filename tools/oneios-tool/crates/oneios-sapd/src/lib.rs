@@ -546,7 +546,7 @@ fn run(o: &Opts) -> Result<()> {
 mod tests;
 
 /// `oneios-tool sapd kit-fetch`: the SAPD kit and Apple's four pinned SAP files into an empty folder on the phone
-/// (docs/releases.md, "The SAPD kit").
+/// (docs/history.md#releases, "The SAPD kit").
 pub mod kit;
 #[cfg(test)]
 mod kit_tests;

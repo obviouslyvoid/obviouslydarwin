@@ -293,7 +293,7 @@ fn main() {
         std::process::exit(oneios_sapd::main(&args[3..]));
     }
     // `sapd kit-fetch` (oneios-sapd kit): the SAPD kit and Apple's four pinned SAP files into an empty directory
-    // on the phone (docs/releases.md, "The SAPD kit")
+    // on the phone (docs/history.md#releases, "The SAPD kit")
     if args.get(1).map(String::as_str) == Some("sapd") && args.get(2).map(String::as_str) == Some("kit-fetch") {
         std::process::exit(oneios_sapd::kit_transfer::main(&args[3..]));
     }

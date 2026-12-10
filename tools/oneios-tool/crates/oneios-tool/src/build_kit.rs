@@ -1,5 +1,5 @@
 //! `oneios-tool build kit VERSION --out DIR [--work DIR] [--sapd DIR] [--helpers DIR]`: the SAPD kit the phone
-//! fetches without a PC (docs/releases.md, "The SAPD kit"), as `sapd-kit-<VERSION>.tar.zst` with its `.sha256`.
+//! fetches without a PC (docs/history.md#releases, "The SAPD kit"), as `sapd-kit-<VERSION>.tar.zst` with its `.sha256`.
 //!
 //! It is the release lane's kit build, in Rust: the two builders are run as they always were (`build guest sapd
 //! --component ios,inject` for the phone signer and the inject and compatibility dylibs, no host binary and no

@@ -1055,7 +1055,7 @@ does not include standalone `sapd-ios`, the separate FairPlay userspace bridge, 
 Four commands of the staged runtime's `bin/oneios-tool` run as root on the phone, without a PC: the status report
 the app shows, the two placings that write an image set's boot add-on, and the kit fetch between them
 ([tools/oneios-tool/README.md](../tools/oneios-tool/README.md), "ios" and "sapd kit-fetch";
-[releases.md](releases.md), "The SAPD kit"; [sapd.md](sapd.md)).
+[history.md](history.md#releases), "The SAPD kit"; [sapd.md](sapd.md)).
 
 ```sh
 S=/data/local/tmp/oneios
@@ -1292,7 +1292,7 @@ switch verb hands the app's versionCode to xnuhost's `versions:` line (`ONEIOS_A
 Gradle tests on the build laptop (`./gradlew test`): 717, 0 failures) on `4416d6f` (issue 75: Make iOS image names
 its profile) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `docs/devices/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b` (2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged, `925a978`, version 0.5.65 (194); the core:root tests take `head -c 0` on a Mac; before it `43fc1b3`: upstream OneOS 0.5.31 merged; Update the kernel fetches Apple's kernelcache on the phone; Make iOS image builds the whole set on a fresh phone;
 the pairing files without Python, kb format 2, 2026-11-22; the shared debug key; a quick status that names its steps and stops after 20 s without root, the setup steps on iOS 27's page, clearer runtime and image choices, live hardware-check output; a check blocked by another job waits visibly). CI does not use the recorded commit: every build takes the head of `oneios` (`git submodule update --init
---remote app`, [releases.md](releases.md) "CI and releases"). Nothing of OneiOS walks into `app/`:
+--remote app`, [history.md](history.md#releases) "CI and releases"). Nothing of OneiOS walks into `app/`:
 `git ls-files` (the CI checks, the host-test loop, `check-tracked-files.sh`) lists it as one entry, the runtime
 package takes `runtime/`, `kernel/` and `LICENSE` only, and the runtime job never checks it out.
 

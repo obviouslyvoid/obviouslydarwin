@@ -83,3 +83,9 @@ The upstream to-do list.
 ## xclipse-test-candidate
 
 How to build and test the Xclipse RadeonSI test candidate (A56 / A57) from upstream PR #155.
+
+## releases
+
+The upstream maintainer's release runbook and log, removed from `releases.md`: CI and releases, the kernel in a
+release, the SAPD kit, building a package on a Mac, how the OneOS fork consumes a package, the list of OneiOS releases
+and the steps of cutting one. Read it with `git show 410e546:docs/releases.md`.

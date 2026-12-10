@@ -1,4 +1,4 @@
-# OneiOS's one workflow (docs/releases.md, "CI and releases"): fast static checks, parallel host tests and runtime
+# OneiOS's one workflow (docs/history.md#releases, "CI and releases"): fast static checks, parallel host tests and runtime
 # packaging, and the OneOS app (the fork, submodule app/) built only when app/ changes or on a release.
 #
 #   plan ──┬── checks       (ubuntu-24.04, ~20s) submodule guard, tracked-files, invariants, bash -n, shellcheck, cargo fmt --check

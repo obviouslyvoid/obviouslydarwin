@@ -38,7 +38,7 @@ The hosted build record (since 2026-11-21) is the record of the `xnu.macho` the 
 kernel hosted-fixup` and the seal (`kernel build-record finish --kernel FILE --post-link STEP...`): its SHA-256 and
 size are that file's, its patches the board series and the hosted series in order, and it is written next to the
 file (no `builds/` entry, no `current` link). `kernel/publish.sh --hosted NAME` packs that folder
-([docs/releases.md](../docs/releases.md), "The kernel in a release"). The release kernel is
+([docs/history.md](../docs/history.md#releases), "The kernel in a release"). The release kernel is
 `HOSTED_OUT=release ONEIOS_CRYPTO=original` ("Releases and licences" below).
 
 `ALLOW_XCODE=1` is for a Mac whose Xcode is not the pin's (27.2); Linux ignores it. Without

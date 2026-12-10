@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pack the built kernel for a release, and (with --upload) publish it as the release kernel-<build id> of this
-# repository, from where the release workflow takes it (docs/releases.md, "The kernel in a release").
+# repository, from where the release workflow takes it (docs/history.md#releases, "The kernel in a release").
 #   kernel/publish.sh                    pack out/kernel/current (the VM kernel, kernel/build-linux.sh)
 #   kernel/publish.sh --hosted NAME      pack out/kernel/current-hosted-NAME (kernel/build-hosted.sh HOSTED_OUT=NAME;
 #                                        NAME lead: out/kernel/current-hosted). The kernel xnuhost runs, and the one

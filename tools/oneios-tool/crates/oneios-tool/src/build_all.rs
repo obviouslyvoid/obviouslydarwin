@@ -255,7 +255,7 @@ fn build_lanes(plan: &Plan, jobs: usize) -> Vec<Lane> {
     }
     lanes.push(runtime_or_package);
     if !plan.options.no_kit && !plan.options.no_sapd {
-        // The SAPD kit release archive (docs/releases.md, "The SAPD kit"): the guest lane already built the sapd
+        // The SAPD kit release archive (docs/history.md#releases, "The SAPD kit"): the guest lane already built the sapd
         // kit into out/sapd and the helpers lane the service manager, so this lane packs what they made and
         // builds nothing again. --no-sapd leaves out the kit too: there is nothing to pack.
         lanes.push(Lane::new(

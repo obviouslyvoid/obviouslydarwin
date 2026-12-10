@@ -1,7 +1,7 @@
 //! `oneios-tool sapd kit-fetch --out DIR [--release TAG]`: the SAPD kit on the phone, without a PC.
 //!
 //! The kit is a separate release asset of `akshaynexus/OneiOS` (`sapd-kit-<VERSION>.tar.zst` on the release
-//! `sapd-kit-<VERSION>`, docs/releases.md, "The SAPD kit"): `sapd-ios`, the inject and compatibility dylibs under
+//! `sapd-kit-<VERSION>`, docs/history.md#releases, "The SAPD kit"): `sapd-ios`, the inject and compatibility dylibs under
 //! `lib/`, the signed arm64e `oneios-init` (and `oneios-oslog` when the build made one) and a `NOTICE`. It carries
 //! nothing of Apple's: the four pinned files the SAP engine loads (`CoreFP`, `CommerceKit`, `CommerceCore`,
 //! `CoreFP.icxs`) are fetched here, by the phone, from Apple's own update package, and verified by size and

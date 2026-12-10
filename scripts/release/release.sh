@@ -25,7 +25,7 @@
 #            ./gradlew test assembleFullDebug signed with secrets/oneios-debug.keystore, .github/scripts/check-apk.sh,
 #            and the APK's signer must be that key;
 #   tests    .github/scripts/check-tracked-files.sh, .github/scripts/check-invariants.sh and the host tests CI runs (each in its own temporary folder).
-#   kit      the SAPD kit the phone fetches without a PC (docs/releases.md, "The SAPD kit"): `oneios-tool build kit
+#   kit      the SAPD kit the phone fetches without a PC (docs/history.md#releases, "The SAPD kit"): `oneios-tool build kit
 #            VERSION --out FILES --work KIT`, which runs the builders the lane always ran (`build guest sapd
 #            --component ios,inject`: the phone signer and the inject + compatibility dylibs; no host binary, no
 #            Apple file; and `build helpers core`: the signed arm64e oneios-init and oneios-oslog), stages
@@ -529,7 +529,7 @@ git fetch -q origin "refs/tags/$TAG:refs/tags/$TAG"
 gh release view "$TAG" --repo "$REPO" --json url,assets --jq '.url, (.assets[] | "  \(.name) \(.size)")'
 echo "release: $TAG published; its CI run builds and tests again and uploads nothing"
 
-# --- The SAPD kit: a release of its own, after the main one (docs/releases.md, "The SAPD kit"). It is a
+# --- The SAPD kit: a release of its own, after the main one (docs/history.md#releases, "The SAPD kit"). It is a
 # pre-release so that it never becomes `releases/latest`, which the app reads for the runtime package. Its notes
 # carry the same linked changelog as the main release, what the kit is, and that it is host-tested only. A kit that
 # cannot be uploaded fails the release, as one that could not be built did.
