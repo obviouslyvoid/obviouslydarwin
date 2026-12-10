@@ -51,7 +51,7 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 - `[F]` A runtime built from this repository (`oneios-tool build runtime`, NDK 28.2) picks this row on the
   SM-S731B: `xnuhost --host-info` prints `device=galaxy-s25-fe takeover=no (matched by ro.product.model=SM-S731B)`
   (2026-12-10). Nothing staged, no session.
-- `[F]` The OneOS app (branch `app`) shows the "iOS 27 (obviouslydarwin)" card on this phone, offered by this row in
+- `[F]` The OneOS app (branch `app`) shows the "iOS 27" card on this phone, offered by this row in
   `devices.json` fetched from this repository's `main`.
 - `[F]` The app's "Make iOS image" made an iOS 27.2.1 (`24B156`) image set on this phone (18.3 GB, 2026-12-10), with
   OneiOS runtime 0.1.72 staged; obviouslydarwin `v0.1.73` carries the same iOS kernels, so the set fits it.

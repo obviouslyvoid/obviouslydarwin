@@ -15,7 +15,7 @@ work, credits and licenses.
 |---|---|
 | Device profile (`galaxy-s25-fe`) | Done, host-tested: detection, 2D display defaults, CPU placement |
 | Hardware baseline | Read on an `SM-S731B`: CPU, GPU, panel, input, kernel features ([details](docs/devices/s25-fe.md)) |
-| OneOS app offers iOS on the S25 FE | Works: the "iOS 27 (obviouslydarwin)" card on an SM-S731B |
+| OneOS app offers iOS on the S25 FE | Works: the "iOS 27" card on an SM-S731B |
 | Runtime release | `v0.1.73` on this repository; the app installs it with "Get the runtime" |
 | iOS 27.2.1 image | Made on the phone by the app (24B156) |
 | Boot (2D, CPU-composited) | Works: lock screen on SM-S731B; posts in under 4 ms since the CFMS stand-in |
@@ -54,7 +54,7 @@ repository or its releases.**
 
 1. Download `OneOS-oneios-*-debug.apk` from the [latest release](https://github.com/obviouslyvoid/obviouslydarwin/releases/latest)
    and install it on the rooted S25 FE (grant it root).
-2. Open the **iOS 27 (obviouslydarwin)** card, then **Get the runtime** and **Make iOS image** (downloaded from
+2. Open the **iOS 27** card, then **Get the runtime** and **Make iOS image** (downloaded from
    Apple on the phone).
 3. **Switch to iOS**. Hold **Volume Up + Volume Down** to return to One UI.
 
