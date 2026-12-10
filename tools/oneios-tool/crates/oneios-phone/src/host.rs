@@ -366,7 +366,30 @@ pub const TABLE: &[HostDevice] = &[
         env: &[],
         takeover: false,
     },
+    HostDevice {
+        name: "galaxy-s25-fe",
+        label: "Galaxy S25 FE (SM-S731, Exynos 2400e)",
+        models: &["SM-S731"],
+        devices: &["r13s"],
+        socs: &["s5e9945"],
+        platforms: &["erd9945"],
+        config: &[
+            "gpu=2d",
+            "panel-fallback=1080x2340@120",
+            "width=720",
+            "height=1560",
+            "scale=2",
+            "hz=60",
+            "return-graceful-ms=4000",
+            "astc=0",
+        ],
+        env: &["ONEIOS_CPU_FAST_FIRST=1"],
+        takeover: false,
+    },
 ];
+
+/// Rows matched only when the model, the codename and the SoC all agree (host_device.rs's STRICT).
+const STRICT: &[&str] = &["galaxy-s22-plus", "galaxy-s25-fe"];
 
 /// What was read (an empty string: not there).
 #[derive(Default, Debug, Clone)]
@@ -427,16 +450,16 @@ fn compatible_has(list: &str, name: &str) -> bool {
 /// The entry the facts match, in host_device.rs's order, and the fact that matched it.
 pub fn matched(f: &Facts) -> Option<(&'static HostDevice, String)> {
     let any_case = |list: &[&str], value: &str| !value.is_empty() && list.iter().any(|s| s.eq_ignore_ascii_case(value));
-    // Do not apply this unverified port to other SM8450 phones or the Exynos S22+.
+    // A STRICT row only when model, codename and SoC all agree.
     if let Some(e) = TABLE.iter().find(|e| {
-        e.name == "galaxy-s22-plus"
+        STRICT.contains(&e.name)
             && e.models.iter().any(|m| f.model.starts_with(m))
             && any_case(e.devices, &f.device)
             && any_case(e.socs, &f.soc_model)
     }) {
         return Some((e, format!("ro.product.model={}", f.model)));
     }
-    let candidates = || TABLE.iter().filter(|e| e.name != "galaxy-s22-plus");
+    let candidates = || TABLE.iter().filter(|e| !STRICT.contains(&e.name));
     if !f.model.is_empty() {
         let model_matches = |e: &&HostDevice| e.models.iter().any(|m| f.model.starts_with(m));
         let hw_agrees = |e: &&HostDevice| {
@@ -552,6 +575,13 @@ mod tests {
         assert_eq!(name(&facts("SM-A556B", "a55x", "s5e8845", "s5e8845")), "galaxy-a55");
         assert_eq!(name(&facts("SM-A556E", "a55x", "s5e8845", "s5e8845")), "galaxy-a55");
         assert_eq!(name(&facts("", "a55x", "", "")), "galaxy-a55");
+        // The Galaxy S25 FE (docs/s25-fe.md): a STRICT row, only when model, codename and SoC agree; the Exynos
+        // S24 / S24+ share s5e9945/erd9945 and stay unknown.
+        assert_eq!(name(&facts("SM-S731B", "r13s", "erd9945", "s5e9945")), "galaxy-s25-fe");
+        assert_eq!(name(&facts("", "r13s", "", "")), "unknown");
+        assert_eq!(name(&facts("SM-S921B", "e1s", "erd9945", "s5e9945")), "unknown");
+        assert_eq!(name(&facts("SM-S926B", "e2s", "erd9945", "s5e9945")), "unknown");
+        assert_eq!(name(&facts("", "", "erd9945", "s5e9945")), "unknown");
         // The Galaxy Z Flip6 (docs/flip6.md): SM-F741, b6q, SM8650, pineapple — by model, codename, SoC and platform.
         assert_eq!(name(&facts("SM-F741B", "b6q", "pineapple", "SM8650")), "galaxy-flip6");
         assert_eq!(name(&facts("", "b6q", "", "")), "galaxy-flip6");

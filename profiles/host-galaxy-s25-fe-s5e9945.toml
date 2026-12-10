@@ -1,0 +1,35 @@
+# Host profile: Samsung Galaxy S25 FE (Samsung Exynos 2400e / s5e9945)
+# SM-S731* (r13s). A record, not the runtime's defaults: runtime/bridges/hw/host_device.rs is the source of truth.
+# Facts [F] were read on an SM-S731B (S731BXXU9CZIF) on 2026-12-10 with `oneios-tool phone hw`; see docs/s25-fe.md.
+# No boot yet: hosted-only, software 2D display (Xclipse 940 is on sgpu/amdgpu, not Qualcomm KGSL).
+
+[host]
+name = "galaxy-s25-fe"
+label = "Galaxy S25 FE (SM-S731, Exynos 2400e)"
+models = ["SM-S731"]
+devices = ["r13s"]
+# A STRICT row: matched only when model, codename and SoC all agree. The Exynos Galaxy S24 / S24+ (e1s / e2s) share
+# s5e9945 and erd9945. The SoC is listed because the OneOS app needs the model and SoC to match.
+socs = ["s5e9945"]
+platforms = ["erd9945"]
+takeover = false
+
+[panel]
+# [F] card1-DSI-1 modes 1080x2340@120hs, 1080x2340@60hs, 1080x2340@60phs
+fallback = "1080x2340@120"
+# [I] the guest frame: 720x1560 @2x at 60 Hz (the A55's and the Mi A3's), scaled to the panel by the display helper
+frame = "720x1560@2x, 60 Hz"
+
+[cpu]
+# [F] 10 cores: cpu0-3 A520 (253), cpu4-6 A720 (653), cpu7-8 A720 (730), cpu9 X4 (1024); PAC present.
+# [I] ONEIOS_CPU_FAST_FIRST=1, the S24 Ultra's (same core kinds); no Qualcomm core_ctl.
+topology = "exynos-10core"
+
+[memory]
+# [F] MemTotal 7377324 kB
+ram = "auto"
+
+[gpu]
+# [F] no /dev/kgsl-3d0; sgpu render nodes renderD128 / renderD129, /dev/udmabuf, /dev/dma_heap/system.
+# [I] 2D until the Xclipse renderer runs its self-test on this GPU; ram-heap=1 (the A55's) is likely needed then.
+backend = "2d"

@@ -51,7 +51,7 @@ fn host_device() {
     // variables a bridge (or the audio helper, which inherits them) reads. The S24 Ultra's entry holds no environment
     // default: its bridges behave as today.
     let t = host_table();
-    assert!(t.len() == 13 && t[0].name == "galaxy-s24-ultra");
+    assert!(t.len() == 14 && t[0].name == "galaxy-s24-ultra");
     for (i, e) in t.iter().enumerate() {
         assert!(!e.name.is_empty() && !e.label.is_empty() && !e.models.is_empty());
         assert!(std::ptr::eq(host_find(e.name).unwrap(), e));
@@ -166,7 +166,7 @@ fn host_device() {
     assert!(std::ptr::eq(host_find("GALAXY-S23").unwrap(), &t[11]) && host_find("pixel").is_none());
     assert_eq!(
         host_names(),
-        "galaxy-s24-ultra, galaxy-s25-ultra, galaxy-s25, galaxy-s25-plus, galaxy-s26-ultra, galaxy-s26, galaxy-s26-exynos, galaxy-a56, galaxy-a55, xiaomi-mi-a3, galaxy-flip6, galaxy-s23, galaxy-s22-plus"
+        "galaxy-s24-ultra, galaxy-s25-ultra, galaxy-s25, galaxy-s25-plus, galaxy-s26-ultra, galaxy-s26, galaxy-s26-exynos, galaxy-a56, galaxy-a55, xiaomi-mi-a3, galaxy-flip6, galaxy-s23, galaxy-s22-plus, galaxy-s25-fe"
     );
 
     // Each known phone by its model (the phone gates' properties).
@@ -212,6 +212,13 @@ fn host_device() {
         ("s22-only-platform", "", "", "taro", "", "", "unknown"),
         ("s23", "SM-S911B", "dm1q", "kalama", "SM8550", "QTI", "galaxy-s23"),
         ("s23-plat", "", "", "kalama", "", "", "galaxy-s23"),
+        // The S25 FE (docs/s25-fe.md) by its model and its codename alone; the Exynos S24 / S24+ share its s5e9945 and
+        // erd9945, and a phone known only by that SoC or platform gets no entry (never this unbooted row's defaults).
+        ("s25fe", "SM-S731B", "r13s", "erd9945", "s5e9945", "Samsung", "galaxy-s25-fe"),
+        ("s25fe-u", "SM-S731U", "r13s", "erd9945", "s5e9945", "Samsung", "galaxy-s25-fe"),
+        ("s24-exynos", "SM-S921B", "e1s", "erd9945", "s5e9945", "Samsung", "unknown"),
+        ("s24plus-exynos", "SM-S926B", "e2s", "erd9945", "s5e9945", "Samsung", "unknown"),
+        ("s5e9945-only", "", "", "erd9945", "s5e9945", "Samsung", "unknown"),
     ] {
         let p = phone(&tmp, name, model, device, platform, soc, maker);
         let (got, why) = detect(&p, &empty);

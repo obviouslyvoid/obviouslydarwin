@@ -86,7 +86,7 @@ const NONE: &[&str] = &[];
 //     here. Marks as in docs/s25.md: [F] read from the source named, [I] inferred, [U] unknown until a phone shows it.
 // Match strings: the model prefixes and codenames are the phone gates' (scripts/port/verify-host.sh, docs/a56-oneos-fork.md);
 // a SoC or platform match alone means "this SoC's entry" (the S24 and S24+ on SM8650 get the S24 Ultra's: pen=auto finds no pen there).
-static TABLE: [HostDevice; 13] = [
+static TABLE: [HostDevice; 14] = [
     // The home device. [F] SM-S928*, e3q, SM8650 (verify-host.sh, the OneOS fork's gate); platform pineapple [F] (the
     // stock device tree, qcom/pineapple-v2.dts, docs/hardware.md). Defaults: pen=auto, encoder=auto (below).
     // The model prefix takes every S24 Ultra model number (docs/hardware.md 7h, "The S24 Ultra's models"; the record
@@ -651,7 +651,48 @@ static TABLE: [HostDevice; 13] = [
         env: NONE,
         takeover: false,
     },
+    // Galaxy S25 FE (SM-S731, r13s, Exynos 2400e / s5e9945), docs/s25-fe.md, profiles/host-galaxy-s25-fe-s5e9945.toml.
+    // [F] read on an SM-S731B (S731BXXU9CZIF, kernel 6.1.162-android14-11, KernelSU, 2026-12-10, `phone hw`):
+    // ro.board.platform erd9945, ro.soc.model s5e9945; 10 cores: cpu0-3 Cortex-A520 (capacity 253, 1959 MHz), cpu4-6
+    // Cortex-A720 (653, 2592 MHz), cpu7-8 Cortex-A720 (730, 2900 MHz), cpu9 Cortex-X4 (1024, 3207 MHz); PAC present
+    // (paca/pacg); MemTotal 7377324 kB; no KGSL: Xclipse 940 on sgpu (/dev/dri/renderD128, renderD129), /dev/udmabuf
+    // and /dev/dma_heap/system present; the panel on card1-DSI-1 (exynos_drm), modes 1080x2340@120/60; backlight panel
+    // max 9180; sec_touchscreen (event6), sec_vibrator_inputff (event5, force feedback), side keys gpio_keys_flex
+    // (event0) and s2mps27-power-keys_flex (event1).
+    // A STRICT row (host_match): matched only when model, codename and SoC all agree. The Exynos Galaxy S24 / S24+
+    // (SM-S921B / SM-S926B, e1s / e2s) are the same s5e9945, and this unbooted row must not give them its defaults. The
+    // SoC is listed because the OneOS app offers iOS only on a devices.json row whose model and SoC both match.
+    // gpu=2d [I] (the first path, as the A55 and the S26 Exynos): the Xclipse renderer is the A56's plug-in for
+    // iOS 16.5, untested on this GPU and on iOS 27. The guest frame 720x1560 @2x at 60 Hz [I] (the A55's and the
+    // Mi A3's, which booted iOS 27 in 2D: 2.25x fewer pixels for the CPU compositor than 1080x2340 @3x);
+    // return-graceful-ms=4000 and astc=0 as those rows. Haptics: sec_vibrator_inputff is an evdev force-feedback device
+    // [F], so the default evdev search stays. ONEIOS_CPU_FAST_FIRST=1 [I]: the same A520/A720/X4 core kinds as the
+    // S24 Ultra, whose A/B boot proved it; no Qualcomm core_ctl, so no PIN_CORE_CTL. Takeover stays false.
+    HostDevice {
+        name: "galaxy-s25-fe",
+        label: "Galaxy S25 FE (SM-S731, Exynos 2400e)",
+        models: &["SM-S731"],
+        devices: &["r13s"],
+        socs: &["s5e9945"],
+        platforms: &["erd9945"],
+        config: &[
+            "gpu=2d",
+            "panel-fallback=1080x2340@120",
+            "width=720",
+            "height=1560",
+            "scale=2",
+            "hz=60",
+            "return-graceful-ms=4000",
+            "astc=0",
+        ],
+        env: &["ONEIOS_CPU_FAST_FIRST=1"],
+        takeover: false,
+    },
 ];
+
+/// Rows matched only when the model, the codename and the SoC all agree (never by SoC, platform or device tree alone):
+/// the S22+ (not other SM8450 phones or the Exynos S22+) and the S25 FE (not the Exynos S24 / S24+ on its s5e9945).
+const STRICT: &[&str] = &["galaxy-s22-plus", "galaxy-s25-fe"];
 
 /// The table, in match order (the home device first).
 pub fn host_table() -> &'static [HostDevice] {
@@ -787,16 +828,16 @@ fn compatible_has(list: &str, name: &str) -> bool {
 /// The entry the facts match and the fact that matched it: "ro.product.model=SM-S928B".
 pub fn host_match(f: &HostFacts) -> Option<(&'static HostDevice, String)> {
     let any_case = |list: &[&str], value: &str| !value.is_empty() && list.iter().any(|s| s.eq_ignore_ascii_case(value));
-    // Do not apply this unverified port to other SM8450 phones or the Exynos S22+.
+    // A STRICT row only when model, codename and SoC all agree.
     if let Some(e) = TABLE.iter().find(|e| {
-        e.name == "galaxy-s22-plus"
+        STRICT.contains(&e.name)
             && e.models.iter().any(|m| f.model.starts_with(m))
             && any_case(e.devices, &f.device)
             && any_case(e.socs, &f.soc_model)
     }) {
         return Some((e, format!("ro.product.model={}", f.model)));
     }
-    let candidates = || TABLE.iter().filter(|e| e.name != "galaxy-s22-plus");
+    let candidates = || TABLE.iter().filter(|e| !STRICT.contains(&e.name));
     if !f.model.is_empty() {
         let model_matches = |e: &&HostDevice| e.models.iter().any(|m| f.model.starts_with(m));
         let hw_agrees = |e: &&HostDevice| {

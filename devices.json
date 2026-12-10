@@ -299,6 +299,29 @@
       ],
       "takeover": false,
       "tested": false
+    },
+    {
+      "devices": [
+        "r13s"
+      ],
+      "images": [
+        "24B156",
+        "24A446"
+      ],
+      "label": "Galaxy S25 FE (SM-S731, Exynos 2400e)",
+      "models": [
+        "SM-S731"
+      ],
+      "name": "galaxy-s25-fe",
+      "note": "The Galaxy S25 FE (SM-S731 / r13s, Exynos 2400e) has an experimental hosted-only profile: iOS 27 composited on the CPU (2D, a 720x1560 frame at 60 Hz scaled to the 1080x2340 panel). Boot, touch and the return to One UI in place are not verified on hardware; takeover is not supported. A return that fails restarts the phone into One UI.",
+      "platforms": [
+        "erd9945"
+      ],
+      "socs": [
+        "s5e9945"
+      ],
+      "takeover": false,
+      "tested": false
     }
   ],
   "images": [
