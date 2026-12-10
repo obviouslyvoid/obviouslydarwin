@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 /// The name of the main cache file in the cache's folder.
 pub const MAIN_NAME: &str = "dyld_shared_cache_arm64e";
 /// The main file's names: arm64e (iOS 27 of the iPhone18,2) first, then arm64 (iOS 16.5 of the iPhone X: the Galaxy A56's
-/// image, docs/a56-gpu.md).
+/// image, docs/devices/a56-gpu.md).
 pub const MAIN_NAMES: [&str; 2] = [MAIN_NAME, "dyld_shared_cache_arm64"];
 
 /// The main file's name in `dir`: the first of MAIN_NAMES that is there (MAIN_NAME when none is).

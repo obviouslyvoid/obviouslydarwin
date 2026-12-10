@@ -36,7 +36,7 @@ pub const GPU: &[(&str, &str)] = &[
              "    {\n")),
     // The Metal plug-in's names are OneiOSAdreno.cpp's (a56-gpu, 2026-11-24): NativeAdrenoMetal and
     // NativeAdrenoMetalDevice as before for the Adreno accelerator; OneiOSRadeonMetal and OneiOSRadeonMetalDevice, and
-    // OneiOSDrmContext "amdgpu", for the A56's (oneios-gpu-amd=1 on an AMDGPU capset; docs/a56-gpu.md 5).
+    // OneiOSDrmContext "amdgpu", for the A56's (oneios-gpu-amd=1 on an AMDGPU capset; docs/devices/a56-gpu.md 5).
     ("extern \"C\" void oneios_gpu_client_list(char *, size_t);\n",
      concat!("extern \"C\" void oneios_gpu_client_list(char *, size_t);\n",
              "extern \"C\" const char *oneios_gpu_metal_plugin(void);\n",
@@ -48,7 +48,7 @@ pub const GPU: &[(&str, &str)] = &[
     ("    accelerator->setProperty(\"MetalPluginClassName\", \"NativeAdrenoMetalDevice\");\n",
      concat!("    accelerator->setProperty(\"MetalPluginClassName\", oneios_gpu_metal_class());\n",
              "    oneios_gpu_accelerator_properties(accelerator);\n")),
-    // OpenGL ES's bundle is OneiOSAdreno.cpp's too (the A56 GPU port's GL stage, 2026-11-24; docs/a56-gpu.md 4a):
+    // OpenGL ES's bundle is OneiOSAdreno.cpp's too (the A56 GPU port's GL stage, 2026-11-24; docs/devices/a56-gpu.md 4a):
     // AppleMetalGLRenderer as before, OneiOSRadeonGL on the A56's accelerator with oneios-gpu-amd-gl=1.
     ("    accelerator->setProperty(\"IOGLESBundleName\", \"AppleMetalGLRenderer\");\n",
      "    accelerator->setProperty(\"IOGLESBundleName\", oneios_gpu_gles_bundle());\n"),
@@ -129,7 +129,7 @@ pub const GPU3D: &[(&str, &str)] = &[
     ("    if (entries) IODeleteData(entries, Entry, entryCapacity);\n",
      concat!("    if (!status && entries && r.wired && oneios_gpu_blob_segments) oneios_gpu_blob_segments(r.id, c->slot, r.size, entries, entryCount);\n",
              "    if (entries) IODeleteData(entries, Entry, entryCapacity);\n")),
-    // The AMD path (port-a56, Galaxy A56's Xclipse 540; docs/a56.md): the selftest's context query goes to the
+    // The AMD path (port-a56, Galaxy A56's Xclipse 540; docs/devices/a56.md): the selftest's context query goes to the
     // amdgpu context type instead of MSM's GET_PARAM, and the reply is read by length instead of by the MSM layout.
     // All of it branches on the context type at run time, so the Adreno path stages byte-identical to before; the
     // host side (OneiOSAdreno.cpp, the virtio backend) still serves MSM only. The response handling below also
@@ -224,7 +224,7 @@ void stage(uint64_t"#),
              "    if (oneios_gpu_context_made) oneios_gpu_context_made(context, in.capset_id);\n")),
 ];
 
-/// NativeAdrenoAccelerator.cpp's lines that change (a56-gpu, 2026-11-24; docs/a56-gpu.md 5): the A56's accelerator
+/// NativeAdrenoAccelerator.cpp's lines that change (a56-gpu, 2026-11-24; docs/devices/a56-gpu.md 5): the A56's accelerator
 /// (OneiOSAdreno.cpp, oneios-gpu-amd=1 on an AMDGPU capset) refuses every open type but 0x4149 and the plug-in's
 /// markers, and hides Metal's and GL's discovery keys from its CPU-composition processes (oneios-gpu-amd-cpu), in
 /// copyProperty and in the whole-table read (serializeProperties, IORegistryEntryCreateCFProperties). With the Adreno

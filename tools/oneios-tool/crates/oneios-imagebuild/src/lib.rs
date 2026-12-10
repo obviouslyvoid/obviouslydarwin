@@ -674,7 +674,7 @@ fn build_with_kits(args: &Args, space: Space, kits: &ImageKits, host: &host::Opt
         return Err(refused(
             "not-ported",
             format!(
-                "step decrypt: the AEA decryption is not in this tool yet ({} must be decrypted; its Rust port is being written: docs/agents.md, Interfaces). Nothing was fetched or written",
+                "step decrypt: the AEA decryption is not in this tool yet ({} must be decrypted; its Rust port is being written: docs/history.md#agents, Interfaces). Nothing was fetched or written",
                 to_decrypt.iter().map(|m| m.path.as_str()).collect::<Vec<_>>().join(", ")
             ),
         ));

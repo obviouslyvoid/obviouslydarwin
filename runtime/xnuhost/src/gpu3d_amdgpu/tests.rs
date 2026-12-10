@@ -1293,7 +1293,7 @@ fn an_a56_without_its_plugin_is_laid_out_as_2d() {
 
 #[test]
 fn the_gl_bundle_is_found_in_the_gpuaddon_beside_the_metal_plugin() {
-    // the A56's OpenGL ES (docs/a56-gpu.md 4a): addons/OneiOSRadeonGL.bundle/OneiOSRadeonGL and its oneios-target, beside
+    // the A56's OpenGL ES (docs/devices/a56-gpu.md 4a): addons/OneiOSRadeonGL.bundle/OneiOSRadeonGL and its oneios-target, beside
     // the Metal plug-in in the same sidecar (oneios-tool ios gpuaddon BUNDLE OUT --gl GLBUNDLE)
     let both = addon(&[
         ("addons/OneiOSRadeonMetal.bundle/Info.plist", b"<plist/>"),

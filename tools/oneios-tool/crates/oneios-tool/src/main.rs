@@ -298,7 +298,7 @@ fn main() {
         std::process::exit(oneios_sapd::kit_transfer::main(&args[3..]));
     }
     // `image a56-gpu-place` (oneios-imagebuild a56gpu): the Galaxy A56's GPU plug-ins for a staged iOS 16.5 set, for the
-    // app's root script at Update the kernel (docs/a56-gpu.md 6)
+    // app's root script at Update the kernel (docs/devices/a56-gpu.md 6)
     if args.get(1).map(String::as_str) == Some("image") && args.get(2).map(String::as_str) == Some("a56-gpu-place") {
         std::process::exit(oneios_imagebuild::a56gpu::place_cmd(&args[3..]));
     }

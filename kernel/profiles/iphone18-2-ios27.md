@@ -127,7 +127,7 @@ kexts) is made there.
 |---|---|
 | `non-apple-vcpu-park`, `non-apple-vcpu-start-flush`, `non-apple-idle-wfi`, `non-apple-sigp-recover` | Gunyah vCPU behaviour (WFE, start-up caches, lost IPIs). xnuhost's vCPUs are Linux threads |
 | `droidvm-sched-trace`, `droidvm-early-panic` | the rig's readers through guest RAM. xnuhost has the host hooks |
-| Mi A3 (laurel_sprout) series of iOSPlus10 | makes iOS 26 run on ARMv8.0 cores without PAC (instruction emulation, shared-cache rewrite). The S24 Ultra has PAC; not ported (owner's decision, `docs/agents.md`) |
+| Mi A3 (laurel_sprout) series of iOSPlus10 | makes iOS 26 run on ARMv8.0 cores without PAC (instruction emulation, shared-cache rewrite). The S24 Ultra has PAC; not ported (owner's decision, `docs/history.md#agents`) |
 | iOSPlus10 `patches/xnu-12377/0001`-`0004` (NEGRONI machine config and drivers) | the OnePlus 10 Pro's SoC layer on darwin-xnu-build's tree. Same role as UniXNU's `BCM2837` layer, which the Apple kexts are prelinked against |
 
 ### iOSPlus10's PAC path (OnePlus 10 Pro, stage 2)
@@ -142,7 +142,7 @@ kexts) is made there.
   adds on top is nothing; what it lacks is the pager and jop-pid part.
 - Under xnuhost the key registers are not writable (EL0): the kernel's ten `msr AP*Key*_EL1` trap, and xnuhost
   ignores them. The keys are the Linux process's own, the same in every task process because all are forks of
-  xnuhost (`docs/plan.md` 5.2).
+  xnuhost (`docs/history.md#plan` 5.2).
 
 ## 6. What OneiOS adds
 

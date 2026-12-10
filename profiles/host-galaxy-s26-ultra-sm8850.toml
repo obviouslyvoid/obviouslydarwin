@@ -1,13 +1,13 @@
 # Host profile for OneiOS on the Galaxy S26 Ultra (Snapdragon 8 Elite Gen 5 for Galaxy). Not Apple's IPSW profile.
 # A record for the port docs; no code reads it. What xnuhost does differently on this phone comes from its row in
 # runtime/bridges/hw/host_device.c (galaxy-s26-ultra, the source of truth: docs/hardware.md 7h). The guest image stays
-# profiles/ios-27.0.1-iPhone18,2.toml. The port record is docs/s26.md.
+# profiles/ios-27.0.1-iPhone18,2.toml. The port record is docs/devices/s26.md.
 #
 # [F] values below were read on a phone by one fork: YMGPwcca/OneiOS (branches feat/oneios-sm8850-m3q and
 # feat/sm8850-full-bridges-takeover, its docs/SM8850_PORT.md, docs/SM8850_LIVE_STATUS_2026-11-20.md and
 # docs/SM8850_WATCHDOG_ACCEPTANCE.md; the read-only checks of 2026-11-16 to 2026-11-22 on its SM-S948B) and its
 # OneOS fork YMGPwcca/OneOS (docs/oneios-watchdog-recovery.md). Nothing here was re-run by this tree: there is no S26
-# here. Marks as in docs/s25.md: [F] read on a phone or in a source, [I] inferred, [U] unknown.
+# here. Marks as in docs/devices/s25.md: [F] read on a phone or in a source, [I] inferred, [U] unknown.
 
 [host]
 label = "Galaxy S26 Ultra"

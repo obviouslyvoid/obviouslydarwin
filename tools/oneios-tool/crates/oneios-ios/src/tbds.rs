@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const TARGET: &str = "arm64e-ios";
 
 /// The stubs' target: arm64e-ios for an arm64e cache (iOS 27), arm64-ios for an arm64 one (iOS 16.5 of the iPhone X,
-/// the Galaxy A56's image: `--cache out/ios16-cache --out out/ios16-tbd`, docs/a56-gpu.md).
+/// the Galaxy A56's image: `--cache out/ios16-cache --out out/ios16-tbd`, docs/devices/a56-gpu.md).
 pub fn target_of(main_name: &str) -> &'static str {
     if main_name.ends_with("arm64e") {
         TARGET

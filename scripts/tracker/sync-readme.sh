@@ -272,7 +272,7 @@ render_home() {
   done
   [ -z "$feats" ] || printf '| **Features** | %s |\n' "$feats"
   echo
-  printf 'Updated with `scripts/tracker/sync-readme.sh --write`; the tracker is the source of truth ([docs/fork-backport.md](docs/fork-backport.md) Phase 4).\n'
+  printf 'Updated with `scripts/tracker/sync-readme.sh --write`; the tracker is the source of truth ([docs/history.md#fork-backport](docs/history.md#fork-backport) Phase 4).\n'
 }
 
 # tier SLUG: ONEIOS_REPO's entry in the tracker's supported_by (support, and the repo it came via), else the role.
@@ -333,8 +333,8 @@ render_all() {
 splice() {
   local m
   for m in "$HOME_SLUG" devices; do
-    [ "$(grep -cFx "<!-- tracker:$m:start -->" "$1" || true)" = 1 ] || die "$1: needs exactly one line '<!-- tracker:$m:start -->' (docs/fork-backport.md Phase 4)"
-    [ "$(grep -cFx "<!-- tracker:$m:end -->" "$1" || true)" = 1 ] || die "$1: needs exactly one line '<!-- tracker:$m:end -->' (docs/fork-backport.md Phase 4)"
+    [ "$(grep -cFx "<!-- tracker:$m:start -->" "$1" || true)" = 1 ] || die "$1: needs exactly one line '<!-- tracker:$m:start -->' (docs/history.md#fork-backport Phase 4)"
+    [ "$(grep -cFx "<!-- tracker:$m:end -->" "$1" || true)" = 1 ] || die "$1: needs exactly one line '<!-- tracker:$m:end -->' (docs/history.md#fork-backport Phase 4)"
   done
   awk -v hs="<!-- tracker:$HOME_SLUG:start -->" -v he="<!-- tracker:$HOME_SLUG:end -->" \
       -v ds="<!-- tracker:devices:start -->" -v de="<!-- tracker:devices:end -->" \

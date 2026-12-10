@@ -190,7 +190,7 @@ pub struct Machine {
     pub gpu_addon: bool,
     pub root_policies: bool,
     /// Also publish the ramdisk as RAMDisk1: iOS 16 userlands look for it under that name as well as RAMDisk
-    /// (port-a56, docs/a56.md). Off by default: a 27 kernel never sees the node, so its tree is unchanged.
+    /// (port-a56, docs/devices/a56.md). Off by default: a 27 kernel never sees the node, so its tree is unchanged.
     pub ramdisk1: bool,
     /// The device's own decoded device tree (the IPSW's DeviceTree payload), from which model, target-type, the
     /// board name and /product are taken; None gives a generic machine with model/product names from the strings
@@ -954,7 +954,7 @@ impl Machine {
         if any_ramdisk {
             map.put(if self.packed_ramdisk { "PackedRAMDisk" } else { "RAMDisk" }, [0u8; 16]);
         }
-        // iOS 16's kernel reads the ramdisk's address from RAMDisk1 (port-a56, docs/a56.md); 27's never sees this
+        // iOS 16's kernel reads the ramdisk's address from RAMDisk1 (port-a56, docs/devices/a56.md); 27's never sees this
         // node.
         if self.ramdisk1 && any_ramdisk {
             map.put("RAMDisk1", [0u8; 16]);

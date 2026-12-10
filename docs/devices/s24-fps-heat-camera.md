@@ -6,7 +6,7 @@
 - The guest receives the detected panel rate. Above 60 Hz, xnuhost adds `sheng-vsync-fixed=1`; the staged kernel reports one fixed interval to CoreAnimation. `DisplayLinks.inc` targets UIKit's in-process animation manager and leaves other processes' link rates alone. This still needs an S24 frame-rate capture.
 - The Metal Actions workflow selects the RT bridge and requires its `rt` marker in the release package. Turnip applies `turnip-gmem-mutable-swap.patch`, which fixes mutable-GMEM channel swaps and edge handling for linear attachments. RT defaults to GMEM/system-memory autotuning; `oneios-sysmem=1` forces system-memory rendering only for an A/B check.
 - The host KGSL edits adjust idle boost decay and release the vCPU boost when no GPU work is pending. The RT bridge has additional texture, format, barrier, and memory-accounting ports. These are source changes only until CI builds the artifact and the S24 is booted.
-- RT still has known feature gaps recorded in [`userland/metal/rt/README.md`](../userland/metal/rt/README.md), including Metal indirect command buffers. A successful package does not prove that wallpaper, blur, or GPU acceleration works in the guest.
+- RT still has known feature gaps recorded in [`userland/metal/rt/README.md`](../../userland/metal/rt/README.md), including Metal indirect command buffers. A successful package does not prove that wallpaper, blur, or GPU acceleration works in the guest.
 
 The notes below record earlier investigation and evidence; their dates and measurements remain historical.
 
@@ -145,7 +145,7 @@ booted.
   still near 0, the next memory step (the render server's screen-sized dedicated targets, then the guest's RAM size in
   takeover); the camera's next stop in its lines.
 - The zero-copy panel pool (above): step 1 in code (round 2, not booted); steps 2 and 3 not started.
-- From `docs/ports-2026-11-25-gpu.md`, not on this branch: T2 (virtio-media interrupts), M1 (the plug-in on
+- From `docs/history.md#ports-2026-11-25-gpu`, not on this branch: T2 (virtio-media interrupts), M1 (the plug-in on
   Droid-VM's 11-16 stack), G3 (the priming list), T4, G5, T5 (that file's section 8).
 - Not read: hoshikv/UniXNU-peridot, slayedkaito/xnu-kernel-peridot-amiaxf, UniXNU-sheng and UniXNU-uke patch lists,
   iOSPlus10 origin/main; Jesvi-iOS, darwin-lisa, ios-redfin and hakios-metal for the camera beyond `post()`.

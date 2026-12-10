@@ -1,5 +1,5 @@
 //! `oneios-tool phone procs [--seconds N] [--sort cpu|mem] [--top N] [--kernel] [--raw] [--from FILE]`: every process
-//! on the phone with its CPU share and its RAM, read only (ios-first-session, 2026-11-23; docs/plan-ios-first-session.md
+//! on the phone with its CPU share and its RAM, read only (ios-first-session, 2026-11-23; docs/history.md#plan-ios-first-session
 //! stage 1). With or without a session. It answers "what of One UI still runs beside iOS, and what does it cost":
 //! - the host's CPU over the span (the same figures as xnuhost's `thermal: 30 s: host CPU` line) and its memory;
 //! - one line per group: the session (xnuhost, the iOS task processes, its helpers, the display helper), the fork's
@@ -361,7 +361,7 @@ pub fn service(c: &Capture, pid: u32) -> String {
 }
 
 /// What the repository's docs say about a process, by its service and its name. A starting list (docs/
-/// plan-ios-first-session.md, "The inventory"), not a proof: `-` means "not classified", which is not "safe to stop".
+/// docs/history.md#plan-ios-first-session, "The inventory"), not a proof: `-` means "not classified", which is not "safe to stop".
 /// The program of a command line: its first word without its folder. `role` reads only that and the service, not
 /// the arguments: on the phone (2026-11-23) `dex2oat64 --zip-location=/system/app/Bluetooth/Bluetooth.apk ...` was
 /// named "bridge: Bluetooth (the HAL)" for a word of its arguments.

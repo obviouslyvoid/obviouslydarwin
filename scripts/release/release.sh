@@ -17,7 +17,7 @@
 #            each, the first the default; each after it another build's, kernel/<build>/: KERNEL_MORE_DIRS; downloaded and
 #            checked as CI does), then the package's checks: drm2kgsl in xnuhost and gpuctl, elf-check.sh, the members, the Metal
 #            bundle in runtime.json, and .github/scripts/check-phone-tool.sh;
-#            With them, the Galaxy A56's GPU plug-ins (docs/a56-gpu.md 6): oneios-tool build guest radeon
+#            With them, the Galaxy A56's GPU plug-ins (docs/devices/a56-gpu.md 6): oneios-tool build guest radeon
 #            with output in OUT/guest-a56 (Mesa radeonsi, the Metal layer, the OpenGL ES layer; about
 #            10 minutes the first time, 1.5 GB), as lib/guest/OneiOSRadeonMetal.bundle and OneiOSRadeonGL.bundle beside the
 #            Adreno plug-in (METAL_AMD_DIR, REQUIRE_METAL_AMD=1), runtime.json "metal_a56";
@@ -51,7 +51,7 @@
 # toolchain and the guest's stubs (scripts/setup/ios-toolchain.sh says "ok"; docs/building.md section 9).
 # --metal-amd-dir DIR takes the A56's GPU plug-ins built before (userland/metal-amd's output folder, out/metal-amd:
 # OneiOSRadeonMetal.bundle, gl/OneiOSRadeonGL.bundle, libdrm-2.4.133/) instead of building them; --no-metal-amd leaves
-# them out (an A56 then stays on the 2D path: docs/a56-gpu.md 6). Their build needs out/ios16-tbd (docs/building.md,
+# them out (an A56 then stays on the 2D path: docs/devices/a56-gpu.md 6). Their build needs out/ios16-tbd (docs/building.md,
 # "iOS 16.5 stubs"), external/mesa-droidvm and external/Jesvi-iOS.
 # The debug key: secrets/oneios-debug.keystore (git-ignored; store and key password "android", alias
 # androiddebugkey), the same key as the secret ONEIOS_DEBUG_KEYSTORE_B64 of akshaynexus/OneiOS and akshaynexus/OneOS,
@@ -318,7 +318,7 @@ lane_runtime() {
       echo "auth add-on: SKIPPED Apple ID shim and FairPlay companion (--no-metal explicitly selected)"
       [ "$PUBLISH" = 0 ] || { echo "release: use --build-only for a runtime without auth add-ons"; return 1; } ;;
   esac
-  # the Galaxy A56's GPU plug-ins beside the Adreno one (docs/a56-gpu.md 6): built from HEAD, or --metal-amd-dir's
+  # the Galaxy A56's GPU plug-ins beside the Adreno one (docs/devices/a56-gpu.md 6): built from HEAD, or --metal-amd-dir's
   local ga=$OUT/guest-a56
   case $METAL_AMD in
     build)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # The Galaxy A56's Metal plug-in, OneiOSRadeonMetal.bundle, for iOS 16.5 (20F66, the iPhone X build: arm64), and its
-# AIR Metal layer (Jesvi-iOS a13e406's, on Mesa Gallium: userland/metal-amd/NOTICE). docs/a56-gpu.md section 4.
+# AIR Metal layer (Jesvi-iOS a13e406's, on Mesa Gallium: userland/metal-amd/NOTICE). docs/devices/a56-gpu.md section 4.
 #
 #   userland/metal-amd/air/build.sh MESA_SRC MESA_BUILD    the guest Mesa stage's call, after its Mesa step: copies the
 #        AIR sources to MESA_SRC/src/compiler/air, applies patches/mesa/5*.patch once (on the guest Mesa stage's 0001-4999), sets -Doneios-air=true and
@@ -15,7 +15,7 @@
 #        against out/ios16-tbd, and the bundle out/metal-amd/OneiOSRadeonMetal.bundle (Info.plist, OneiOSRadeonMetal,
 #        libOneiOSRadeonAir.dylib from MESA_BUILD, default out/metal-amd/mesa-ios; oneios-target "iPhone10,3 20F66"),
 #        then its gpuaddon out/metal-amd/OneiOSRadeonMetal.gpuaddon, and out/metal-amd/metal_caps (Jesvi's probe)
-#        (with out/metal-amd/gl/OneiOSRadeonGL.bundle beside the plug-in when the OpenGL ES hook made it: docs/a56-gpu.md 4a)
+#        (with out/metal-amd/gl/OneiOSRadeonGL.bundle beside the plug-in when the OpenGL ES hook made it: docs/devices/a56-gpu.md 4a)
 #   userland/metal-amd/air/build.sh addon                  the gpuaddon alone
 #
 # Settings (environment): METAL_AMD_OUT (default out/metal-amd), IOS_TBD (default /.../out/ios16-tbd of the main

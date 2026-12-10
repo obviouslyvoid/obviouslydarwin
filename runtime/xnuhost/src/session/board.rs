@@ -383,7 +383,7 @@ impl Session {
                                                         // every page of a frame was read 16 KiB too low, from another guest page: the screen showed stripes.
         if m.chunks != 0 {
             // ram-heap: the RAM is several dma-bufs, and the helper takes one file from its offset 0 (the first chunk
-            // only); xnuhost copies the frames itself (the helper never answers on the A55 anyway, docs/a55.md).
+            // only); xnuhost copies the frames itself (the helper never answers on the A55 anyway, docs/devices/a55.md).
             logi!(
                 "display: direct frames off: the guest's RAM is {} dma-bufs (ram-heap=1); xnuhost copies the frames",
                 m.chunks
@@ -723,7 +723,7 @@ impl Session {
         // The GPU: the 2D scanout always; with it the 3D half on the phone's Adreno (drm2kgsl on KGSL), when the host
         // has it, or on an amdgpu host without KGSL (the Galaxy A56's Xclipse) the amdgpu renderer when the kernel's
         // gpuaddon carries the A56's Metal plug-in and the renderer's self-test passes (gpu3d_amdgpu::choose,
-        // docs/a56-gpu.md 2); then the guest is told with oneios-gpu-amd=1 (K5).
+        // docs/devices/a56-gpu.md 2); then the guest is told with oneios-gpu-amd=1 (K5).
         let mut gpu = None;
         let mut gl_bundle = false; // the gpuaddon carries OneiOSRadeonGL and the amdgpu renderer was picked
         if pool_bytes != 0 {
@@ -811,7 +811,7 @@ impl Session {
                                     "the command line's oneios-gpu-amd= is kept"
                                 }
                             );
-                            // OpenGL ES for CoreAnimation (docs/a56-gpu.md 4a): when the same gpuaddon carries the
+                            // OpenGL ES for CoreAnimation (docs/devices/a56-gpu.md 4a): when the same gpuaddon carries the
                             // A56's GL bundle, the kernel names it for every process (oneios-gpu-amd-gl=1) and the
                             // render server composites on it; without it, CPU composition as before.
                             let addon = addon_read.as_ref().and_then(|a| a.as_ref().map(|a| a.blob.as_slice()));
@@ -1044,7 +1044,7 @@ impl Session {
         }
         // iOS 16.5: CoreImage's OpenGL ES fallback answers no context (no GL driver here; docs/gpu.md). Not with the
         // A56's OpenGL ES (its bundle in this boot's gpuaddon and oneios-gpu-amd-gl=1 in the guest's boot arguments,
-        // docs/a56-gpu.md 4a): the bundle answers CoreImage's EAGLContext (on radeonsi, or on softpipe without it), and
+        // docs/devices/a56-gpu.md 4a): the bundle answers CoreImage's EAGLContext (on radeonsi, or on softpipe without it), and
         // CoreImage draws instead of a blank.
         if config.ios16_fixup && config::ios16_gl_driver(gl_bundle, &config.boot_args) {
             if build == Some("20F66") {
@@ -1149,7 +1149,7 @@ impl Session {
             .map(|os| os.volume_uuid.clone())
             .filter(|u| !u.is_empty());
         machine.ramdisk = ramdisk.is_some();
-        // iOS 16 userlands (20F66) look for the ramdisk under RAMDisk1 as well as RAMDisk (port-a56, docs/a56.md). The
+        // iOS 16 userlands (20F66) look for the ramdisk under RAMDisk1 as well as RAMDisk (port-a56, docs/devices/a56.md). The
         // image set's build names the userland; without a set (a bench run) there is no node.
         machine.ramdisk1 = self.image_set.as_ref().is_some_and(|s| s.build == "20F66");
         machine.trust_cache = trust.is_some();

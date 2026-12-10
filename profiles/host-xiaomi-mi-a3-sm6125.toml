@@ -2,14 +2,14 @@
 # Not Apple's IPSW profile. A record for the port docs; no code reads it. What xnuhost does differently on this phone
 # comes from its row in runtime/bridges/hw/host_device.rs (xiaomi-mi-a3, the source of truth: docs/hardware.md 7h).
 #
-# First non-Samsung Project Treble test device for OneiOS (docs/laurel-sprout.md, docs/treble.md).
+# First non-Samsung Project Treble test device for OneiOS (docs/devices/laurel-sprout.md, docs/treble.md).
 #
 # Marks: [F] read from akshaynexus/iOSPlus10 laurel-sprout b2ffcac (docs/laurel_sprout/) or measured live on the Mi A3
 # with OneiOS (2026-11-30), [I] inferred from SM6125 / 4.14 LineageOS Treble conventions, [U] unknown until measured on
 # the Mi A3 with OneiOS.
 #
 # Status: Booted iOS 27.0.1 (24A446) on live Mi A3 (ARMv8.0 software PAC/LSE/RCpc/FP16 emulation, 2D CPU compositing,
-# direct DRM/KMS 720x1560@60 in standalone Treble mode, 4 E + 4 P Kryo 260 cores; see docs/laurel-sprout.md).
+# direct DRM/KMS 720x1560@60 in standalone Treble mode, 4 E + 4 P Kryo 260 cores; see docs/devices/laurel-sprout.md).
 # The Mi A3 RAM-fit defaults below are sized from live Mi A3 measurements (MemTotal 5590 MiB, 219 live tasks) so
 # ram=auto locks fixed guest RAM with mlock and 0 swap.
 

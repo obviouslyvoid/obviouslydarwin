@@ -1,5 +1,5 @@
 #!/bin/sh
-# OneiOSRadeonGL's host test (the Galaxy A56's OpenGL ES, userland/metal-amd/gl; docs/a56-gpu.md 4a), on this PC:
+# OneiOSRadeonGL's host test (the Galaxy A56's OpenGL ES, userland/metal-amd/gl; docs/devices/a56-gpu.md 4a), on this PC:
 # Mesa cecc0e9 + patches/mesa/5101 with GLES and softpipe (build.sh host, out/metal-amd-gl/host-build: about 4 minutes
 # and 700 MB the first time, then only what changed), and tests/oneios_gl_test driving the GL layer as iOS 16.5 does:
 # EAGL's GLI entries (gliGetVersion, gliChoosePixelFormat, gliCreateContextWithShared with two 1036-slot tables,

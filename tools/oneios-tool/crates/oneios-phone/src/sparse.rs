@@ -1,4 +1,4 @@
-//! Write a stream to a file with its zero runs as holes (the Mac's sparsewrite.py of docs/newtodo.md "How to
+//! Write a stream to a file with its zero runs as holes (the Mac's sparsewrite.py of docs/history.md#newtodo "How to
 //! resume", kept as tests/phone/sparsewrite.py): the phone's Data store is a 32 GiB image of which a few GiB hold
 //! data.
 //!

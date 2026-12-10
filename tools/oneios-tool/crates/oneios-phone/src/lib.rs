@@ -170,7 +170,7 @@ pub enum Command {
     },
     /// Every process with its CPU share and RAM, read only, with or without a session: the session's own processes,
     /// the fork's watchers, the kernel's threads, and each Android or vendor process that still runs beside iOS (its
-    /// init service, and which bridge needs it). docs/plan-ios-first-session.md
+    /// init service, and which bridge needs it). docs/history.md#plan-ios-first-session
     Procs {
         /// Seconds between the two CPU readings (0: one reading, no CPU figures)
         #[arg(long, value_name = "SECONDS", default_value_t = 5, value_parser = clap::value_parser!(u64).range(0..=600))]

@@ -4,7 +4,7 @@
  *
  * OneiOSRadeonGL: CAEAGLLayer drawables (the "native window") as renderbuffer storage, and the present; the flush.
  * From NegroniGL's view.c (iOSPlus10, MIT); its table facts are of 20H392's QuartzCore, whose code at these places
- * is the same as 20F66's at other addresses (OpenGLES is the same code: docs/a56-gpu.md 4a).
+ * is the same as 20F66's at other addresses (OpenGLES is the same code: docs/devices/a56-gpu.md 4a).
  *
  * The native window is QuartzCore's _CAEAGLNativeWindow (-[CAEAGLLayer nativeWindow]) [NegroniGL, 20H392]: a
  * table of functions, each taking the window as argument 0:

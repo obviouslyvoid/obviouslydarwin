@@ -102,12 +102,12 @@ shared cache index (`out/dsc-index/78b55cff20f43a3981afb6530b7e9789/names.bin`, 
     `activatePlanPendingTransfer:completion:`) all route over XPC to cellular `CommCenter` / `CellularPlanDaemon.xpc`
     and Apple's carrier/eSIM activation servers — confirming on-iOS eSIM LPA installation remains outside this design.
 
-## 3. What a session does to Android's telephony [F: plan-ios-first-session.md 1, oneos/interface.md 4]
+## 3. What a session does to Android's telephony [F: docs/history.md#plan-ios-first-session 1, oneos/interface.md 4]
 
 Every session (hosted and takeover) stops zygote: **`com.android.phone` and system_server die**, so nothing on the
 Android side is a client of rild any more, nothing keeps a data call up, answers the modem's SIM or SMS
 indications, or keeps IMS (VoLTE) registered (`com.sec.imsservice`, `com.sec.epdg` are zygote apps). rild, imsd and
-the other modem daemons are init services and keep running; plan-ios-first-session.md classes them "not classified: do
+the other modem daemons are init services and keep running; the ios-first-session plan (docs/history.md#plan-ios-first-session) classes them "not classified: do
 not stop before a restart test beside One UI". At the return zygote starts `com.android.phone` again; it calls
 `setResponseFunctions` on every IRadio HAL and reads the state anew [I: AOSP's RIL client does this on start].
 

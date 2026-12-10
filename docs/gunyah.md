@@ -69,7 +69,7 @@ out-of-tree Qualcomm kernel modules are needed**:
 ## 3. Galaxy S24 Ultra (`SM8650`) locked-bootloader reality
 
 Although stock Galaxy S24 Ultra (`SM-S928B`, SM8650, GKI 6.1) exposes `/dev/gunyah` (`gunyah_loader`, `gh_rm_drv`), a
-real probe recorded in [agents.md](agents.md) (2026-11-10, `tools/gunyah/README.md` survey) proved that unsigned guest
+real probe recorded in [agents.md](history.md#agents) (2026-11-10, `tools/gunyah/README.md` survey) proved that unsigned guest
 VMs cannot start on locked S24 Ultra firmware:
 
 - **QTVM image authentication refusal:** attempting to launch in the OEM QTVM slot (`vmid 49`, `pas-id 34`) fails in

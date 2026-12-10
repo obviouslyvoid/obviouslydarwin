@@ -156,7 +156,7 @@ Changed (all `#if XNU_HOSTED`):
 - `pe_serial.c`: the host console; `debug.c`: `panic` -> xnuhost's log and `halt(XH_HALT_PANIC)`.
 - `kalloc.c`: a kernel with no fixed or variable type views (stock clang, no kext) no longer asserts.
 
-## iOS 16.5 userland on the Galaxy A56 (port-a56, 2026-11-21; docs/a56.md)
+## iOS 16.5 userland on the Galaxy A56 (port-a56, 2026-11-21; docs/devices/a56.md)
 
 Not built or run here — host-tested only (the series resolves, the staged and golden tests pass). The fork
 (`Musicalista/OneiOS-A56`) booted 20F66 to the lock screen on the A56 with these, on this XNU pin; 27 on the
@@ -2411,7 +2411,7 @@ which carries this patch's code; its other parts not taken):
 ## 0102-0106: the other Galaxy A56 fork's iOS 16.5 fixes (port/a56-full, 2026-11-24)
 
 Taken from Musicalista/OneiOS-A56 (branch `main` to `c83b9ca`, its last push of 2026-11-22; OneiOS issue 73,
-[docs/a56.md](../../../docs/a56.md) "The second port"), renumbered to the next free numbers (fork → here: 0078 → 0102,
+[docs/devices/a56.md](../../../docs/devices/a56.md) "The second port"), renumbered to the next free numbers (fork → here: 0078 → 0102,
 0079 → 0103, 0080 → 0104, its change of 0043 → 0105, 0076 → 0106). None of them does anything for iOS 27: 0103-0105
 act only on boot arguments that xnuhost adds for an image set of build 20F66 (`IOS16_BOOT_ARGS`,
 `runtime/xnuhost/src/config.rs`), 0102 only on one nobody passes, 0106 only when xnuhost asks for a graceful return
@@ -2463,7 +2463,7 @@ no qemu boot); the fork's own phone results are quoted below.
   this definition.
 
 The fork's 0077 (`oneios-log-debug`, Debug logging profiles written before launchd) is not taken: a debugging aid of
-its touch hunt, which 0102-0103 closed. Its series ends at 0080; every other patch of it is in this series (docs/a56.md).
+its touch hunt, which 0102-0103 closed. Its series ends at 0080; every other patch of it is in this series (docs/devices/a56.md).
 
 ## 0107-ios16-port-policy.patch (a56-full, 2026-11-24)
 
@@ -2493,7 +2493,7 @@ its touch hunt, which 0102-0103 closed. Its series ends at 0080; every other pat
 
 ## 0108-a56-gpu-plugin.patch and the GPU archive's A56 accelerator (a56-gpu, 2026-11-24)
 
-The guest kernel's half of the Galaxy A56's GPU Metal ([docs/a56-gpu.md](../../../docs/a56-gpu.md) 5 has the whole of
+The guest kernel's half of the Galaxy A56's GPU Metal ([docs/devices/a56-gpu.md](../../../docs/devices/a56-gpu.md) 5 has the whole of
 it: the fault, the rule, the sandbox, the lines).
 
 - **The fault** (read from the code; the A56 has no amdgpu host yet). The start counted the host's 3D features
@@ -2517,7 +2517,7 @@ it: the fault, the rule, the sandbox, the lines).
       SpringBoard and the rest of Jesvi-iOS's "core renderers"), in `copyProperty` and in `serializeProperties`;
     - one line for each of the first 32 DRM contexts.
   - The staged edits are `staged/gpu.rs` `GPU`, `GPU3D` and `ACCELERATOR`.
-  - **OpenGL ES** (the GL stage, 2026-11-25; docs/a56-gpu.md 4a and 5.3): with `oneios-gpu-amd-gl=1` (xnuhost adds it
+  - **OpenGL ES** (the GL stage, 2026-11-25; docs/devices/a56-gpu.md 4a and 5.3): with `oneios-gpu-amd-gl=1` (xnuhost adds it
     when the gpuaddon carries `OneiOSRadeonGL.bundle`) the A56's accelerator names `IOGLESBundleName` `OneiOSRadeonGL`
     for every process (`oneios_gpu_gles_bundle`, staged into `DroidVMGpu.cpp`'s `setProperty`; `AppleMetalGLRenderer`
     as before otherwise), and the `oneios-gpu-amd-cpu` processes see it: only the four Metal keys stay hidden
@@ -2594,7 +2594,7 @@ it: the fault, the rule, the sandbox, the lines).
   and the S24 Ultra's binaries (arm64e) run as they do. So the A56 user only updates the kernel. One line at boot:
   `oneios-arm64e-slices: off: fat binaries run their arm64 slice, arm64e-only ones are refused (iOS 16 userland, arm64
   shared cache)`. OneiOS's own guest helpers are arm64e builds for iOS 27; the A56's seed has none (`OneiOS launch
-  policy: no /private/var/oneios/bin/oneios-init in this seed`), and the A56's Metal plug-in is arm64 (docs/a56-gpu.md).
+  policy: no /private/var/oneios/bin/oneios-init in this seed`), and the A56's Metal plug-in is arm64 (docs/devices/a56-gpu.md).
 - **The proof on the A56**: that line; no `check_np` line for webbookmarksd; no `trap ... far 0x61f80001c0b0` and no
   `Process[N] crashed: webbookmarksd`. Built into the release kernel `xnu-12377.121.6-ios-27.0.1-24A446-181d8bf2d60a` (`release-kernel-a56`
   `0888d97`, with 0108; prelink audit 0 failures; docs/releases.md); not booted (no A56 here, no
@@ -3009,7 +3009,7 @@ hosted kernel bounds those calls in the migration wrapper to 30 seconds per IPC 
 and both sizes. A responding server completes the real operation. A stalled call returns the normal timeout.
 The matcher passed host tests. On the 2026-12-04 S24 Ultra upgrade boot, the deadline was applied to
 AirFair MIG 1203, AirTraffic completed in 61 seconds, and iOS completed Data migration in 479 seconds.
-See [the migration note](../../../docs/migration-24b156-2026-12-04.md) for the phone evidence.
+See [the migration note](../../../docs/history.md#migration-24b156-2026-12-04) for the phone evidence.
 
 ## 0123-stage-system-apps-upgrade.patch (2026-12-04)
 

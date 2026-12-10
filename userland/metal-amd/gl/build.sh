@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Galaxy A56's OpenGL ES, OneiOSRadeonGL.bundle, for iOS 16.5 (20F66, the iPhone X build: arm64): Mesa's GLES
 # frontend over the A56's Gallium screen as the GLD/GLI plug-in OpenGLES loads by the accelerator's IOGLESBundleName
-# (NegroniGL of iOSPlus10, ported: userland/metal-amd/gl/NOTICE). docs/a56-gpu.md section 4a.
+# (NegroniGL of iOSPlus10, ported: userland/metal-amd/gl/NOTICE). docs/devices/a56-gpu.md section 4a.
 #
 #   userland/metal-amd/gl/build.sh MESA_SRC MESA_BUILD   the guest Mesa stage's hook (userland/metal-amd/build.sh
 #        mesa, after the Metal layer's): copies userland/metal-amd/gl to MESA_SRC/src/gallium/targets/oneios-gl,

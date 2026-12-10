@@ -61,7 +61,7 @@ phone SM-S911B dm1q SM8550 kalama kgsl;    expect 0 "profile ok (s23)" "the base
 phone SM-S911U dm1q SM8550 kalama kgsl;    expect 0 "profile ok (s23)" "a US S23 model passes"
 phone SM-S911B dm2q SM8550 kalama kgsl;    expect 2 "device=dm2q (expected dm1q)" "a base S23 model with the S23+'s codename is refused"
 phone SM-S911B dm1q SM8650 kalama kgsl;    expect 2 "soc=SM8650 (expected SM8550)" "an S23 model on an SM8650 is refused"
-# The Galaxy S22+ (docs/s22.md): SM-S906, g0q, SM8450, taro; kernel 5.10, no udmabuf.
+# The Galaxy S22+ (docs/devices/s22.md): SM-S906, g0q, SM8450, taro; kernel 5.10, no udmabuf.
 phone SM-S906U1 g0q SM8450 taro kgsl;      expect 0 "profile ok (s22-plus)" "the Galaxy S22+ (SM-S906U1) passes"
 phone SM-S906B g0s s5e9925 s5e9925 kgsl;  expect 2 "expected SM8450" "the Exynos Galaxy S22+ is refused"
 phone SM-S906U1 g1q SM8450 taro kgsl;      expect 2 "device=g1q (expected g0q)" "an S22+ model with another codename is refused"
@@ -76,7 +76,7 @@ phone SM-S948B m1q SM8850 canoe kgsl;      expect 2 "device=m1q (expected m3q)" 
 phone SM-A566E a56x s5e8855 s5e8855 amdgpu; expect 0 "amdgpu render node: /dev/dri/renderD128" "the A56 passes, with its render node"
 grep -qF "profile ok (a56)" "$T/out" || fail "A56 profile line"
 phone SM-A566E a56x s5e8855 s5e8855 none;  expect 0 "amdgpu render node: none" "an A56 without the render node says so"
-# The Galaxy A55 (docs/a55.md): SM-A556, a55x, s5e8845; its kernel reports sgpu on the amdgpu UAPI.
+# The Galaxy A55 (docs/devices/a55.md): SM-A556, a55x, s5e8845; its kernel reports sgpu on the amdgpu UAPI.
 phone SM-A556B a55x s5e8845 s5e8845 amdgpu; expect 0 "profile ok (a55)" "the A55 (SM-A556B) passes"
 grep -qF "drm driver: sgpu" "$T/out" || fail "the A55's DRM driver line"
 for m in SM-A556E SM-A5560; do

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Read-only DRM/KMS probe (`displayctl drm`, stage 3a of `docs/plan-ios-first-session.md`): inspects `/dev/dri/card0`
+//! Read-only DRM/KMS probe (`displayctl drm`, stage 3a of `docs/history.md#plan-ios-first-session`): inspects `/dev/dri/card0`
 //! (or a named node) beside One UI without taking DRM master or changing any state. Reports driver version, dumb
 //! buffer capability, universal planes / atomic support, connectors and their modes (including whether 1440x3120@120
 //! is present), CRTCs, planes (type, formats, possible CRTCs), and property names/values.

@@ -1,13 +1,13 @@
 # Contributing to OneiOS
 
-PRs welcome — especially ports to other phones. This file is the whole process; [CLAUDE.md](CLAUDE.md) has the
+PRs welcome — especially ports to other phones. This file is the whole process; [AGENTS.md](AGENTS.md) has the
 working rules agents and humans both follow, [docs/forks.md](docs/forks.md) maps every known fork.
 
 ## How to send a PR
 
 1. Fork, branch from `main`, keep the branch focused (one device or one fix).
 2. Commit with a pathspec (`git commit -- <your paths>`), never `git add -A`.
-3. Every change updates its docs in the same commit — [CLAUDE.md](CLAUDE.md) has the change-to-doc table
+3. Every change updates its docs in the same commit — [AGENTS.md](AGENTS.md) has the change-to-doc table
    (tl;dr: code + its README/section + tests, together).
 4. Prove it: host tests (`runtime/host-tests.sh` and friends), and hardware validation for device changes.
    Say what ran and what didn't — "not run on the phone" is honest, silence is not.

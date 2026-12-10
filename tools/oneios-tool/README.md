@@ -23,7 +23,7 @@ script before it may replace it; the commands and the results are below. What is
 | `sym kernel`, `log panic` | naming a kernel panic's frames by hand (`atos -o xnu.macho` on the Mac, with each segment's move subtracted) | done; **not run on the Mac's log and kernel of the 2026-11-12 panic** (not on the Linux box) | compared with `llvm-symbolizer --inlining` on three Linux-built pairs: the stand-in panic's 19 addresses and 31,605 more per pair (311,605 on one) name the same function, file:line and inlined frames |
 | `log` | nothing (new) | done | not applicable; 33 commands end with status 0, two runs equal |
 | `image`, `remotezip`, `rangeserve` | `scripts/image/imagetool.py`, `scripts/fetch/remotezip.py` (**retired 2026-11-21**: deleted), `scripts/serve/rangeserve.py` (retired) | all 15 subcommands in Rust since 2026-11-13, and the image scripts run them | yes: 138 stand-in cases; on the real set 35 of 36 items and the two full builds, byte for byte (the 36th: the Linux set has no `kernel.kc`); the six last subcommands and `remotezip`: 25 of 25 side by side, the archive byte for byte, the real IPSW over HTTP (the section at the end) |
-| `ioslog` | the manual steps of `docs/newtodo.md` "How to resume" step 2 (mount, copy, `unifiedlog_iterator`) | done; its first run on the phone's Data store (2026-11-13) failed in the APFS reader, fixed ("The APFS reader": checkpoints); not run on that store again yet | yes on 7 archives: CSV byte for byte from a `.logarchive`, from a Data-store image and from a mounted volume; stores with a cut-off newest checkpoint give the checkpoint before's log |
+| `ioslog` | the manual steps of `docs/history.md#newtodo` "How to resume" step 2 (mount, copy, `unifiedlog_iterator`) | done; its first run on the phone's Data store (2026-11-13) failed in the APFS reader, fixed ("The APFS reader": checkpoints); not run on that store again yet | yes on 7 archives: CSV byte for byte from a `.logarchive`, from a Data-store image and from a mounted volume; stores with a cut-off newest checkpoint give the checkpoint before's log |
 | `prelink` | the steps of `kernel/prelink/build.sh` | all 12 steps (`PRELINK_IMPL=rust`) | yes: every step's files and stdout byte for byte on two Linux-built kernels, `kernel.kc` `ffbe95f7...` and `cdd98e7e...` |
 | `kernel` | the board archive generators of the kernel build (`build-oneios-*.py`, nine), `kernel/build-record.py`, the two `layout.py` and `port-legacy-display.py` | all ported, and the scripts **retired 2026-11-13** (deleted, their outputs frozen in `tests/kernelgen/golden/`): the kernel builds run the commands | yes: every file of the nine archives byte for byte (261 files, one line of two `objects.json` aside), the build record, the three kernelcache records, and `kernel/build-hosted.sh` gives the same kernel either way but for the build time it carries (2,074 bytes of time stamps and the UUID; Linux, 2026-11-13) |
 | `kernel hosted-fixup`, `kdk-headers`, `iig-fix`, `series-check`, `drivers`; `prelink classes`, `stubs-check`, `unmapped`, `port-fixture`, `lead-between`, `lead-imports` | `kernel/hosted-fixup.py`, `kernel/kdk-headers.py`, `kernel/linux/iig-fix.py`, `kernel/tests/series-check.py`, `drivers/build.py`; `kernel/prelink/{classes,stubs-check,unmapped,port-fixture}.py`, `kernel/prelink/lead/{between,imports}.py` | all ported, and the scripts **retired 2026-11-13** (deleted, their output frozen in `tests/kernelpy/golden` and `tests/prelinkpy/golden`); **`kdk-headers` not run on a real Kernel Debug Kit or a Mac** | yes: 20 of 20 and 18 of 18 frozen cases, 10 of 10 on real inputs, and `kernel/build-hosted.sh` gives the same kernel but for the build time, the UUID and the `N_OSO` times (2,037 bytes; the section at the end) |
@@ -75,7 +75,7 @@ fail** (`oneios-common` 15, of them `job` 8; `oneios-image` 34 and its `tests/` 
 `oneios-testkit` 2; `oneios-tool` 1 + `tests/serve.rs` 21). The box ran other agents' builds: a build took 10 to
 22 minutes.
 
-**For the phone itself (Android arm64, 2026-11-15; the first step of `docs/TODO.md`, "Make the iOS image on the
+**For the phone itself (Android arm64, 2026-11-15; the first step of `docs/history.md#todo`, "Make the iOS image on the
 phone").** With the NDK's clang as the linker (API 30), from the Mac:
 
 ```sh
@@ -1934,7 +1934,7 @@ new headers), SpringBoard running at +257 s, `guest ready: first frame
 (it has content)` at +372 s and `session/ready` written (the boot of the old set on 2026-11-21, release3: SpringBoard
 +217 s, ready +314 s, a box less loaded). No panic in the 900 s (`timeout` ended it: xnuhost `exit 0` on the signal), no jetsam kill; at the end lsd and
 rapportd were the busy processes (rapportd's busy loop is the open item of the release-kernel entry in
-docs/agents.md, seen with the old set too).
+docs/history.md#agents, seen with the old set too).
 
 
 ## sym
@@ -2001,7 +2001,7 @@ A TEXT `cstr` does not find is said (status 1); `ptrs` and `refs` say each addre
 scans run on every core (`cstr` over 24A446's 7.3 GB cache: 12 s). Used on 24A446 (`ONEIOS_DSC_DIR=out/ios27-cache`)
 to find that the capture stream's output names (`PrimaryScaler`, `SecondaryScaler`, `StillImage`, `VideoOutputHandlers`,
 `PixelBufferHandler`, `BufferPool`) are iOS 27's too (CMCaptureCore), that the in-process animation manager is
-AnimationKit's (`docs/s24-fps-heat-camera.md`), and that `+[XBApplicationSnapshotManifestImpl _outputFormatForSnapshot:]`
+AnimationKit's (`docs/devices/s24-fps-heat-camera.md`), and that `+[XBApplicationSnapshotManifestImpl _outputFormatForSnapshot:]`
 is still a class method. Tests: `tests/synthetic.rs` `strings_pointers_and_page_pairs`.
 
 **`sym imm`, `sym stub`, stub names in `dis`, real names over `<redacted>` (2026-12-06, the camera's graph -16401):**
@@ -2762,7 +2762,7 @@ here; there, `stand-in` is the only mode, and the GNU tools and perl's setsid ar
 
 ### The process list (`procs`, 2026-11-23)
 
-`phone procs` answers "what of One UI still runs beside iOS, and what does it cost" (`docs/plan-ios-first-session.md`:
+`phone procs` answers "what of One UI still runs beside iOS, and what does it cost" (`docs/history.md#plan-ios-first-session`:
 the plan it is stage 1 of, and what to capture on the phone). Read only, with or without a session; root is needed
 (the phone hides other users' `/proc` entries from the shell user). **Not run on the phone yet.**
 
@@ -3401,7 +3401,7 @@ oneios-tool app kb 24B156 [--check] [--repo .]   # one build's pairing files (as
   `kb.json` (format 2: the build, the device, the profile's kernelcache SHA-256, each file's). `--check` writes nothing
   and fails on a file that differs or one that is not a pairing file. On the fork's `assets/kb/` of `38dc4f1`:
   `app kb 24A446 --check` says "none changed" (the folder was copied by hand until then). Unit tests: `kb::tests`.
-- `stage-scripts` is for sessions started without the app (`docs/newtodo.md` step 4): each of the three files is
+- `stage-scripts` is for sessions started without the app (`docs/history.md#newtodo` step 4): each of the three files is
   pushed, copied to `NAME.part` in the stage as root (`root:root`, mode 0700) and moved into place, so what was
   there is replaced and never written through; the SHA-256 of each staged file is printed before and after and
   must be the fork's file's. The app pins these three by SHA-256: staging other versions than the installed
@@ -3686,7 +3686,7 @@ checked by `the_edit_lists_write_what_the_python_functions_wrote`. Run on the Li
 fresh checkout (not caused by this change). `cargo test -p oneios-kernel` alone does not compile: `oneios-prelink`'s
 `toml` needs the `serde` feature, which only the whole workspace turns on.
 
-Since 2026-11-24 (a56-gpu, the Galaxy A56's Metal accelerator; `docs/a56-gpu.md` 5) `kernel gen gpu` also stages:
+Since 2026-11-24 (a56-gpu, the Galaxy A56's Metal accelerator; `docs/devices/a56-gpu.md` 5) `kernel gen gpu` also stages:
 - NativeAdreno's `NativeAdrenoAccelerator.cpp`, with the new edit list `staged/gpu.rs` `ACCELERATOR`: the A56
   accelerator's open types and its CPU-composition filter in `copyProperty` and a new `serializeProperties`;
   `staged_accelerator_text`, with the made-up `synthetic/accelerator.in`/`.out`;
@@ -4229,9 +4229,9 @@ oneios-tool a64 preflight [--cache] DSC
   still never land on a Mach-O header page. Standalone Mach-O header pages (`--macho`) stay excluded. The report and
   stderr give `dyld-cache dylib header pages: N lowered past load commands, M load-command words skipped`. The `A64T`
   format is unchanged: an old table stays safe with the new xnuhost, but the table must be regenerated and re-staged to
-  lower LSE/FP16 sites on those pages. Commands are in [docs/laurel-sprout.md](../../docs/laurel-sprout.md) 7, last part.
+  lower LSE/FP16 sites on those pages. Commands are in [docs/devices/laurel-sprout.md](../../docs/devices/laurel-sprout.md) 7, last part.
 - **Status**: offline lowering is host-tested only; `--runtime-table` (`A64T` v1) is phone-booted on the Xiaomi Mi A3
-  (2026-11-30, [docs/laurel-sprout.md](../../docs/laurel-sprout.md) 7).
+  (2026-11-30, [docs/devices/laurel-sprout.md](../../docs/devices/laurel-sprout.md) 7).
 
 ## corefp: Apple Music's libCoreFP.so, and the FairPlay kit of an image (2026-12-03)
 

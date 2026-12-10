@@ -13,7 +13,7 @@
 //      - the guest's hint: the submitting task's effective role (TASK_POLICY_ROLE, RunningBoard's), whether it is
 //        DarwinBG, and the submitting thread's QoS (OneiOSAdreno.cpp oneios_gpu_hint, one byte each in the virtio
 //        header's padding of every SUBMIT_3D and in CTX_CREATE's context_init bits 8-23). When the CPU agent publishes
-//        a thread group's role, that function is the one place to read it (docs/agents.md).
+//        a thread group's role, that function is the one place to read it (docs/history.md#agents).
 //    Until 2026-11-15 (fix-gpu-widgets) the name list held WidgetRenderer*, *Widget*, *Poster*, iconservices* and
 //    *Thumbnail*, all of which draw what the user sees (home-screen, lock-screen, Today and StandBy widgets, the lock
 //    screen's poster, icons): their queues sat at KGSL priority 12, under every app, and at KGSL's lowest level at a still

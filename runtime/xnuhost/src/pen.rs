@@ -6,7 +6,7 @@
 //! The host side has three parts, each replaceable on its own:
 //! - the lookup: [`lookup`] finds the pen's input device by its capabilities and opens it read only. The default,
 //!   [`lookup_evdev`], scans /dev/input/event0..63 by ioctl as input.rs does for the touch screen (the Samsung
-//!   kernel's device is "sec_e-pen": docs/agents.md, 2026-11-10). Another hardware backend (a generic/Treble one) sets
+//!   kernel's device is "sec_e-pen": docs/history.md#agents, 2026-11-10). Another hardware backend (a generic/Treble one) sets
 //!   its own function with [`set_lookup`]; nothing else here names a Samsung path.
 //! - the filter: [`Source::feed`] / [`sample_of`]: the device's evdev events, frame by frame, into one sample in the
 //!   guest's units: in range (BTN_TOOL_PEN or BTN_TOOL_RUBBER), the tip down (BTN_TOUCH), the side button (BTN_STYLUS,

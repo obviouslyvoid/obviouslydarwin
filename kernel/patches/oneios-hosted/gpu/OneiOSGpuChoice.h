@@ -11,7 +11,7 @@
 //           before. Rule unchanged on an MSM capset (or one not read) and without oneios-gpu-amd=1: published when the
 //           host offers 3D (gpu state 3); oneios-gpu-metal=0 never, =1 always (the PC with no 3D, a test).
 //   RADEON  the same AGXAccelerator class and user client with MetalPluginName OneiOSRadeonMetal and
-//           MetalPluginClassName OneiOSRadeonMetalDevice (the A56's Metal plug-in, docs/a56-gpu.md 4 and 5), serving
+//           MetalPluginClassName OneiOSRadeonMetalDevice (the A56's Metal plug-in, docs/devices/a56-gpu.md 4 and 5), serving
 //           open type 0x4149 (the virtgpu methods) alone. Only with oneios-gpu-amd=1 (xnuhost adds it when, and only
 //           when, it picks its amdgpu renderer: K5) and an AMDGPU capset. oneios-gpu-metal does not apply to it: that
 //           word is against the Adreno accelerator (iOS 16.5's stock Metal opens it as an IOGPU device, type 1, which
@@ -107,7 +107,7 @@ static inline int oneios_gpu_discovery_key(const char *key)
     return 0;
 }
 
-// OpenGL ES on the A56's accelerator (oneios-gpu-amd-gl=1, the A56 GPU port's GL stage, 2026-11-24; docs/a56-gpu.md
+// OpenGL ES on the A56's accelerator (oneios-gpu-amd-gl=1, the A56 GPU port's GL stage, 2026-11-24; docs/devices/a56-gpu.md
 // 4a). Without it the accelerator names AppleMetalGLRenderer (Apple's GL on the process's Metal device, which the A56's
 // Metal layer cannot serve: it does not read GLIR) and the CPU-composition processes see none of the five keys. With it:
 //   - IOGLESBundleName is OneiOSRadeonGL, the A56's OpenGL ES (Mesa's GLES over radeonsi, userland/metal-amd/gl), for

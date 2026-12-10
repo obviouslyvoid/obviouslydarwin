@@ -8,7 +8,7 @@ use xh_core::bytes::le;
 
 /// The plug-in's name (its bundle, its executable).
 pub const PLUGIN: &str = "OneiOSRadeonMetal";
-/// The A56's OpenGL ES (docs/a56-gpu.md 4a): `addons/OneiOSRadeonGL.bundle/` with its executable and its oneios-target, as
+/// The A56's OpenGL ES (docs/devices/a56-gpu.md 4a): `addons/OneiOSRadeonGL.bundle/` with its executable and its oneios-target, as
 /// userland/metal-amd/gl/build.sh `plugin` makes it. With the Metal plug-in it is what CoreAnimation's render server
 /// composites with (the kernel's IOGLESBundleName, oneios-gpu-amd-gl=1).
 pub const GL_PLUGIN: &str = "OneiOSRadeonGL";
@@ -111,7 +111,7 @@ fn bundle_in_addon(addon: Option<&[u8]>, build: Option<&str>, name: &str, what: 
     Ok(Plugin { target: line, files: mine.len() })
 }
 
-/// The boot argument the A56's OpenGL ES needs the kernel to read (docs/a56-gpu.md 4a): only a kernel that has it
+/// The boot argument the A56's OpenGL ES needs the kernel to read (docs/devices/a56-gpu.md 4a): only a kernel that has it
 /// names IOGLESBundleName OneiOSRadeonGL for the CPU-composition processes (SpringBoard among them). On an older A56
 /// kernel (181d8bf2d60a and before) those processes would find no GL driver, and with the CoreImage fixup left out
 /// SpringBoard's CoreImage would call glDisable through NULL (docs/gpu.md 5.2): so no GL, and the fixup kept.

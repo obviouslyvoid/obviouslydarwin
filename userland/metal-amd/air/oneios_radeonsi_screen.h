@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * The one call the AIR Metal library (air_metal.c) makes of the A56's GPU driver: contract K3 of
- * the Galaxy A56 GPU port (docs/a56-gpu.md). The guest Mesa stage defines it, in the Mesa tree it
+ * the Galaxy A56 GPU port (docs/devices/a56-gpu.md). The guest Mesa stage defines it, in the Mesa tree it
  * builds for Darwin (radeonsi over Mesa's amdgpu winsys and the virtio amdgpu native context, its
  * Darwin vdrm opening the A56 accelerator with open type 0x4149). This header is only its
  * declaration, so the Metal layer does not depend on where the guest Mesa stage puts it.

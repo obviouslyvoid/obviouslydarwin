@@ -192,7 +192,7 @@ fn cpu() {
     narrowed.v[2].affinity.store(0x7f, std::sync::atomic::Ordering::Relaxed); // CPU 7 gone, the E cores lent
     assert_eq!(narrowed.pin_mask(&fast, 2), 0x01);
 
-    // The Galaxy S26 Ultra's SM8850 (docs/s26.md), as YMGPwcca/OneiOS read it on its SM-S948B (port-sm8850-s26): cpu0-5
+    // The Galaxy S26 Ultra's SM8850 (docs/devices/s26.md), as YMGPwcca/OneiOS read it on its SM-S948B (port-sm8850-s26): cpu0-5
     // capacity 741, 384000..3628800 kHz; cpu6-7 capacity 1024, 768000..4742400 kHz; every MIDR 0x510f0021 (Qualcomm
     // Oryon). [F] the values; the related_cpus lists [I] (the fork wrote the policy's first CPU only). The same Oryon
     // rule as the S25: all P on the host, the two slowest lent as E vCPUs; nothing of the host's cpufreq is written.

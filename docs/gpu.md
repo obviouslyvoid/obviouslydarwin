@@ -1,6 +1,6 @@
 # GPU: virtio-gpu 3D on the phone's Adreno
 
-> **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](a55.md)).
+> **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](devices/a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](devices/a55.md)).
 
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host
@@ -55,7 +55,7 @@ line and test case was kept ([runtime/RUST.md](../runtime/RUST.md)); the Rust GP
 | `drm2kgsl/glue/oneios_sys.c`, `.h` | Host builds only: every `open` and `ioctl` of the renderer through a table the tests set (the stand-in KGSL), instead of the C tests' `-Wl,--wrap` |
 | `drm2kgsl/glue/oneios_kgsl_layout.c` | Host builds only: the sizes and offsets of drm2kgsl's `msm_kgsl.h` that the tests' stand-in KGSL mirrors in Rust (`src/gpu3d_kgsl/tests/kgsl.rs`), checked by `layout_matches_msm_kgsl_h` |
 | `drm2kgsl/host_c11.h` | Only for the host build of those sources (mesa's C11 threads shim beside a new glibc) |
-| `src/gpu3d_amdgpu.rs`, `src/gpu3d_amdgpu/` | The Galaxy A56's renderer: the amdgpu native context (Mesa's protocol) on an amdgpu render node by raw ioctls, its self-test, and the choice between it, KGSL's and 2D (a host with `/dev/kgsl-3d0` keeps this path unchanged): [a56-gpu.md](a56-gpu.md) 2 |
+| `src/gpu3d_amdgpu.rs`, `src/gpu3d_amdgpu/` | The Galaxy A56's renderer: the amdgpu native context (Mesa's protocol) on an amdgpu render node by raw ioctls, its self-test, and the choice between it, KGSL's and 2D (a host with `/dev/kgsl-3d0` keeps this path unchanged): [a56-gpu.md](devices/a56-gpu.md) 2 |
 | `tools/gpuctl.rs` | The renderer alone, for the phone (section 4); the bin `gpuctl` |
 
 **drm2kgsl is linked in, statically. There is no helper process.** `runtime/xnuhost/drm2kgsl/build.rs` compiles
@@ -277,7 +277,7 @@ Core Animation's work-interval deadlines; nothing of that reached KGSL here.
   work intervals, RunningBoard roles) is read through two weak functions in `OneiOSAdreno.cpp`, whose defaults say "not
   known": `int oneios_clpc_thread_role(thread_t)` (the thread group's role as a `task_role_t`, or -1) and `uint64_t
   oneios_clpc_frame_deadline(thread_t)` (the work interval's deadline in mach absolute time, or 0). A strong definition in
-  that work replaces them; nothing else changes (docs/agents.md).
+  that work replaces them; nothing else changes (docs/history.md#agents).
 - **Switches** (xnuhost.conf or `--set`): `gpu-level=deadline` (default), `=hold` (0005/0006's rule: every render-server
   frame at the top, to 150 ms after it), `=governor` (never asked); `gpu-priority=0` (the queues' priority as the guest asks,
   upstream's rule, and no queue made able to carry the lowest level, so neither applies). drm2kgsl's own `DRM2KGSL_PWR_HOLD_MS` (150) still sets the hold's length. Before xnuhost sets a level
@@ -386,7 +386,7 @@ paired; `stubs-check` 666 good; `kernel.kc` 49f718cb...), and booted on the PC (
 `oneios-gpu-metal=1 oneios-adreno-selftest=1`, `--set gpu-level=deadline --set gpu-priority=1`): the accelerator at stage 5,
 both self-test lines as before, launchd at +282 s, SpringBoard and backboardd at +364 s, 10 minutes with no panic, stopped
 by hand. qemu has no 3D, so no context, hint or level ran there. **Not run on the phone.** The phone test is in
-`docs/newtodo.md` (update of 2026-11-15).
+`docs/history.md#newtodo` (update of 2026-11-15).
 
 ### 2.3 `drm2kgsl/patches/0004-gpu-address-room-by-process.patch`
 
@@ -571,7 +571,7 @@ pages without one (the PC). What the 3D path still needs from the display is lis
 KGSL takes the probe, or via the automatic KGSL SVM fallback on Linux 4.14/4.19 hosts where `/dev/kgsl-3d0` opens
 without `/dev/udmabuf` or `KGSL_MEMFLAGS_VBO`, section 2.4e), `--gpu 3d` (or do not start), `--gpu 2d`. The reason for 2D is in the log (`gpu: 2D only: ...`).
 The default is the host phone's when its table entry has one (`docs/hardware.md` 7h: the Galaxy A56, which has no KGSL and no
-Xclipse 3D path here (`docs/a56.md`, "The Xclipse host half": the other fork's AMDGPU renderer left iOS's UI black),
+Xclipse 3D path here (`docs/devices/a56.md`, "The Xclipse host half": the other fork's AMDGPU renderer left iOS's UI black),
 is `2d`); the command line and the image set's `gpu=` win over it.
 drm2kgsl's own switches are environment variables it reads (`DRM2KGSL_PRIORITIES`, `CROSVM_DRM2KGSL_DIAG=1`).
 
@@ -608,7 +608,7 @@ err=-16` per collision on the fork's S25+). `drm_fence_create` also dup'd the ti
 original: one dup and one close per fence.
 
 Now: the call is gone, `virgl_fence.c` is no longer built (`drm2kgsl/build.rs`) nor its table initialised
-(`glue/oneios_glue.c`; [s25.md](s25.md)'s `virgl_fence_table_init` of 2026-11-21 is undone), and `drm_fence_create`
+(`glue/oneios_glue.c`; [s25.md](devices/s25.md)'s `virgl_fence_table_init` of 2026-11-21 is undone), and `drm_fence_create`
 takes the timeline's descriptor as it is when it is close-on-exec (KGSL's sync file is), duplicating only one that is
 not; the original is closed only when it was duplicated. Host test: `drm2kgsl-sys`'s `sys::tests::fence_timelines`
 (`glue/oneios_fence_check.c`, host builds only): two contexts' timelines with the same fence id each retire on their
@@ -936,7 +936,7 @@ it still scans every guest row and does not remove the CPU copy. The next phone 
 
 ### 2.5b The animation rate, ASTC and the pools' room (fix/s24-fps-heat-camera, 2026-11-25)
 
-From the gpumem session of 2026-11-24 (`docs/s24-fps-heat-camera.md`: free memory 1-36 MiB, 2-3 GiB of it GPU blobs,
+From the gpumem session of 2026-11-24 (`docs/devices/s24-fps-heat-camera.md`: free memory 1-36 MiB, 2-3 GiB of it GPU blobs,
 the pageout and the unmap storm on every core) and UniXNU-zizhan's measured changes. Each is one switch
 (docs/switches.md); none has run on a phone.
 
@@ -969,7 +969,7 @@ the pageout and the unmap storm on every core) and UniXNU-zizhan's measured chan
   `METAL2VULKAN_COMPILE_DEADLINE_S` (1-600), which `CompileDeadline.inc` sets to 120 in every client but backboardd
   (a frame of the render server waits for its compiles; another client waits at its pipeline's creation, off the frame
   path). Switch `oneios-compile-s=0`. 624bab3 add-on only.
-- **The display helper's buffers write-only** (the second round, from `docs/ports-2026-11-25-gpu.md` G1). The window's
+- **The display helper's buffers write-only** (the second round, from `docs/history.md#ports-2026-11-25-gpu` G1). The window's
   buffers are CPU-cached, and each `ANativeWindow_lock` and post cleaned and invalidated the CPU's caches over the whole
   18 MB buffer (YumikoHayamato/OneiOS cdb297bbf measured 85% of the helper's time in that maintenance on the S25, the
   copy 10%). xnuhost's `display-present=ahb` (default) has the helper post three `CPU_WRITE_RARELY` AHardwareBuffers on
@@ -991,7 +991,7 @@ the pageout and the unmap storm on every core) and UniXNU-zizhan's measured chan
 Read and found right already: our guest display waits for the fence taken at the swap (`DroidVMVirtioGpuDisplay.cpp`
 reads `droidvm_virtgpu_submitted()` at the offer), the fix zizhan made in 49dee66. Not done: the CPU copy of the frame
 itself (2.5 item 2; the write-only buffers take its cache maintenance away, not the copy); the plan of a zero-copy
-panel pool is in `docs/s24-fps-heat-camera.md` "The zero-copy panel pool".
+panel pool is in `docs/devices/s24-fps-heat-camera.md` "The zero-copy panel pool".
 
 ### Frame pacing to 120 Hz (opt-in switches, perf-s24u-120fps 2026-12-03, not booted)
 
@@ -1041,7 +1041,7 @@ Two pacing controls. The generic default is `done`; the S24 Ultra host row selec
 
 What the A/B measures: the `frame:` line's interval p50 (16.8 -> 8.4 ms is the target), the helper's answer stage
 (the 10 s `display:` line), `touch -> next flush`, and the guest's `oneios-display-report=10` counters (vsync
-`late=` per 10 s). Parameters the firmware numbers tune (`docs/s24u-firmware-mining.md`):
+`late=` per 10 s). Parameters the firmware numbers tune (`docs/devices/s24u-firmware-mining.md`):
 
 - The present-answer bound (`DIRECT_SLOTS - 1` unconfirmed, and `DIRECT_TIMEOUT_MS` = 100 ms): the panel's own
   budget is `mdp-transfer-time-us` 7533 µs at wqhd120hs, and stock's motion-smoothness tolerance for a vsync'd
@@ -1225,7 +1225,7 @@ adb shell su -c '/data/local/tmp/gpuctl submit -v'                              
 
 The fork's Hardware checks screen runs it with no argument. On the Galaxy A56 (no KGSL) `gpuctl amdgpu [NODE] [-v]`
 runs the amdgpu renderer's self-test instead (not part of the run of all): the steps and lines of
-[a56-gpu.md](a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. The steps:
+[a56-gpu.md](devices/a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. The steps:
 
 - `gpuctl nodes` opens the three device nodes, prints udmabuf's limits and the limits xnuhost splits by.
 - `gpuctl routes` asks KGSL directly, by raw ioctls and without drm2kgsl, in processes of its own. First each way
@@ -1241,7 +1241,7 @@ runs the amdgpu renderer's self-test instead (not part of the run of all): the s
   memfd (closed at once, so KGSL finds no descriptor of them), imported by address (`KGSL_USER_MEM_TYPE_ADDR`) with
   `USE_CPU_MAP` (+ `IOCOHERENT`), then without; `PASS GPU address = CPU address` would be a route that needs no
   udmabuf. On the Mi A3 (2026-11-30, LineageOS 24, 4.14.357) all eight addresses answer `EINVAL` for every flag set
-  ([laurel-sprout.md](laurel-sprout.md) 7): KGSL there cannot take guest RAM (a memfd), so 3D needs a kernel with
+  ([laurel-sprout.md](devices/laurel-sprout.md) 7): KGSL there cannot take guest RAM (a memfd), so 3D needs a kernel with
   `CONFIG_UDMABUF` or KGSL's VBO. (The probe's first version opened that second view but mapped the memfd itself;
   fixed the same day, same result.)
   Alone, its last line is `ok` or `FAILED at: routes: ...` (the udmabuf route or the room failed); in a whole run it
@@ -1355,7 +1355,7 @@ compiles it; `build/oneios-gpu/adreno/status.json` says which). No kernel patch 
 | `DroidVMGpu` | `external/UniXNU-droidvm/package/DroidVMGpu.cpp`, from a staged copy with four changes (`staged/gpu.rs` of `oneios-tool kernel gen gpu`) | NativeAdreno's hardware classes never attached; the publish; the accelerator's registration |
 | `NativeAdrenoAccelerator.late` | `external/NativeAdreno/NativeAdrenoAccelerator.cpp` with `external/NativeMetal/OriginalAcceleratorABI.h`, staged since a56-gpu (2026-11-24, `staged/gpu.rs` `ACCELERATOR`: the A56 accelerator's open types and CPU-composition filter, hooks that answer false for the Adreno one) | `AGXAccelerator`, a subclass of the collection's `IOAcceleratorES`; its static initializer is out of `__mod_init_func` and runs after IOGPUFamily has loaded |
 | `IOAcceleratorES-bindings`, `IOAcceleratorES-originals` | generated from `gpu/IOAcceleratorES-24A446-v54.json` | the parent's constructor and base destructor as stubs `bti c; b <name>.original`, its metaclass as an absolute symbol |
-| `OneiOSAdreno` | `gpu/OneiOSAdreno.cpp`, `gpu/OneiOSGpuChoice.h` | the start (since a56-gpu, 2026-11-24: which accelerator, from the DRM capset's context type and `oneios-gpu-amd`: [a56-gpu.md](a56-gpu.md) 5), the bound-parent check, the superclass slide, the self-test, weak stand-ins for sheng's display hand-off and log export |
+| `OneiOSAdreno` | `gpu/OneiOSAdreno.cpp`, `gpu/OneiOSGpuChoice.h` | the start (since a56-gpu, 2026-11-24: which accelerator, from the DRM capset's context type and `oneios-gpu-amd`: [a56-gpu.md](devices/a56-gpu.md) 5), the bound-parent check, the superclass slide, the self-test, weak stand-ins for sheng's display hand-off and log export |
 
 **The binding.** Apple's `AGXG18P` is not in the collection, so the names `AGXAccelerator` and `AGXDeviceUserClient`
 are free. The parent is `IOAcceleratorES` of `com.apple.iokit.IOGPUFamily` (a root of `kernel.kc`), read from the
@@ -1385,15 +1385,15 @@ thread; none was seen.) Boot arguments:
 
 | Argument | |
 |---|---|
-| `oneios-gpu-metal=0` / `=1` | never / always publish (the Adreno accelerator). Not given: published when the host's virtio GPU offers 3D (`oneios_gpu3d_state` 3), so not on the PC. Since a56-gpu (2026-11-24) the start reads the DRM capset's context type: one that is read and is not MSM (the A56's AMDGPU) never gets this accelerator, whatever this argument says (`oneios-adreno: no Metal accelerator: the host's DRM context type is 2 (AMDGPU), not MSM; ...`), nor does a boot with `oneios-gpu-amd=1`; on an MSM capset the rule is unchanged. Droid-VM's `droidvm-gpu-metal` is read when this one is absent. iOS 16.5 (20F66) sessions pass `=0` (docs/a56.md): that build's stock Metal opens the accelerator as an IOGPU device client (type 1), which NativeAdreno refuses (`0xe00002c7`), and backboardd had a Metal device that could not draw. Without the accelerator the panel is still black for another reason: iOS 27's IOMobileGraphicsFamily refuses 20F66's swap record (kernel 0072). **2D sessions (2026-11-30):** the default boot arguments carry `droidvm-gpu-metal=1` (publish whatever the host offers), so a session that opened no renderer (`gpu=2d`, or `gpu=auto` falling back: no udmabuf on a 4.14 kernel, KGSL refused) gave every Metal client a device that refused its opens; xnuhost now adds `oneios-gpu-metal=0` then (`config::two_d_metal_off`, line `gpu: 2D: oneios-gpu-metal=0: no Metal accelerator; CoreAnimation composites on the CPU`) unless the boot arguments name `oneios-gpu-metal` already. A 3D session (the S24 Ultra's default) never reaches it. Phone-booted on the Xiaomi Mi A3 ([laurel-sprout.md](laurel-sprout.md) 7) |
+| `oneios-gpu-metal=0` / `=1` | never / always publish (the Adreno accelerator). Not given: published when the host's virtio GPU offers 3D (`oneios_gpu3d_state` 3), so not on the PC. Since a56-gpu (2026-11-24) the start reads the DRM capset's context type: one that is read and is not MSM (the A56's AMDGPU) never gets this accelerator, whatever this argument says (`oneios-adreno: no Metal accelerator: the host's DRM context type is 2 (AMDGPU), not MSM; ...`), nor does a boot with `oneios-gpu-amd=1`; on an MSM capset the rule is unchanged. Droid-VM's `droidvm-gpu-metal` is read when this one is absent. iOS 16.5 (20F66) sessions pass `=0` (docs/devices/a56.md): that build's stock Metal opens the accelerator as an IOGPU device client (type 1), which NativeAdreno refuses (`0xe00002c7`), and backboardd had a Metal device that could not draw. Without the accelerator the panel is still black for another reason: iOS 27's IOMobileGraphicsFamily refuses 20F66's swap record (kernel 0072). **2D sessions (2026-11-30):** the default boot arguments carry `droidvm-gpu-metal=1` (publish whatever the host offers), so a session that opened no renderer (`gpu=2d`, or `gpu=auto` falling back: no udmabuf on a 4.14 kernel, KGSL refused) gave every Metal client a device that refused its opens; xnuhost now adds `oneios-gpu-metal=0` then (`config::two_d_metal_off`, line `gpu: 2D: oneios-gpu-metal=0: no Metal accelerator; CoreAnimation composites on the CPU`) unless the boot arguments name `oneios-gpu-metal` already. A 3D session (the S24 Ultra's default) never reaches it. Phone-booted on the Xiaomi Mi A3 ([laurel-sprout.md](devices/laurel-sprout.md) 7) |
 | `droidvm-gpu-clients=a,b,...` or `*` | the processes besides `backboardd` that get a Metal device: the grant of the user client (DroidVMGpu.cpp `grantedProcesses`) and, since `0039`, the plug-in's `NativeAdrenoMetal.clients`, which the kernel writes beside the bundle at every boot from the same list (`oneios_gpu_client_list` in `gpu/OneiOSAdreno.cpp`). Forms: a name, `X*`, `*X*`, `@apps`, `*`. Not given: `*`, every process (since 2026-11-12, the owner's decision; before: `WidgetRenderer_Default,*Poster*,iconservicesagent,SBRendererService`, and SpringBoard, the apps, the keyboard and WebKit drew on the CPU). The default is in the kernel, not in xnuhost's boot arguments: the image's `overlay/userland/xnuhost.conf` carries its own `boot-args`, which replace xnuhost's default, so only a kernel default reaches every image without a new image or seed; empty: `backboardd` alone |
 | `oneios-gpu-plugin-clients=...` | a test: the plug-in's list alone (the processes it names ask for a device; the grant decides for the names it holds, the sandbox for the rest). Not given: the list above |
 | `vgpu-3d=1` | what `GETPARAM(DEFAULT_3D)` answers the plug-in (DroidVMVirtioGpu3D.cpp reads it with default 0; `vgpu-3d=0` also turns the driver off) |
 | `oneios-gpu-read-wait=1` | a test switch (widgets, 2026-11-13; off by default): the render server's command buffers wait, as they name the IOSurfaces they sample, for other processes' GPU work begun before them that writes those surfaces (the driver's own `awaitWriters`, at most 100 ms: what a newer plug-in asks for and this pin does not). One line at the render server's first surface ticket: `oneios-gpu-read-wait: on ...` or `off`; its waits are `oneios-gpu-sync`'s "reads that waited for writers" |
 | `oneios-adreno-selftest=1` | after the publish: IOKit's match of `IOAcceleratorES`, an in-kernel open with type `0x4149`, `GETPARAM(ABI_VERSION)` through the tunnel; two `oneios-adreno: selftest:` lines |
-| `oneios-gpu-amd=1` | (a56-gpu, 2026-11-24; xnuhost adds it when, and only when, it picks its amdgpu renderer) with 3D and an AMDGPU DRM capset: the Galaxy A56's accelerator instead of the Adreno one: the same `AGXAccelerator` with `MetalPluginName` `OneiOSRadeonMetal`, `MetalPluginClassName` `OneiOSRadeonMetalDevice`, `OneiOSDrmContext` `amdgpu`, serving open type `0x4149` (and the plug-in's markers) alone; published whatever `oneios-gpu-metal` says (20F66's `=0` is against the Adreno accelerator only). With anything else (no 3D, an MSM capset): nothing, never the Adreno accelerator. Not given or `=0`: the rule above. [a56-gpu.md](a56-gpu.md) 5, `gpu/OneiOSGpuChoice.h` |
+| `oneios-gpu-amd=1` | (a56-gpu, 2026-11-24; xnuhost adds it when, and only when, it picks its amdgpu renderer) with 3D and an AMDGPU DRM capset: the Galaxy A56's accelerator instead of the Adreno one: the same `AGXAccelerator` with `MetalPluginName` `OneiOSRadeonMetal`, `MetalPluginClassName` `OneiOSRadeonMetalDevice`, `OneiOSDrmContext` `amdgpu`, serving open type `0x4149` (and the plug-in's markers) alone; published whatever `oneios-gpu-metal` says (20F66's `=0` is against the Adreno accelerator only). With anything else (no 3D, an MSM capset): nothing, never the Adreno accelerator. Not given or `=0`: the rule above. [a56-gpu.md](devices/a56-gpu.md) 5, `gpu/OneiOSGpuChoice.h` |
 | `oneios-gpu-amd-cpu=a,b,...` | the processes that keep CPU composition on the A56's accelerator: its five discovery keys (`MetalPluginName`, `MetalPluginClassName`, `IOGLESBundleName`, `IOGLESMetalBundleName`, `IOGLESDefaultUseMetal`) read as absent there, as Jesvi-iOS's kernel does for its "incompatible core renderers". Not given: `backboardd,SpringBoard,mediaserverd,PosterBoard,CollectionsPoster,WeatherPoster,SBRendererService,MobileSlideShow`; empty: none (the test of backboardd on that Metal); `X*` a prefix, `*` every process. One `oneios-gpu-amd: NAME[PID] kept off the Metal plug-in: KEY hidden (oneios-gpu-amd-cpu); ...` line for each of the first 32 processes. With `oneios-gpu-amd-gl=1` they see `IOGLESBundleName` (only the four Metal keys hidden). No effect on the Adreno accelerator |
-| `oneios-gpu-amd-gl=1` | (the A56 GPU port's GL stage, 2026-11-25; [a56-gpu.md](a56-gpu.md) 4a) on the A56's accelerator: `IOGLESBundleName` `OneiOSRadeonGL` (the A56's OpenGL ES, `userland/metal-amd/gl`) for every process instead of `AppleMetalGLRenderer`, and the `oneios-gpu-amd-cpu` processes see it, so backboardd's CoreAnimation composites on OpenGL ES (no Metal device: its GL renderer). xnuhost adds it with `oneios-gpu-amd=1` when the gpuaddon carries `OneiOSRadeonGL.bundle`; `=0` or not given: as before. Rule: `gpu/OneiOSGpuChoice.h` `oneios_gpu_gles_bundle_for`, `oneios_gpu_cpu_hides` (`test_choice.c`). No effect on the Adreno accelerator |
+| `oneios-gpu-amd-gl=1` | (the A56 GPU port's GL stage, 2026-11-25; [a56-gpu.md](devices/a56-gpu.md) 4a) on the A56's accelerator: `IOGLESBundleName` `OneiOSRadeonGL` (the A56's OpenGL ES, `userland/metal-amd/gl`) for every process instead of `AppleMetalGLRenderer`, and the `oneios-gpu-amd-cpu` processes see it, so backboardd's CoreAnimation composites on OpenGL ES (no Metal device: its GL renderer). xnuhost adds it with `oneios-gpu-amd=1` when the gpuaddon carries `OneiOSRadeonGL.bundle`; `=0` or not given: as before. Rule: `gpu/OneiOSGpuChoice.h` `oneios_gpu_gles_bundle_for`, `oneios_gpu_cpu_hides` (`test_choice.c`). No effect on the Adreno accelerator |
 
 **How iOS finds the plug-in (`0031-gpu-addon-mount.patch`).** Metal loads
 `/System/Library/Extensions/<MetalPluginName>.bundle`. That folder is on the sealed system volume, so UniXNU's
@@ -1832,7 +1832,7 @@ the fix is the plug-in's (built on the Mac, a new trust list and image seed). `p
 cause). Drawn widget surfaces (`drawn`) that backboardd shares the pages of and reads after the write, while the screen
 shows white, put the loss in the render server's composition. If `read while written` is well above 0, a second
 session with `oneios-gpu-read-wait=1` added says whether the order of the two processes' GPU work is the cause
-(widgets drawn with it, blank without). For the keyboard hang (`docs/newtodo.md` 11, 12): the image's
+(widgets drawn with it, blank without). For the keyboard hang (`docs/history.md#newtodo` 11, 12): the image's
 `xnuhost.conf` `boot-args` as the baseline's, with its `oneios-ubt...` part replaced by
 
 ```
@@ -1960,7 +1960,7 @@ instructions of `internalGLContextWithOptions:` (`mov x3, x2; adrp x8, ...`) bec
 fallback answers no context, `initWithOptions:` returns nil (its own path when the GL context is NULL), and CoreUI's
 `_newFlattenedImageFromShapeCGImage:...` sends `render:toBitmap:...` to nil: the styled image is a blank bitmap instead
 of a crash [I: read in the code, not seen]. A Metal device is taken before the fallback, so the A56's Metal plug-in
-(docs/a56-gpu.md) is not affected when it is there, and no other caller of the fallback exists in the cache (`sym
+(docs/devices/a56-gpu.md) is not affected when it is there, and no other caller of the fallback exists in the cache (`sym
 callers`). `--set ios16-fixup=0` leaves it out (the A/B switch). The runtime alone: no image remake, no kernel.
 
 **What it does not do:** draw. With Bold Text on, glyphs or symbols that UIKit styles through CoreUI may show blank
@@ -1973,7 +1973,7 @@ off in the root, is not taken: a fresh 20F66 Data store has the switch off alrea
 `text-fixup: dyld_shared_cache_arm64.07+0xa162c (8 bytes) applied`, and with Bold Text on no `trap ... pc 0x0 lr
 0x1c261c58c` (the lr moves with the slide: `CI::GLContext::init + 0xcc`) and no `crashed: SpringBoard`.
 
-**With the A56's OpenGL ES** ([a56-gpu.md](a56-gpu.md) 4a, 2026-11-25) the fixup is left out. That holds when xnuhost
+**With the A56's OpenGL ES** ([a56-gpu.md](devices/a56-gpu.md) 4a, 2026-11-25) the fixup is left out. That holds when xnuhost
 picked the amdgpu renderer, found `OneiOSRadeonGL.bundle` in the same gpuaddon, and the guest's boot arguments say
 `oneios-gpu-amd-gl=1` (`config::ios16_gl_driver`). The bundle answers CoreImage's EAGLContext: on radeonsi, or on
 softpipe when radeonsi does not open in that process (every process but backboardd). So CoreImage draws Bold Text's

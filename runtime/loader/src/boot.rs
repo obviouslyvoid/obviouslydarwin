@@ -284,7 +284,7 @@ impl BootRequest<'_> {
         }
         let ramdisk_name = if keep_packed { "PackedRAMDisk" } else { "RAMDisk" };
         let ramdisk_slot = claim(map, ramdisk_name, self.ramdisk.is_some())?;
-        // RAMDisk1 mirrors RAMDisk for iOS 16 userlands (port-a56, docs/a56.md); the tree only names it then.
+        // RAMDisk1 mirrors RAMDisk for iOS 16 userlands (port-a56, docs/devices/a56.md); the tree only names it then.
         let ramdisk1_present = self.ramdisk.is_some() && map.is_some_and(|m| m.get("RAMDisk1").is_some());
         let ramdisk1_slot = claim(map, "RAMDisk1", ramdisk1_present)?;
         let trust_slot = claim(map, "TrustCache", self.trustcache.is_some())?;

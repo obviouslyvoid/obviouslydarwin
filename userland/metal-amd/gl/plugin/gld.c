@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * OneiOSRadeonGL.bundle: the GLD renderer plug-in libGFXShared loads for the A56's accelerator (IOGLESBundleName =
- * "OneiOSRadeonGL", published by the A56 kernel with oneios-gpu-amd=1 and oneios-gpu-amd-gl=1: docs/a56-gpu.md 4a
+ * "OneiOSRadeonGL", published by the A56 kernel with oneios-gpu-amd=1 and oneios-gpu-amd-gl=1: docs/devices/a56-gpu.md 4a
  * and 5). NegroniGL's plugin/gld.c (iOSPlus10) with its gate replaced by gl_core.c's ngl_gate.
  *
  * Load path (20H392 in NegroniGL's notes; the same names and order on 20F66: libGFXShared's _gfx_gld_names

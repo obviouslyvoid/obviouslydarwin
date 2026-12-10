@@ -3,7 +3,7 @@
 // OneiOS: the room metal2vulkan keeps ahead in its pools, from a boot argument. Appended to the Metal plug-in's
 // NativeAdrenoMetalPlugin.mm by userland/metal/build.sh (stage), as DisplayWide.inc is.
 //
-// Why (docs/s24-fps-heat-camera.md, the 2026-11-24 gpumem session): the guest's free memory fell to 1-36 MiB with 2-3 GiB
+// Why (docs/devices/s24-fps-heat-camera.md, the 2026-11-24 gpumem session): the guest's free memory fell to 1-36 MiB with 2-3 GiB
 // of it in GPU blobs (every blob is wired guest RAM), and that pressure drove the pageout, the compressor and the unmap
 // storm that kept every host CPU at its top clock. backboardd's GM row: `p 13/440M u 264M`, 176 MiB of its pooled blocks
 // unplaced. The runtime's room keeper (memory.rs keep_room) keeps one free range of half the pool's next block (32 MiB

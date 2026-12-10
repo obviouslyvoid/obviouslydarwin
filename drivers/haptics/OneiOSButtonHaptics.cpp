@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT
  *
  * OneiOS: a stand-in for the always-on processor's button haptics service, so that iOS 27's ButtonResolver gets
- * ready. Off by default: boot argument oneios-button-haptics=1 (fault 2 of docs/newtodo.md, the power key; its test).
+ * ready. Off by default: boot argument oneios-button-haptics=1 (fault 2 of docs/history.md#newtodo, the power key; its test).
  *
  * Why [read in 24A446's binaries, docs/hardware.md section 5, "The power key: a stand-in for the button haptics
  * service"]:

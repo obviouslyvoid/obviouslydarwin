@@ -6,7 +6,7 @@ Ultra default.
 
 - Hardware backend audit and per-bridge status: [hardware.md](hardware.md) section 7e
 - Host device table (Samsung models + first non-Samsung Treble device `xiaomi-mi-a3`): [hardware.md](hardware.md) section 7h
-- First non-Samsung Treble test device (Xiaomi Mi A3 / `laurel_sprout`, SM6125): [laurel-sprout.md](laurel-sprout.md)
+- First non-Samsung Treble test device (Xiaomi Mi A3 / `laurel_sprout`, SM6125): [laurel-sprout.md](devices/laurel-sprout.md)
 - Multi-device forks and porting notes: [forks.md](forks.md)
 - Overall system architecture: [architecture.md](architecture.md)
 
@@ -97,7 +97,7 @@ modules provide full Project Treble classification and host HAL readiness checks
      `SideKeys`, except a direct touch screen (`INPUT_PROP_DIRECT`, `BTN_TOUCH`, `ABS_MT_POSITION_X/Y` or `ABS_X/Y`)
      that also reports `KEY_POWER` for double-tap-to-wake (the Mi A3's FocalTech `fts_ts`, event2): that one stays
      `Touchscreen` (read, never grabbed). Phone-booted on the Mi A3 2026-11-30: touch frames reach iOS 103-408 us after
-     the scan ([laurel-sprout.md](laurel-sprout.md) 7).
+     the scan ([laurel-sprout.md](devices/laurel-sprout.md) 7).
 3. **Full HAL readiness matrix & host HAL verdict (`runtime/bridges/hw/treble_hal.rs`)**:
    - Evaluates five structured subsystem rows over `VintfInventory` + `/dev` + `/vendor` + `/system`:
      **graphics/display** (`IComposer`/`composer3`, `IAllocator`, `IMapper`, Vulkan ICDs, GPU render node, `SurfaceFlinger`
@@ -161,12 +161,12 @@ without walking sysfs).
 - **Status (2026-12-01)**: **Phone-booted on Xiaomi Mi A3 (`laurel_sprout`, SM6125, Linux 4.14.357)** in
   zero-LineageOS standalone Project Treble GSI mode (`scripts/treble/build-gsi.sh` on slot `_b`, live root USB `adb`
   via `configfs=1`, KMS `720x1560@60`, KGSL SVM 3D Metal on Adreno 610v1, iOS 27.2.1 `24B156` to Apple logo /
-  `SpringBoard` -> `PosterBoard`; see [laurel-sprout.md](laurel-sprout.md) section 7).
+  `SpringBoard` -> `PosterBoard`; see [laurel-sprout.md](devices/laurel-sprout.md) section 7).
 - **Open on the Mi A3 (2026-12-01):** the `24B156` boot draws its first frame at +223 s but stays slow and unresponsive
   for hours (`thermal: host CPU 324% (sys 292%)`, `lsd` about 100%). Most likely (inferred from the host `sys` time, not counted) a `SIGILL` storm into the task stub's
   in-stub emulation. The fix lowers shared-cache dylib page 0 past its load commands, in xnuhost and in the `A64T` table,
   and adds `stub-fast` / `dsc-header pages lowered` counters to the `non-pac-emu:` line. It is host-tested only, not
-  booted: see [laurel-sprout.md](laurel-sprout.md) section 7, last part.
+  booted: see [laurel-sprout.md](devices/laurel-sprout.md) section 7, last part.
 - **Mi A3 resets at the home screen (2026-12-01, phone-booted):** with that fix the boot reached SpringBoard in about
   89 s (was about 188 s), but Linux reset twice about 4 minutes in, while the home screen's GPU buffers grew:
   `reboot,tz-xpu-uio`, after `kgsl ... GPU PAGE FAULT ... name=xnuhost` (UCHE: SP) in the pstore console; then
@@ -199,7 +199,7 @@ without walking sysfs).
     change to cut: darwin Turnip lists only IB1 BOs in `GEM_SUBMIT`, and this 4.14 kernel has no soft-dirty tracking.
   - Separate fault: the GSI's `lmkd` aborts at every start (`libmemevents.so` static constructor) and `init` restarts
     it every 5 s.
-- First non-Samsung Treble test device: **Xiaomi Mi A3 (`laurel_sprout`, SM6125)** ([laurel-sprout.md](laurel-sprout.md),
+- First non-Samsung Treble test device: **Xiaomi Mi A3 (`laurel_sprout`, SM6125)** ([laurel-sprout.md](devices/laurel-sprout.md),
   `profiles/host-xiaomi-mi-a3-sm6125.toml`, `xiaomi-mi-a3` row in `host_device.rs`).
 - Host tests covering this backend:
   - `runtime/bridges/hw/test_treble.rs`: VINTF XML parsing (Qualcomm, Pixel Tensor, MediaTek HIDL/AIDL fragments,

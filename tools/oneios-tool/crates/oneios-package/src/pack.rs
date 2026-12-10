@@ -264,7 +264,7 @@ pub const METAL_BUNDLE: &str = "lib/guest/NativeAdrenoMetal.bundle";
 pub const METAL_RECORD: &str = "lib/guest/NativeAdrenoMetal.build.json";
 pub const CAMERA_DIR: &str = "lib/guest/camera";
 const CAMERA_PLUGIN: &str = "H9ISP.mediacapture";
-/// The Galaxy A56's GPU plug-ins for iOS 16.5 (docs/a56-gpu.md 6): the Metal plug-in and its OpenGL ES, each with its
+/// The Galaxy A56's GPU plug-ins for iOS 16.5 (docs/devices/a56-gpu.md 6): the Metal plug-in and its OpenGL ES, each with its
 /// build record (`oneios-tool ios bundle-record`), runtime.json "metal_a56". The phone builds the image's
 /// kernel.kc.gpuaddon of them (Update the kernel, Make iOS image: oneios-imagebuild a56gpu).
 pub const A56_METAL_BUNDLE: &str = "lib/guest/OneiOSRadeonMetal.bundle";

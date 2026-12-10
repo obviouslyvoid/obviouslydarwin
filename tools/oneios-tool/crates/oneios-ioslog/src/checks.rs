@@ -1,7 +1,7 @@
 //! `ioslog checks`: how often the known problems show in a boot's log, with the first and last time and a few
 //! example lines each.
 //!
-//! The patterns are the texts the project's notes quote from iOS's log (docs/agents.md, docs/newtodo.md,
+//! The patterns are the texts the project's notes quote from iOS's log (docs/history.md#agents, docs/history.md#newtodo,
 //! docs/hardware.md). They were written without the phone's log at hand (2026-11-12): a count of 0 means "this
 //! text is not in the log", not "the problem is absent". Add a row when a new text is found.
 

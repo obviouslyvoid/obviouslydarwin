@@ -154,7 +154,7 @@ pub struct Source {
 }
 
 const TRACE_SUBDIRS: [&str; 4] = ["HighVolume", "Persist", "Signpost", "Special"];
-/// The folders of a diagnostics folder that the manual copy took (docs/newtodo.md "How to resume" step 2).
+/// The folders of a diagnostics folder that the manual copy took (docs/history.md#newtodo "How to resume" step 2).
 pub const ARCHIVE_DIRS: [&str; 5] = ["Persist", "Special", "Signpost", "HighVolume", "timesync"];
 const LIVE_DATA: &str = "logdata.LiveData.tracev3";
 

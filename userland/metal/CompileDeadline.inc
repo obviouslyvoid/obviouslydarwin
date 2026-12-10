@@ -4,7 +4,7 @@
 // plug-in's NativeAdrenoMetalPlugin.mm by userland/metal/build.sh (stage), as DisplayWide.inc is; the runtime reads it
 // through userland/metal/m2v-compile-deadline.patch (Budget::standard).
 //
-// Why (docs/s24-fps-heat-camera.md, the 2026-11-24 gpumem session): with the Camera app open, cameracaptured's compute
+// Why (docs/devices/s24-fps-heat-camera.md, the 2026-11-24 gpumem session): with the Camera app open, cameracaptured's compute
 // pipelines failed `oneios-gpu-text: cameracaptured[62] problem compute pipeline ...: Compile(Budget(Time))` five times
 // and more (function constants kMotionThreshold, kDirection_float, kIIRUpdateCoefficient): metal2vulkan's 20 s deadline
 // for the translation on the creating thread, on a phone whose every core was at its top clock. The capture graph

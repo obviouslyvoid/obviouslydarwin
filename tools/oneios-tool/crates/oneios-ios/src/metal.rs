@@ -1456,7 +1456,7 @@ fn file_mode(p: &Path) -> Result<u32> {
 
 /// The Galaxy A56's Metal plug-in (userland/metal-amd): a bundle folder of this name keeps it under addons/.
 const RADEON_BUNDLE: &str = "OneiOSRadeonMetal";
-/// The Galaxy A56's OpenGL ES (userland/metal-amd/gl, docs/a56-gpu.md 4a): a bundle folder of this name keeps it too.
+/// The Galaxy A56's OpenGL ES (userland/metal-amd/gl, docs/devices/a56-gpu.md 4a): a bundle folder of this name keeps it too.
 const RADEON_GL_BUNDLE: &str = "OneiOSRadeonGL";
 
 /// The name a Metal bundle has under addons/: the A56's plug-in (a folder named `OneiOSRadeonMetal.bundle`) keeps its
@@ -1630,7 +1630,7 @@ pub fn addon_with(
 /// The Galaxy A56's boot addon in memory: the Metal plug-in (`OneiOSRadeonMetal.bundle`) and, when given, its OpenGL ES
 /// (`OneiOSRadeonGL.bundle`) under addons/, as `ios gpuaddon BUNDLE OUT --gl GL` writes it, and the CDHash of every Mach-O
 /// in it (sorted, each once): what the image's owner-trust.json must list. The phone's Update the kernel and Make iOS image
-/// build it from the staged runtime's lib/guest/ (oneios-imagebuild a56gpu; docs/a56-gpu.md 6).
+/// build it from the staged runtime's lib/guest/ (oneios-imagebuild a56gpu; docs/devices/a56-gpu.md 6).
 pub fn a56_addon(metal: &Path, gl: Option<&Path>) -> Result<(Vec<u8>, Vec<String>)> {
     if addon_bundle_name(metal) != RADEON_BUNDLE {
         bail!("{}: not an OneiOSRadeonMetal.bundle folder (userland/metal-amd/air/build.sh plugin)", metal.display());
@@ -1899,7 +1899,7 @@ mod tests {
 
     #[test]
     fn the_a56_gl_bundle_goes_beside_the_metal_plugin() {
-        // userland/metal-amd/gl's OneiOSRadeonGL.bundle (docs/a56-gpu.md 4a): its own name under addons/, after the Metal
+        // userland/metal-amd/gl's OneiOSRadeonGL.bundle (docs/devices/a56-gpu.md 4a): its own name under addons/, after the Metal
         // plug-in and its .publish marker, with no marker of its own (xnuhost's gl_in_addon looks for its executable)
         let dir = std::env::temp_dir().join(format!("oneios-ios-addon-a56gl-{}", std::process::id()));
         let (m, g) = (dir.join("OneiOSRadeonMetal.bundle"), dir.join("OneiOSRadeonGL.bundle"));

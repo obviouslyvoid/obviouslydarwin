@@ -575,14 +575,14 @@ mod tests {
         assert_eq!(name(&facts("SM-A556B", "a55x", "s5e8845", "s5e8845")), "galaxy-a55");
         assert_eq!(name(&facts("SM-A556E", "a55x", "s5e8845", "s5e8845")), "galaxy-a55");
         assert_eq!(name(&facts("", "a55x", "", "")), "galaxy-a55");
-        // The Galaxy S25 FE (docs/s25-fe.md): a STRICT row, only when model, codename and SoC agree; the Exynos
+        // The Galaxy S25 FE (docs/devices/s25-fe.md): a STRICT row, only when model, codename and SoC agree; the Exynos
         // S24 / S24+ share s5e9945/erd9945 and stay unknown.
         assert_eq!(name(&facts("SM-S731B", "r13s", "erd9945", "s5e9945")), "galaxy-s25-fe");
         assert_eq!(name(&facts("", "r13s", "", "")), "unknown");
         assert_eq!(name(&facts("SM-S921B", "e1s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("SM-S926B", "e2s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("", "", "erd9945", "s5e9945")), "unknown");
-        // The Galaxy Z Flip6 (docs/flip6.md): SM-F741, b6q, SM8650, pineapple — by model, codename, SoC and platform.
+        // The Galaxy Z Flip6 (docs/devices/flip6.md): SM-F741, b6q, SM8650, pineapple — by model, codename, SoC and platform.
         assert_eq!(name(&facts("SM-F741B", "b6q", "pineapple", "SM8650")), "galaxy-flip6");
         assert_eq!(name(&facts("", "b6q", "", "")), "galaxy-flip6");
         // The Galaxy S23 (issue #111): SM-S911, dm1q, SM8550, kalama — by model, codename, SoC and platform.

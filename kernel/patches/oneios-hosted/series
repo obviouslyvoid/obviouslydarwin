@@ -224,7 +224,7 @@
 # and stops giving back for the boot. xnuhost's ram-giveback=0 (prefaulted and locked) is the default since
 # fix-ram-locked (2026-11-15); the patch is unchanged.
 0067-ram-fixed.patch
-# port-a56 (Galaxy A56, iOS 16.5/20F66 userland on the 24A446 collection; docs/a56.md): the 16.5 Mach user ABI carries
+# port-a56 (Galaxy A56, iOS 16.5/20F66 userland on the 24A446 collection; docs/devices/a56.md): the 16.5 Mach user ABI carries
 # the registered ports in one OOL descriptor. task.defs exposes mach_ports_register/lookup to KERNEL_SERVER too, and
 # the hosted shims translate to the 3-port kernel RPCs; 27's userland never takes this path. Numbered 0068: free here.
 # release-kernel (2026-11-21): that was wrong, and every iOS 27 boot of a kernel with it ended at launchd. The 16.5 form
@@ -254,7 +254,7 @@
 # and a user CM fault reaches XNU with CM and WnR kept and an access flag fault (XNU's own CM rule makes it a read).
 # The runtime's stub says XH_PROT_READ for it too (runtime/abi/src/stub.rs, fault_access).
 0071-cache-maintenance-fault-read.patch
-# port-a56 (docs/a56.md): iOS 16.5 (20F66) userland on this collection's iOS 27 (24A446) IOMobileGraphicsFamily and
+# port-a56 (docs/devices/a56.md): iOS 16.5 (20F66) userland on this collection's iOS 27 (24A446) IOMobileGraphicsFamily and
 # IOSurface: the external methods kept their numbers but some structures grew, and the dispatch tables check sizes
 # exactly, so 20F66's calls were refused (0xe00002c2) and the A56's panel stayed black. 0072 rewrites them in
 # is_io_connect_method: IOMobileFramebufferUserClient 5 (the swap record, 0x46c -> 0x6e0) and 74 (1 -> 2 scalars out),
@@ -270,7 +270,7 @@
 # update (error E)", at most 200 lines) and, with oneios-mac-exec-skip=NAME[,NAME...], ignores a Sandbox refusal for
 # those executables (they run unsandboxed). Off without it; other policies are never skipped. README.md, "0073".
 0073-mac-exec-label-report.patch
-# port-a56 (docs/a56.md; the fork's 0067, renumbered: 0067 is taken here): the shared-cache volume check when the
+# port-a56 (docs/devices/a56.md; the fork's 0067, renumbered: 0067 is taken here): the shared-cache volume check when the
 # SystemOS union sits above the verified OS mount. Only widens that check's pass condition; the 27 path is unchanged.
 0074-hosted-shared-cache-volume.patch
 # fix-host-overhead (2026-11-15): the trap path's counters per vCPU (every vCPU wrote the same lines on every user stay:
@@ -287,7 +287,7 @@
 # oneios-compress-sweep=SECONDS (off): once, hand every anonymous page to the compressor (vm_pageout_anonymous_pages), for
 # its ratio on a boot that never runs short of file pages. README.md, "0076".
 0076-compressor-jetsam-report.patch
-# port-a56 (docs/a56.md; the fork's 0069, renumbered: 0069 is taken here): iOS 16 bootstrap clients use ordinary MIG
+# port-a56 (docs/devices/a56.md; the fork's 0069, renumbered: 0069 is taken here): iOS 16 bootstrap clients use ordinary MIG
 # reply ports. With oneios-legacy-bootstrap-replies=1 the bootstrap-port defense accepts them; default 0: the 27 rule.
 0077-hosted-ios16-bootstrap-replies.patch
 # fix-hapticd (2026-11-15): Core Haptics' server (audiomxd's com.apple.audio.hapticd) loads its preset from
@@ -578,7 +578,7 @@
 # carry it), neither is applied. iOS 27 has neither switch. Line "oneios-ios16-port-policy: on: ...". ipc_policy.c and
 # ipc_tt.c's set_exception_behavior_violation are no other patch's hunks. README.md, "0107".
 0107-ios16-port-policy.patch
-# 0108 (a56-gpu, 2026-11-24, docs/a56-gpu.md 5): the Galaxy A56's Metal plug-in in the kernel's two plug-in hooks. The
+# 0108 (a56-gpu, 2026-11-24, docs/devices/a56-gpu.md 5): the Galaxy A56's Metal plug-in in the kernel's two plug-in hooks. The
 # GPU archive publishes the A56's accelerator (MetalPluginName OneiOSRadeonMetal) with oneios-gpu-amd=1 on an AMDGPU
 # capset (gpu/OneiOSAdreno.cpp, gpu/OneiOSGpuChoice.h); 0039's list is written as <its MetalPluginName>.clients (the GPU
 # archive's oneios_gpu_metal_plugin: NativeAdrenoMetal as before on every other boot), one line says whether that

@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/oneios-tool/tests/ioslog/compare.sh ARCHIVE.logarchive
 #
-# `oneios-tool ioslog` against the manual steps it replaces (docs/newtodo.md "How to resume" step 2: mount the
+# `oneios-tool ioslog` against the manual steps it replaces (docs/history.md#newtodo "How to resume" step 2: mount the
 # Data volume, copy db/diagnostics/{Persist,Special,Signpost,HighVolume,timesync} and db/uuidtext/* into a
 # .logarchive, run Mandiant's `unifiedlog_iterator -m log-archive -i ARCHIVE -f csv -o OUT`).
 #

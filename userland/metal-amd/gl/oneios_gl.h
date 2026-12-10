@@ -5,7 +5,7 @@
  * OneiOSRadeonGL: OpenGL ES for iOS 16.5 (20F66) on the Galaxy A56, Mesa's GLES frontend over the same
  * Gallium screen the A56's Metal layer uses (oneios_radeonsi_screen_create, contract K3), so that
  * CoreAnimation's OpenGL ES renderer (CA::OGL::GLESContext) in backboardd composites on the Xclipse 540.
- * docs/a56-gpu.md section 4a.
+ * docs/devices/a56-gpu.md section 4a.
  *
  * Ported from iOSPlus10's NegroniGL (userland/negronigl, origin/main 146e889, MIT; the owner's own iOS 16
  * port) with its "ngl_" names kept, so each piece can be traced to its source; what changed is in
@@ -223,7 +223,7 @@ void _mesa_EGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image);
 void _mesa_EGLImageTargetRenderbufferStorageOES(GLenum target, GLeglImageOES image);
 void _mesa_TextureBarrierNV(void);
 
-/* K3 (docs/a56-gpu.md): the A56's radeonsi screen, the guest Mesa stage's; in the tree only with radeonsi */
+/* K3 (docs/devices/a56-gpu.md): the A56's radeonsi screen, the guest Mesa stage's; in the tree only with radeonsi */
 struct pipe_screen *oneios_radeonsi_screen_create(char *why, size_t why_size);
 
 #endif

@@ -14,11 +14,11 @@
 //!     amdgpu_vamgr.c), as ioctls;
 //!
 //! serving what Mesa cecc0e9's guest sends (src/amd/common/virtio, src/virtio/vdrm; the wire in uapi.rs). Where this
-//! differs from upstream, for the contract the four parts of the A56 port share (docs/a56-gpu.md, K1-K5):
+//! differs from upstream, for the contract the four parts of the A56 port share (docs/devices/a56-gpu.md, K1-K5):
 //!   - K2, guest-allocated BOs: the host allocates no BO memory. GEM_NEW only records what the guest asked for (its
 //!     blob_id, size, heap, flags); the RESOURCE_CREATE_BLOB that follows (HOST3D_GUEST, the same blob_id and size)
 //!     brings the guest's pages, imported as udmabufs (gpu3d.rs: one or more "chunks") with PRIME_FD_TO_HANDLE; with
-//!     ram-heap=1 (the Galaxy A55, whose sgpu cannot import a udmabuf: docs/a55.md) as runs of the guest RAM's one
+//!     ram-heap=1 (the Galaxy A55, whose sgpu cannot import a udmabuf: docs/devices/a55.md) as runs of the guest RAM's one
 //!     dma-buf, which each context imports once. A BO is then several GEM objects of the kernel (or, ram-heap, places
 //!     in that one): BO_VA_OP maps each chunk at its place in the BO's range, a CS_SUBMIT's BO list names each chunk
 //!     (each handle once, ram-heap), a user fence's BO is the chunk that holds its offset. The Xclipse shares the

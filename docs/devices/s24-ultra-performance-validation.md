@@ -78,7 +78,7 @@ the S24 Ultra.
    as such. Keep cold/normal/emergency memory cases and delayed display-consumer releases in the host checks.
 
 The existing same-vCPU Mach IPC prototype is a benchmark, not an enabled scheduling policy. The independent
-[AirPlay capture and streaming encoder investigation](../runtime/bridges/encoder/README.md) and the SM-S928U camera
+[AirPlay capture and streaming encoder investigation](../../runtime/bridges/encoder/README.md) and the SM-S928U camera
 pipeline failure are out of scope here. Do not infer a camera, AirPlay, rotation, or overheating fix from a clean
 boot alone.
 

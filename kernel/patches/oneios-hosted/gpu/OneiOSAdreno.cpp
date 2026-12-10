@@ -28,7 +28,7 @@
 //   oneios-gpu-amd=1         (a56-gpu, 2026-11-24; xnuhost adds it when it picks its amdgpu renderer) with an AMDGPU
 //                            DRM capset: the A56's accelerator instead (MetalPluginName OneiOSRadeonMetal, open type
 //                            0x4149 alone), whatever oneios-gpu-metal says. A capset that is not MSM never gets the
-//                            Adreno accelerator. gpu/OneiOSGpuChoice.h has the whole rule, docs/a56-gpu.md 5 the why.
+//                            Adreno accelerator. gpu/OneiOSGpuChoice.h has the whole rule, docs/devices/a56-gpu.md 5 the why.
 //   oneios-gpu-amd-cpu=a,... the processes that keep CPU composition on the A56's accelerator (its discovery keys read
 //                            as absent there). Not given: ONEIOS_GPU_AMD_CPU_DEFAULT (backboardd, SpringBoard, ...);
 //                            empty: none.
@@ -174,7 +174,7 @@ bool oneios_gpu_discovery_hidden_here(void);
 void oneios_gpu_context_made(uint32_t context, uint32_t capset);
 }
 static bool radeon(void) {return oneios_gpu_accelerator_decided && oneios_gpu_accelerator == ONEIOS_ACCEL_RADEON;}
-// MetalPluginName and MetalPluginClassName (K3, docs/a56-gpu.md): Metal loads /System/Library/Extensions/<name>.bundle
+// MetalPluginName and MetalPluginClassName (K3, docs/devices/a56-gpu.md): Metal loads /System/Library/Extensions/<name>.bundle
 // (0031's union shows the Data seed's folder there) and makes the device with [[class alloc] initWithAcceleratorPort:].
 const char *oneios_gpu_metal_plugin(void) {return radeon() ? "OneiOSRadeonMetal" : "NativeAdrenoMetal";}
 const char *oneios_gpu_metal_class(void) {return radeon() ? "OneiOSRadeonMetalDevice" : "NativeAdrenoMetalDevice";}
@@ -201,7 +201,7 @@ bool oneios_gpu_open_refused(uint32_t type)
     }
     return true;
 }
-// Jesvi-iOS's "incompatible core renderers" filter (redwood_graphics_policy.h, docs/a56-gpu.md 5): Metal's and GL's
+// Jesvi-iOS's "incompatible core renderers" filter (redwood_graphics_policy.h, docs/devices/a56-gpu.md 5): Metal's and GL's
 // discovery keys read as absent by the processes of oneios-gpu-amd-cpu (default ONEIOS_GPU_AMD_CPU_DEFAULT, backboardd
 // first), so they find no plug-in and draw on the CPU as with no accelerator: CoreAnimation's render server stays on the
 // CPU until it is shown to work on this Metal. Per request, in the reading process; the registry is not changed. One

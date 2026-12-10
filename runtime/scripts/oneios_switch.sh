@@ -665,7 +665,7 @@ session_mode_pick() {
 cap_policies() {
     awk '$1 ~ /^\/sys\/devices\/system\/cpu\/cpufreq\/policy[0-9]+\/scaling_max_freq$/ && $3 ~ /^[0-9]+$/ && $3 > 0 { print $1 }' "$1" 2>/dev/null
 }
-# The Android takeover's stops (OneiOS docs/plan-ios-first-session.md 4, stage 2b): services of One UI's zygote's
+# The Android takeover's stops (OneiOS docs/history.md#plan-ios-first-session 4, stage 2b): services of One UI's zygote's
 # restart list that no bridge of a session uses. Every return restarts this list already (oneios_return.sh, Gate B
 # and its step 4), so a stop adds no new step to the way back. The first five are the default; mediametrics (needed
 # by oneios-encoder's AMediaCodec / libmediametrics), netd, and media only when xnuhost.conf names them.
@@ -1349,7 +1349,7 @@ case "$MODE" in
         # properties says running, 60 s at most: no process at all while
         # nothing starts. Until 2026-11-23 this was three getprop every 0.2 s,
         # 15 processes a second for the whole session (OneiOS's
-        # docs/plan-ios-first-session.md, stage 2a). A runtime without
+        # docs/history.md#plan-ios-first-session, stage 2a). A runtime without
         # --prop-wait (it answers 2): one look a second. Each stop it makes is
         # a line of control/stop-loop.log.
         W="${2:-}"
@@ -1598,7 +1598,7 @@ case "$MODE" in
         # down with "*". A program that grabs a device (EVIOCGRAB) takes its
         # events from every other reader, the one above included, but not this
         # state: so the chord works even if xnuhost grabs the keys, which its
-        # contract forbids (OneiOS docs/agents.md). Twice a second; seven
+        # contract forbids (OneiOS docs/history.md#agents). Twice a second; seven
         # samples with both keys down are 3 s. One sample without them in
         # between does not end the hold (the rocker's chatter, see --keys); two
         # in a row do.
@@ -1774,7 +1774,7 @@ elif [ "$S24U" = 1 ]; then
     echo "WARNING: the SM-S928 models). This phone is ${P_MODEL:-unknown} (${P_DEVICE:-?}, ${P_SOC:-?}): on it the"
     echo "WARNING: code may be unstable, miss pieces, or not come back to One UI. Samsung devices are the"
     echo "WARNING: ones it is written for. Going on because you asked it to."
-    # What is known of a phone another fork measured (OneiOS docs/s26.md).
+    # What is known of a phone another fork measured (OneiOS docs/devices/s26.md).
     case "$P_MODEL:$P_DEVICE:$P_SOC" in
         SM-S948*:*|*:m3q:*)
             echo "WARNING: Galaxy S26 Ultra (SM8850): iOS ran there only in another fork's root-only test, never"

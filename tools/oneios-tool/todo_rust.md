@@ -744,7 +744,7 @@ Open:
 1. **The phone**: nothing of it has run there (as root under `serve`, the OS volume from `os.img`). The owners are
    set on the files only as root (`lchown`): that path ran in no test (the tests run as a user).
 2. `make-image`'s `tweaks` step: `tweaks_port()` in `oneios-imagebuild` (the image-build agent's) calls
-   `oneios_tweaks::run_hook` (docs/agents.md, Interfaces, has the call).
+   `oneios_tweaks::run_hook` (docs/history.md#agents, Interfaces, has the call).
 3. The Mac: not built or run there.
 4. (closed 2026-11-21: the owner retired the Python; `compare-python.sh` ran 33 of 33 the same before it went with it.)
 5. (closed 2026-11-21: the `plist` crate writes the property lists; a binary list that shares a container is

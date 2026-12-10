@@ -102,7 +102,7 @@ refusing datamigrator selectors 93 and 34. The added replies pass `kernel/tests/
 (scalar and structure arguments, inline and out-of-line empty replies, malformed requests). The changed
 archive and 24B156 kernel built with `HOSTED_OUT=airfix ONEIOS_CRYPTO=original kernel/build-hosted.sh`.
 On the 2026-12-04 S24 Ultra upgrade boot, both replies returned success to datamigrator and iOS
-reported `Keybag loaded successfully`. See the [migration timings and proof lines](../../../../docs/migration-24b156-2026-12-04.md).
+reported `Keybag loaded successfully`. See the [migration timings and proof lines](../../../../docs/history.md#migration-24b156-2026-12-04).
 
 - The key wrap, on the host once (not a committed test): `wrapKey` and `unwrapKey` as they are in
   `OneiOSKeyStore.cpp`, compiled against OpenSSL's AES, give the bytes of OpenSSL's `aes-256-wrap-pad` for every

@@ -83,13 +83,13 @@ on the Mac on 2026-11-12, the same SHA-256 both times): `os.img` 10,359,930,880 
 `27C33F9D-750F-4413-8E83-25E83EA25A6F`); each is raw APFS. The builder stops with a clear line if an image is
 anything else (a UDIF image has to be converted to raw first: a profile marks such a member `udif = true`, section 2).
 
-**iOS 16.5 (20F66), the Galaxy A56's set** (`profiles/ios-16.5-a56.toml`, docs/a56.md; built on the Linux PC 2026-11-23): the
+**iOS 16.5 (20F66), the Galaxy A56's set** (`profiles/ios-16.5-a56.toml`, docs/devices/a56.md; built on the Linux PC 2026-11-23): the
 iPhone X restore file's OS image `096-04088-077.dmg` (4,728,546,953 bytes) is UDIF: a GPT disk of six partitions, its
 `Apple_APFS` partition 10,993,664 sectors in 3,628 chunks (stored, LZFSE and ignored). `image udif-raw` makes
 `os.img` of it: 5,628,755,968 bytes, `9f430a58...`, volume `SydneyF20F66.D22D221OS` (apfs-info: role system, not
 sealed by its incompatible-features flag); the partition table's CRC-32 `3abcd8a4` is checked, and the SHA-256 is the
 profile's `plain_sha256`. Its SystemOS (2,726,297,600 bytes) and AppOS (10,485,760) images are raw APFS as shipped. Every
-file of the set is from that one restore file except `kernel.kc` (24A446's kexts: docs/a56.md).
+file of the set is from that one restore file except `kernel.kc` (24A446's kexts: docs/devices/a56.md).
 
 ## 2. Profile
 

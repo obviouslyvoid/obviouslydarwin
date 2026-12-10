@@ -22,7 +22,7 @@ xnuhost: src/virtio_gpu.rs -> src/gpu3d.rs -> src/gpu3d_amdgpu.rs (Rust)        
    | ioctls on /dev/dri/renderD128 (amdgpu), guest pages as udmabufs
 ```
 
-The Adreno path is the same shape with Turnip, metal2vulkan and drm2kgsl ([gpu.md](gpu.md) 1); here there is no
+The Adreno path is the same shape with Turnip, metal2vulkan and drm2kgsl ([gpu.md](../gpu.md) 1); here there is no
 Vulkan: Metal goes to Gallium directly, as in Jesvi-iOS.
 
 OpenGL ES (section 4a) is a second user of the same radeonsi: `OneiOSRadeonGL.bundle`, Mesa's GLES frontend over the K3
@@ -385,7 +385,7 @@ libOneiOSRadeonAir: air_metal.c (pipelines, resources, draws and dispatches on o
   (`with_gfx_compute`: without OpenGL or Vulkan Mesa builds NIR as headers only, and radeonsi's gfx part needs it
   too), and `oneios-air-screen`). Both apply to cecc0e9 with `git apply --check`.
 
-**Built and tested (build laptop, 2026-11-24; [building.md](building.md) section 9).** `host-test.sh`: Mesa cecc0e9
+**Built and tested (build laptop, 2026-11-24; [building.md](../building.md) section 9).** `host-test.sh`: Mesa cecc0e9
 with the 5xxx patches, softpipe, `air_metal_test` driving the library through `air_metal.h` alone. 8 of 8 pass:
 the frontend (`phiconst.ll`: the edge constant survives the phi), a compute dispatch (`tid_store.ll`, ours: 16
 threads write `tid * 3 + 5`; width 32), a render pipeline (`fragpos.ll` into RGBA32Float: pixel (0,0) is
@@ -424,7 +424,7 @@ renderers". Nothing in the code shows the crash gone, and the drawables above ar
 server would pay for every surface. How: `rm_offered` in `redwoodmetal.m` returns nil from `-initWithAcceleratorPort:`
 in backboardd, mediaserverd, PosterBoard, AegirPoster and WeatherPoster (Jesvi's metaloff list) -- nil is "no
 device", the road NativeAdrenoMetal takes in every process it does not serve; `OneiOSRadeonMetal.clients` beside the
-bundle overrides the list ([userland.md](userland.md) 7.2); `oneios-radeon-backboardd=1` hands backboardd the device
+bundle overrides the list ([userland.md](../userland.md) 7.2); `oneios-radeon-backboardd=1` hands backboardd the device
 for a test boot. The ways to a faster A56 UI, guesses until measured: CoreAnimation's GL renderer on Mesa (Jesvi's
 road: an EAGL over Mesa's GL frontend on radeonsi; built since, section 4a: OneiOSRadeonGL) or backboardd on this Metal once the crash is
 understood and IOSurfaces import in place (a Darwin vdrm import of the surface's wired pages, sections 3 and 5).
@@ -609,7 +609,7 @@ GLEngine's table, our `gldChoosePixelFormat` refuses, EAGLContexts are nil.
   name `OneiOSRadeon*` files. `userland/metal-amd/air/build.sh addon` (run by `plugin`) adds it when
   `$METAL_AMD_OUT/gl/OneiOSRadeonGL.bundle` exists.
 
-**Built (build laptop, 2026-11-25).** [building.md](building.md) section 9 has the commands.
+**Built (build laptop, 2026-11-25).** [building.md](../building.md) section 9 has the commands.
 - `userland/metal-amd/gl/build.sh host`: Mesa cecc0e9 + 5101, GLES, softpipe; `oneios_gl_test`.
 - `build.sh mesa-ios` + `plugin`: the softpipe-only bundle for arm64-apple-ios16.5.
   - `OneiOSRadeonGL`: MH_BUNDLE arm64, minos 16.5, 14,093,408 bytes, chained fixups, no `dyld_stub_binder`;
@@ -958,7 +958,7 @@ then iOS's log with `phone pull-log`):
 8. the frame rate: `display: 10 s:` lines against the 2D session's.
 
 **Left, exactly:**
-- **The release: done.** v0.1.26 (2026-11-25, [releases.md](releases.md)) carries the kernel `5966e71ce2aa` and the
+- **The release: done.** v0.1.26 (2026-11-25, [releases.md](../releases.md)) carries the kernel `5966e71ce2aa` and the
   two A56 bundles (`runtime.json` `metal_a56`); app 0.5.90. Checked after it: the assets, every runtime file, the kernel.
 - **A boot.** Unknowns only a boot shows: whether the Xclipse reads the guest's cached pages coherently (section 2),
   whether radeonsi's screen opens over the Darwin vdrm (section 3), whether CoreAnimation's GL shaders compile on
@@ -1007,10 +1007,10 @@ on the 20F66 set's manifest and owner-trust, the app's parse, `gpuctl addon`) pa
    (no qemu), exit 0 (`out/a56ship-hosttests.log`). Pushed; the worktree and branch `a56-gpu-ship` removed.
 2. The kernel: `kernel/publish.sh --hosted a56gl-rel --upload` in `out/a56gl-relwt`; downloaded back, SHA-256
    `e64762251fb8c00a291b6295a4c13d18ee3ae817590482dc1e996350fc365a18`; `kernel/release-kernel.txt` pins
-   `kernel-xnu-12377.121.6-ios-27.0.1-24A446-5966e71ce2aa` ([releases.md](releases.md)).
+   `kernel-xnu-12377.121.6-ios-27.0.1-24A446-5966e71ce2aa` ([releases.md](../releases.md)).
 
 **Next, in order:**
-1. Done: v0.1.26, `scripts/release/release.sh 0.1.26 --metal-amd-dir out/metal-amd` (exit 0, 2026-11-25; [releases.md](releases.md)).
+1. Done: v0.1.26, `scripts/release/release.sh 0.1.26 --metal-amd-dir out/metal-amd` (exit 0, 2026-11-25; [releases.md](../releases.md)).
 2. A boot on an A56 (section 6's taps and proof lines).
 3. Not done by owner's choice of this session: the licence rule change relayed on 2026-11-25 (code from repos with no
    stated licence) was refused by the permission check; the owner sets it in docs/references.md section 5 directly.

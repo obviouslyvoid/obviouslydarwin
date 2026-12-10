@@ -8,8 +8,8 @@ With `0118-fairplayiokit.patch` and the archive of this folder (`oneios-tool ker
 collection's `com.apple.driver.FairPlayIOKit` (the real kext, class `FairPlayIOKit`) is left out of `kernel.kc`
 (`oneios-tool prelink roots`, `FORCE_OUT` in `tools/oneios-tool/crates/oneios-prelink/src/roots.rs`; it is
 obfuscated — calls through computed tables). droidvm saw fairplayd's services hang `lockdownd` and the apps
-behind it on the iPad when no service of this name answered (`docs/HANDOFF-2026-11-23.md` 184-186);
-`docs/agents.md` 333 and `docs/userland.md` §4 record the same for this kernel. This archive stands the
+behind it on the iPad when no service of this name answered (`docs/history.md#handoff-2026-11-23` 184-186);
+`docs/history.md#agents` 333 and `docs/userland.md` §4 record the same for this kernel. This archive stands the
 service back up in the exact shape of the software `AppleKeyStore` (`kernel/patches/oneios-hosted/keystore`,
 0022) and answers the FairPlay **device-identity provisioning** surface a software identity provider can
 answer.

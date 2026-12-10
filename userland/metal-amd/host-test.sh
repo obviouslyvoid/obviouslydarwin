@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host tests of the A56's guest Mesa (userland/metal-amd, docs/a56-gpu.md section 3), on the Linux build laptop:
+# Host tests of the A56's guest Mesa (userland/metal-amd, docs/devices/a56-gpu.md section 3), on the Linux build laptop:
 #
 #   userland/metal-amd/host-test.sh       patches, the Linux build, the Darwin vdrm test (about 6 minutes the first time)
 #   METAL_AMD_OUT=DIR ...                 another output folder (default out/metal-amd; this uses DIR/host)

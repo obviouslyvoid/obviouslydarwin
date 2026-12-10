@@ -4,7 +4,7 @@
  */
 
 /*
- * OneiOS: libOneiOSRadeonAir, the Galaxy A56's (docs/a56-gpu.md section 4). Jesvi-iOS a13e406's air_metal.c (MIT,
+ * OneiOS: libOneiOSRadeonAir, the Galaxy A56's (docs/devices/a56-gpu.md section 4). Jesvi-iOS a13e406's air_metal.c (MIT,
  * userland/metal-amd/NOTICE), ported to Mesa 26 (cecc0e9: fp_math_ctrl, mesa_shader_stage, pipe_compute_caps, surfaces
  * by value, the new clear/set_constant_buffer/set_sampler_views) and given the A56's screen: rwa_device_open opens
  * radeonsi through oneios_radeonsi_screen_create (contract K3) where Jesvi opened freedreno or Panfrost over its

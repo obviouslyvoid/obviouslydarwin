@@ -34,7 +34,7 @@ If more than one device is connected, set `ANDROID_SERIAL` to the chosen ADB ser
 | Change | Where |
 | --- | --- |
 | Host match and tested defaults | [Runtime host table](../runtime/bridges/hw/host_device.rs) and its [CLI mirror](../tools/oneios-tool/crates/oneios-phone/src/host.rs). Use the same stable device slug and settings in both. Add a positive case for the measured model and negative cases for siblings, the other SoC variant, and an unrelated phone on the same platform. |
-| Device facts and testing status | `profiles/host-<device>-<soc>.toml` is a **record**, not the runtime's source of defaults. Add a `docs/<device>.md` record with measured facts, inferences and unknowns marked separately. [S25's record](s25.md) shows the format. |
+| Device facts and testing status | `profiles/host-<device>-<soc>.toml` is a **record**, not the runtime's source of defaults. Add a `docs/<device>.md` record with measured facts, inferences and unknowns marked separately. [S25's record](devices/s25.md) shows the format. |
 | App and package discoverability | [Manifest generator](../tools/oneios-tool/crates/oneios-phone/src/devices.rs) and the generated [devices.json](../devices.json). Check the offered iOS build IDs and tested/experimental state. Do not copy another model's build list or claim that a guest version works from a host test. If the app needs changes beyond the manifest, handle that in OneOS and link the companion PR. |
 | Preflight and fixtures | Update the [shell gate](../scripts/port/verify-host.sh) and its [stand-in tests](../scripts/port/test-verify-host.sh) if adding the tuple to its supported cases. The runtime/CLI match and shell preflight are separate checks. |
 

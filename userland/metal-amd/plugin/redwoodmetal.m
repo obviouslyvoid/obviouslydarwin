@@ -1,6 +1,6 @@
 #include "metal_argument_indices.h"
 /*
- * OneiOS: the Galaxy A56's Metal plug-in, OneiOSRadeonMetal.bundle (docs/a56-gpu.md section 4). This is Jesvi-iOS
+ * OneiOS: the Galaxy A56's Metal plug-in, OneiOSRadeonMetal.bundle (docs/devices/a56-gpu.md section 4). This is Jesvi-iOS
  * a13e406's userland/src/redwoodmetal.m (MIT, userland/metal-amd/NOTICE), changed only where it spoke to Jesvi's
  * kernel or GPU: the device class is OneiOSRadeonMetalDevice (K3); no RedwoodGPU/RedwoodMali client (every buffer is
  * Mesa's); the compiler library is libOneiOSRadeonAir.dylib beside the executable, whose screen is the A56's radeonsi
@@ -2902,7 +2902,7 @@ rw_note_view(const struct rwa_texture_shape *from, NSUInteger format, NSUInteger
 @end
 
 /*
- * OneiOS, the A56: which processes this plug-in gives a device to (docs/a56-gpu.md section 4).
+ * OneiOS, the A56: which processes this plug-in gives a device to (docs/devices/a56-gpu.md section 4).
  *
  * A process that gets no device gets nil from -initWithAcceleratorPort:, which Metal's discovery takes as "no
  * device" -- the road NativeAdrenoMetal takes in every process it does not serve (its file's head: "returns nil. No
@@ -4319,7 +4319,7 @@ rm_offered(const char *process, char *why, size_t why_size)
  * drawable at all and stayed black (the band at the top of the search page and the App Library).
  */
 /* OneiOS: 256 on the A56 (radeonsi's linear pitch, above), so the surfaces CoreAnimation makes for this
- * device could be imported in place once the A56 has an IOSurface import (docs/a56-gpu.md section 4: today
+ * device could be imported in place once the A56 has an IOSurface import (docs/devices/a56-gpu.md section 4: today
  * every surface is served as a copy, whatever its rows). Jesvi: 64. */
 - (NSUInteger)iosurfaceTextureAlignmentBytes         { return 256; }
 - (NSUInteger)iosurfaceReadOnlyTextureAlignmentBytes { return 256; }
@@ -4381,7 +4381,7 @@ rm_offered(const char *process, char *why, size_t why_size)
 	 * OneiOS, the A56: no texture over an IOSurface's own memory yet. Jesvi-iOS imported a surface in place
 	 * through its kernel (kRedwoodSurface on RedwoodGPU: the surface's pages as a GPU buffer, its ID as the
 	 * "dmabuf" Mesa imports; src/redwooddrawable.m, not taken). The A56's kernel and Mesa have no such import
-	 * (docs/a56-gpu.md section 4), so every surface is served the way Jesvi served the ones its GPU could not
+	 * (docs/devices/a56-gpu.md section 4), so every surface is served the way Jesvi served the ones its GPU could not
 	 * import: a texture of our own, filled from the surface (-redwoodCopySurface, again when its seed moves)
 	 * and written back after the GPU drew into it (-redwoodWriteBackCopy). The surface is described from
 	 * IOSurface's own calls, per plane for a two-plane one.

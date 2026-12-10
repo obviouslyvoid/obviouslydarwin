@@ -186,7 +186,7 @@ fn host_device() {
          [ro.product.device]: [e3q]\n[ro.board.platform]: [pineapple]\n[ro.soc.model]: [SM8650]\n",
     );
     assert_eq!(detect(&p, &empty), ("galaxy-s24-ultra", "matched by ro.product.model=SM-S928W".to_owned()));
-    // The S26 Ultra by its codename and by its platform alone (docs/s26.md: m3q, canoe [F]), as a ROM that renames it.
+    // The S26 Ultra by its codename and by its platform alone (docs/devices/s26.md: m3q, canoe [F]), as a ROM that renames it.
     let p = phone(&tmp, "s26u-rom", "Galaxy S26 Ultra", "m3q", "", "", "");
     assert_eq!(detect(&p, &empty), ("galaxy-s26-ultra", "matched by ro.product.device=m3q".to_owned()));
     let p = phone(&tmp, "s26u-board", "", "", "canoe", "", "");
@@ -212,7 +212,7 @@ fn host_device() {
         ("s22-only-platform", "", "", "taro", "", "", "unknown"),
         ("s23", "SM-S911B", "dm1q", "kalama", "SM8550", "QTI", "galaxy-s23"),
         ("s23-plat", "", "", "kalama", "", "", "galaxy-s23"),
-        // The S25 FE (docs/s25-fe.md) by its model and its codename alone; the Exynos S24 / S24+ share its s5e9945 and
+        // The S25 FE (docs/devices/s25-fe.md) by its model and its codename alone; the Exynos S24 / S24+ share its s5e9945 and
         // erd9945, and a phone known only by that SoC or platform gets no entry (never this unbooted row's defaults).
         ("s25fe", "SM-S731B", "r13s", "erd9945", "s5e9945", "Samsung", "galaxy-s25-fe"),
         ("s25fe-u", "SM-S731U", "r13s", "erd9945", "s5e9945", "Samsung", "galaxy-s25-fe"),

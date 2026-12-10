@@ -22,7 +22,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +/*
 + * 0108 (a56-gpu, 2026-11-24): the plug-in is the one the published accelerator names (the GPU archive's
 + * oneios_gpu_metal_plugin, OneiOSAdreno.cpp): NativeAdrenoMetal as before, OneiOSRadeonMetal on the Galaxy A56's
-+ * accelerator (oneios-gpu-amd=1 on an AMDGPU capset, docs/a56-gpu.md 5). Its list is written beside its bundle, and for
++ * accelerator (oneios-gpu-amd=1 on an AMDGPU capset, docs/devices/a56-gpu.md 5). Its list is written beside its bundle, and for
 + * the A56's one line says whether Metal can see the bundle (0031's stage 5 looks for NativeAdrenoMetal's alone):
 + *   oneios-gpu-addon: /System/Library/Extensions/OneiOSRadeonMetal.bundle/Info.plist (the accelerator's MetalPluginName): visible (0)
 + */

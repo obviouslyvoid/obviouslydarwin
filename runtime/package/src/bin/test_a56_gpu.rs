@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The Galaxy A56's GPU path, alone (port of tools/test_a56_gpu.c, docs/a56.md): opens the DRM render node (argv[1],
+//! The Galaxy A56's GPU path, alone (port of tools/test_a56_gpu.c, docs/devices/a56.md): opens the DRM render node (argv[1],
 //! default /dev/dri/renderD128), asks the driver's version and PRIME support, makes a 1 MiB udmabuf from a sealed memfd
 //! and imports it into the node with PRIME_FD_TO_HANDLE. Read only beside One UI: nothing it makes outlives it.
 use std::ffi::{c_char, c_int};

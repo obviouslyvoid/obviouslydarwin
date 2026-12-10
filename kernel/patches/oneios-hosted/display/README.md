@@ -346,7 +346,7 @@ no kernel change) and the new xnuhost, `--display shm`, no size given: xnuhost l
 valid 1 1440x3120 stride 5760 bytes 17973248`, `late probe: stage 10, ... scale status 0 (/chosen display-scale
 3)`, `panel 1440x3120 at ... (17971200 bytes); virtio scanout state 2, 2D resources`; `display-capture.py` took
 `hello 1440x3120 stride 5760` and wrote a 1440x3120 PNG. What that boot did after the display started is in
-`docs/agents.md` (native-display's note). The image set it ran was built before this change (its Data seed's
+`docs/history.md#agents` (native-display's note). The image set it ran was built before this change (its Data seed's
 `identity.expect` still names 1320x2868).
 
 Not run, anywhere: a swap (validation, the offer to the virtio scanout, the CPU copy into the boot video, the

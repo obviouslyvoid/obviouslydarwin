@@ -37,14 +37,14 @@ DEST=${REF_DIR:-$REPO/external}
 # droidvm-meta-repo PROGRESS.md, plans/ (IOS_DRM2KGSL_MIGRATION, IOS_VIRTIO_GPU_SURVEY, IPADOS27_BUMP), todo/: the
 #                   record of iPadOS 27 with Metal on an SM8650 / Adreno 750 phone.
 # macOS-DroidVM     docs/ (TODO-gpu, xnu-12377-port, reims-vgpu-vtpv-contract) and compat/ (Linux toolchain layer).
-# gunyah_host_mod   udmabuf for GKI 6.1 (drm2kgsl needs /dev/udmabuf) and the Gunyah host modules (docs/plan.md 8).
+# gunyah_host_mod   udmabuf for GKI 6.1 (drm2kgsl needs /dev/udmabuf) and the Gunyah host modules (docs/history.md#plan 8).
 # XnuPrelink        kernel/prelink/build.sh's matcher and fileset emitter (it prefers external/XnuPrelink to the kernel
 #                   base's kits/XnuPrelink submodule at b74ed7c). Needed: from 2b7baca it retargets the `<stub>.original`
 #                   branches of the hosted kernel's archives (native_original_branches); b74ed7c leaves all 507 of them
 #                   pointing past the collection and the kernel panics at the GPU's start (phone, 2026-11-12).
 # Jesvi-iOS        iOS 16.5 on the Galaxy S20 (HakiOS-based; MIT outside xnu/, APSL in xnu/): Metal over Mesa Gallium without
 #                   Vulkan (tools/mesa/air: the AIR frontend, air_metal.c; userland/src/redwoodmetal.m: the Metal device
-#                   classes). The A56's Metal plug-in is ported from these (docs/a56-gpu.md). Source only: its prebuilt/
+#                   classes). The A56's Metal plug-in is ported from these (docs/devices/a56-gpu.md). Source only: its prebuilt/
 #                   binaries and its Python tools are never taken.
 # OneiOS-A56        Musicalista/OneiOS-A56, the other A56 fork: runtime/xnuhost/amdgpu (e7d56f2, the C virglrenderer amdgpu
 #                   native context the Rust gpu3d_amdgpu is written from), userland/metal/amdgpu (the guest probe).
@@ -74,18 +74,18 @@ OneiOS-A56           https://github.com/Musicalista/OneiOS-A56.git        c83b9c
 # UniXNU-houji      Xiaomi 14 (SM8650): bare-metal Adreno 750 command submission on iOS 16. Mixed licences.
 # hakios-sm8650     HakiOS device layer for the Xiaomi 14 Pro: the SM8650 facts (soc/). No licence.
 # UniXNU-sheng      package/WifiNet.cpp: the Apple80211 request layouts DroidVMWifi.inc follows; hal/ShengAudioPlugIn.c: the
-#                   speaker volume curve of iPadOS 27.0.1 (docs/ports-2026-11-25-hw.md 4.2, read at c8f92b2;
+#                   speaker volume curve of iPadOS 27.0.1 (docs/history.md#ports-2026-11-25-hw 4.2, read at c8f92b2;
 #                   the pin stays at 6bc0ce1, where the Wi-Fi layouts were taken).
 # tahoe-on-linux    macOS 26 userland on Linux with the XNU personality in user space (x86_64): trap-layer design notes.
-# vphone-linux      reims-vgpu + metal2vulkan on Linux: the fallback GPU path of docs/plan.md 5.5.
+# vphone-linux      reims-vgpu + metal2vulkan on Linux: the fallback GPU path of docs/history.md#plan 5.5.
 # Portsmith-iOS     the catalogue of every UniXNU / HakiOS / ios-sweet device port (ports/catalog/unixnu-devices.toml).
 # pixelios-kernel, pixelios-userland  PixOS-Project, iOS on the Pixel 6a (Mali via Panfrost), MIT: ideas for the A56 GPU port.
 # hakios-xnu-kernel oosexgang, the HakiOS XNU kernel: MIT for its own work, APSL-2.0 for what extends XNU (README
 #                   "Licence"; GitHub detects none). Ideas; Documentation/bluetooth.md read 2026-11-25.
 # ios-redfin        DenialOfGravity, iOS 16.7.16 on the Pixel 5, MIT: phone/sensors/ (a Qualcomm SEE client over QRTR) and the
-#                   sensor and light sensor HID patches (docs/ports-2026-11-25-hw.md sections 1-2).
+#                   sensor and light sensor HID patches (docs/history.md#ports-2026-11-25-hw sections 1-2).
 # ios-guacamole     coreycusick, iOS 27.2 on the OnePlus 7 Pro, MIT: userland/camera/ (the capture plug-in and graph hooks that
-#                   give a live preview on iOS 27; docs/ports-2026-11-25-hw.md section 3).
+#                   give a live preview on iOS 27; docs/history.md#ports-2026-11-25-hw section 3).
 # mapple_gpu_mali   open-mapple, a Mali GPU driver for XNU: GPL-3.0, read only (ideas; no code into MIT or APSL files).
 EXTRA='
 UniXNU-shennong      https://github.com/YX2748198202-lab/UniXNU-shennong.git 363cc770793ca998a70801b70798e17aadb64261 main

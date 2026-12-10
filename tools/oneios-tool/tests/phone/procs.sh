@@ -1,5 +1,5 @@
 # Sourced by tests/phone/run.sh (with lib.sh's helpers, HERE, W and TOOL set): `oneios-tool phone procs`, the process
-# list with CPU and RAM (docs/plan-ios-first-session.md stage 1), against a stand-in phone of its own ($W/procsphone)
+# list with CPU and RAM (docs/history.md#plan-ios-first-session stage 1), against a stand-in phone of its own ($W/procsphone)
 # that has what the command reads:
 #   - the stand-in's own /proc (FAKE_PROC=stand-in on every host: these checks do not read this machine's processes):
 #     .fake/proc/stat, .fake/proc/meminfo and, for each made-up process, .fake/proc/PID/stat and status (a file

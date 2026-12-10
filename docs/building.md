@@ -230,7 +230,7 @@ archive (11.15 GB). The three images and the trust files are byte for byte the L
 
 ### The iOS 16.5 (20F66) image set for the Galaxy A56 and A55 (2026-11-23)
 
-The set is iOS 16.5's own (docs/a56.md, docs/a55.md): every file from Apple's iPhone X restore file, except `kernel.kc`,
+The set is iOS 16.5's own (docs/devices/a56.md, docs/devices/a55.md): every file from Apple's iPhone X restore file, except `kernel.kc`,
 which is the 24A446 one (section 3; `HOSTED_OUT=a56` below is the same series as the release kernel). One profile and
 one built set serve both phones (the host phone does not enter the set). The commands as
 run on the Linux PC (20 cores; the OS image is a UDIF disk image, which `image build` converts: docs/image-format.md):
@@ -249,7 +249,7 @@ Result: 22 files, 8,979,698,218 bytes, `manifest.json` `9ef3423d...`; `os.img` `
 165,519 of its 179,361 files kept compressed and all readable (`image apfs-check`). On a phone the OneOS app's Make
 iOS image runs the same build with the runtime's `lib/profiles/ios-16.5-a56.toml` and its own prelink of the
 24A446 kernel (the app fetches Apple's 24A446 kernelcache first, as Update the kernel does). **Not booted**: there is
-no A56 or A55 here. The Galaxy A55 takes the same set with its `galaxy-a55` host row (2D first; docs/a55.md).
+no A56 or A55 here. The Galaxy A55 takes the same set with its `galaxy-a55` host row (2D first; docs/devices/a55.md).
 
 ## 2. The kernel
 
@@ -345,7 +345,7 @@ The kernel then uses the kernel collection's own `com.apple.kec.corecrypto` (whi
 starts early) and has no source fallback (`kernel/patches/oneios-hosted/optional/original-corecrypto-only.patch`,
 added to this build's series only). Nothing is sealed (`kernel/patches/unixnu/0003-skip-source-seal.patch`), and the
 build fails if a global symbol of the source corecrypto archive is in the kernel, or if its build record is not
-`"releasable": true`. Ported from the A56 fork (docs/a56.md), where it booted iOS 16.5 to the lock screen on the
+`"releasable": true`. Ported from the A56 fork (docs/devices/a56.md), where it booted iOS 16.5 to the lock screen on the
 Galaxy A56. On this tree (2026-11-21, Linux PC, 20 cores): built in 336 s, prelinked (audit and stubs-check pass)
 and PC-booted ([kernel/prelink/README.md](../kernel/prelink/README.md), "Original corecrypto"); not yet booted on the
 S24 Ultra. The owner decided on 2026-11-21 that such a kernel is the one to release (`kernel/README.md` "Releases and
@@ -985,7 +985,7 @@ $T phone qrtr                      # read only: whether a root process reaches t
                                    #   SUID with its attributes; --binary STAGE/bin/sensorctl before the runtime is staged (pushed,
                                    #   run, removed); --save FILE. Decides sensors=auto (runtime/bridges/sensors/README.md)
 $T phone procs                     # every process with its CPU share and RAM (read only, with or without a session):
-                                   #   what of One UI still runs beside iOS and what it costs (docs/plan-ios-first-session.md)
+                                   #   what of One UI still runs beside iOS and what it costs (docs/history.md#plan-ios-first-session)
 $T phone procs --seconds 30 --raw > procs.raw; $T phone procs --from procs.raw --sort mem   # keep a capture; its report by RAM
 $T phone pull-log DIR               # iOS's log only, in seconds and beside an open session: the runtime's oneios-tool
                                    #   reads the staged store on the phone (ioslog show), only the gzipped text crosses
@@ -1223,7 +1223,7 @@ One UI's. How the screen runs them and what it tests: the fork's `docs/oneios.md
 Or by hand, from `STAGE/bin` pushed to `/data/local/tmp`, as root: `gpuctl` (or one step of it:
 `gpuctl nodes|routes|probe|submit|large`, [gpu.md](gpu.md) section 4; on the Galaxy A56 `gpuctl amdgpu`, the amdgpu
 renderer's self-test, and `gpuctl addon FILE [BUILD]`, whether a gpuaddon carries the A56's Metal plug-in as xnuhost
-reads it, [a56-gpu.md](a56-gpu.md) 2), `displayctl test`,
+reads it, [a56-gpu.md](devices/a56-gpu.md) 2), `displayctl test`,
 `bridgectl host|cpu|haptic|haptic-pattern|bt|audio`, `wifictl status|scan|p2p` (read only; `p2p`: every radio's peer-to-peer paths and Google's Wonder radio for AirDrop, [hardware.md](hardware.md) 4a; `join NAME PASSPHRASE` takes the Wi-Fi from One UI while it runs; `wonder --seconds N --freq MHZ` opens a Wonder session beside wlan0 and closes it: `oneios-tool phone wifi wonder`), `brightctl info|levels|als`, `batteryctl [watch S]`, `thermalctl [watch -i S -n N | top -i S]`
 (read only; `watch` logs temperatures, clocks, battery current and the session's CPU, `top` xnuhost's busiest threads), `camctl --backend ndk list|capture`.
 Each tool's README has its exact commands and what a pass looks like. **None of this has run on the phone yet.**
@@ -1240,17 +1240,17 @@ The historical S25 capture below is supplemental, not the generic first step.
 **Galaxy S25 probe:** `tools/probe/s25-probe.sh` is a read-only script for the phone (root, One UI running): CPU,
 kernel config, KGSL, panel, touch, haptics, battery, Bluetooth HAL kind, SELinux. `adb push
 tools/probe/s25-probe.sh /data/local/tmp/` then `adb shell su -c 'sh /data/local/tmp/s25-probe.sh'` (`... s25-probe.sh s25-plus` on an S25+: the output names only); it prints the
-path of `oneios-<s25|s25-plus>-probe-<time>.tar.gz` (a folder per run; with the runtime staged, `gpu_crash.txt` holds gpuctl's crash-buffer lines and tombstones). What each file decides: [s25.md](s25.md).
+path of `oneios-<s25|s25-plus>-probe-<time>.tar.gz` (a folder per run; with the runtime staged, `gpu_crash.txt` holds gpuctl's crash-buffer lines and tombstones). What each file decides: [s25.md](devices/s25.md).
 
 **Galaxy S25 Ultra, S25, S25+, S26 Ultra, S26, A56, S23, Xiaomi Mi A3:** `scripts/port/verify-host.sh` is the read-only gate before any of the above on a
 phone other than the S24 Ultra (root, One UI running): it accepts `SM-S928`/`e3q`/`SM8650` (S24 Ultra),
-`SM-S938`/`pa3q`/`SM8750` (S25 Ultra), `SM-S931`/`pa1q`/`SM8750` (S25), `SM-S936`/`pa2q`/`SM8750` (S25+), `SM-S948`/`m3q`/`SM8850` (S26 Ultra, since 2026-11-23: [s26.md](s26.md)), `SM-S942`/`m1q`/`SM8850` and `SC-51G` (S26) and `SM-S942`/`m1s`/`s5e9965` (S26 Exynos), `SM-A566`/`a56x`/`s5e8855` (A56), `SM-S911`/`dm1q`/`SM8550` (S23, issue #111: [s23.md](s23.md)) and `Mi A3`/`laurel_sprout`/`SM6125` (Xiaomi Mi A3), the
+`SM-S938`/`pa3q`/`SM8750` (S25 Ultra), `SM-S931`/`pa1q`/`SM8750` (S25), `SM-S936`/`pa2q`/`SM8750` (S25+), `SM-S948`/`m3q`/`SM8850` (S26 Ultra, since 2026-11-23: [s26.md](devices/s26.md)), `SM-S942`/`m1q`/`SM8850` and `SC-51G` (S26) and `SM-S942`/`m1s`/`s5e9965` (S26 Exynos), `SM-A566`/`a56x`/`s5e8855` (A56), `SM-S911`/`dm1q`/`SM8550` (S23, issue #111: [s23.md](devices/s23.md)) and `Mi A3`/`laurel_sprout`/`SM6125` (Xiaomi Mi A3), the
 model, codename and SoC as one row (an S24 model on an SM8750 is refused), prints the KGSL chip id (the A56: its amdgpu
 render node, 2D only in this tree) and udmabuf limits, and exits 2 otherwise. Host test against stand-in phones:
 `sh scripts/port/test-verify-host.sh` (34 cases; part `port` of `runtime/host-tests.sh`).
 `adb push scripts/port/verify-host.sh /data/local/tmp/` then `adb shell su -c 'sh /data/local/tmp/verify-host.sh'`.
 The Ultra's host record is `profiles/host-galaxy-s25-ultra-sm8750.toml`; its bring-up deltas (Adreno 830 fence
-default, `virgl_fence_table_init`) are in [s25.md](s25.md), "Galaxy S25 Ultra". While a session runs, the guest's
+default, `virgl_fence_table_init`) are in [s25.md](devices/s25.md), "Galaxy S25 Ultra". While a session runs, the guest's
 debug shell (dropbear on port 2222, `userland/helpers/build-dropbear.sh`) is reachable through
 `scripts/phone/ssh-forward.sh start` (phone-side busybox `nc` relay + `adb forward tcp:2222 tcp:7222`).
 
@@ -1290,7 +1290,7 @@ tests on the build laptop (`./gradlew test`): 719, 0 failures) on `6e3e387` (202
 per process, not one `readlink` per fd (`6437eef`: 1522 fds took 48 s on the phone, past the watcher's 60 s), and root's
 switch verb hands the app's versionCode to xnuhost's `versions:` line (`ONEIOS_APP_VERSION_CODE`); app 0.5.80 (209);
 Gradle tests on the build laptop (`./gradlew test`): 717, 0 failures) on `4416d6f` (issue 75: Make iOS image names
-its profile) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `docs/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b` (2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged, `925a978`, version 0.5.65 (194); the core:root tests take `head -c 0` on a Mac; before it `43fc1b3`: upstream OneOS 0.5.31 merged; Update the kernel fetches Apple's kernelcache on the phone; Make iOS image builds the whole set on a fresh phone;
+its profile) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `docs/devices/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b` (2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged, `925a978`, version 0.5.65 (194); the core:root tests take `head -c 0` on a Mac; before it `43fc1b3`: upstream OneOS 0.5.31 merged; Update the kernel fetches Apple's kernelcache on the phone; Make iOS image builds the whole set on a fresh phone;
 the pairing files without Python, kb format 2, 2026-11-22; the shared debug key; a quick status that names its steps and stops after 20 s without root, the setup steps on iOS 27's page, clearer runtime and image choices, live hardware-check output; a check blocked by another job waits visibly). CI does not use the recorded commit: every build takes the head of `oneios` (`git submodule update --init
 --remote app`, [releases.md](releases.md) "CI and releases"). Nothing of OneiOS walks into `app/`:
 `git ls-files` (the CI checks, the host-test loop, `check-tracked-files.sh`) lists it as one entry, the runtime
@@ -1490,7 +1490,7 @@ image of the fetch: `scripts/setup/ios-toolchain.sh --tbd --image inputs/24A446/
 | linker | reads `.tbd` stubs | Xcode's ld (`ld-27106.1` with Xcode 27.2) | Apple's ld64-956.6 with libtapi: `--ld` builds cctools-port at the kernel's pin (`kernel/pins.sh`) with tpoechtrager/apple-libtapi `2a57054` into `out/ios-toolchain`. The kernel's ld64 (`out/toolchain`) cannot read a `.tbd` |
 | clang | arm64e | Xcode's (Apple clang 21 with Xcode 27.2) | the host's, LLVM 19 or newer |
 | iOS 27 stubs | what 24A446 really exports | `--tbd` runs `oneios-tool ios tbds`: one `.tbd` per image of the guest's own shared cache, from the image's export trie, laid out like an SDK in `out/ios27-tbd/` (4723 files with the links, 461 MB). The cache is read from `out/ios27-cache/`, copied there out of the SystemOS image by the tool's APFS reader when it is missing. Derived from Apple's binaries: never committed | same |
-| iOS 16.5 stubs (the A56) | what 20F66 (iPhone X, arm64) exports | `oneios-tool image apfs-copy inputs/20F66/096-04666-078.dmg System/Library/Caches/com.apple.dyld out/ios16-cache` (the SystemOS cryptex holds the cache, 3.1 GB), then `oneios-tool ios tbds --cache out/ios16-cache --out out/ios16-tbd`: 2735 stubs of target `arm64-ios` (the tool takes an arm64 cache since 2026-11-24). For the A56's Metal plug-in ([a56-gpu.md](a56-gpu.md)): `IOS_TBD=out/ios16-tbd IOS_MIN=16.5 IOS_TARGET=arm64-apple-ios16.5`. Never committed | same |
+| iOS 16.5 stubs (the A56) | what 20F66 (iPhone X, arm64) exports | `oneios-tool image apfs-copy inputs/20F66/096-04666-078.dmg System/Library/Caches/com.apple.dyld out/ios16-cache` (the SystemOS cryptex holds the cache, 3.1 GB), then `oneios-tool ios tbds --cache out/ios16-cache --out out/ios16-tbd`: 2735 stubs of target `arm64-ios` (the tool takes an arm64 cache since 2026-11-24). For the A56's Metal plug-in ([a56-gpu.md](devices/a56-gpu.md)): `IOS_TBD=out/ios16-tbd IOS_MIN=16.5 IOS_TARGET=arm64-apple-ios16.5`. Never committed | same |
 | signing | ad hoc, 4 KiB pages | `oneios-tool ios sign` with Xcode's `codesign_allocate` | `oneios-tool ios sign` with cctools' `codesign_allocate` |
 
 `IOS_SDK`, `IOS_LD`, `IOS_CLANG`, `IOS_TBD` and the others in `env.sh` override each part. Every build prints the
@@ -1642,11 +1642,11 @@ Built on the build laptop on 2026-11-24 (SDK 26.5, ld64-956.6, clang 23.1.5): `l
 bytes (CDHash `d2135636...`), `oneios-amdgpu-probe` 17,405,216 bytes (`1dff01f2...`), both `macho-check` PASS (205 and 206
 imports bound); `host-test.sh`:
 patches, linux and vdrm (51 of 51 checks) pass. Not run in iOS; nothing places them in an image yet
-([a56-gpu.md](a56-gpu.md) section 3).
+([a56-gpu.md](devices/a56-gpu.md) section 3).
 
 ### The Galaxy A56's Metal plug-in (iOS 16.5, `userland/metal-amd`)
 
-Jesvi-iOS's AIR Metal layer on Mesa Gallium, for the A56's radeonsi ([a56-gpu.md](a56-gpu.md) section 4). On the
+Jesvi-iOS's AIR Metal layer on Mesa Gallium, for the A56's radeonsi ([a56-gpu.md](devices/a56-gpu.md) section 4). On the
 build laptop, each step in tmux (`scripts/bg.sh NAME ...`):
 
 ```sh
@@ -1679,7 +1679,7 @@ gpuaddon 5 files, 3,844,888 bytes. No image places it yet, and nothing of it has
 ### The Galaxy A56's OpenGL ES (iOS 16.5, `userland/metal-amd/gl`)
 
 NegroniGL (iOSPlus10) ported: Mesa's GLES over the A56's radeonsi as the GL plug-in iOS's OpenGLES loads, so that
-backboardd's CoreAnimation composites on the GPU ([a56-gpu.md](a56-gpu.md) section 4a). On the build laptop, each step
+backboardd's CoreAnimation composites on the GPU ([a56-gpu.md](devices/a56-gpu.md) section 4a). On the build laptop, each step
 in tmux:
 
 ```sh
@@ -1730,7 +1730,7 @@ and overlay. The builder uses a read-only OS mount and leaves its launchd cache 
 
 The hosted keystore archive generator stages selectors 34 and 93 and the unsupported-selector logging hook in
 UniXNU's user client. `kernel/tests/host.sh` checks both replies and the optional AirFair IPC deadline's matcher.
-See [the 24B156 migration note](migration-24b156-2026-12-04.md) for the session boot argument and proof lines.
+See [the 24B156 migration note](history.md#migration-24b156-2026-12-04) for the session boot argument and proof lines.
 
 `tools/oneios-tool` is one binary with the project's host tools in Rust: `sym` (the backtrace symbolizer; it replaced
 `scripts/debug/dsc.py`, deleted 2026-11-12), `log` (reads an xnuhost session log, and since 2026-12-09 `log redact`
@@ -1811,7 +1811,7 @@ original, the image tool, `scripts/ios/` and the scripts' inline `python3`). The
 |---|---|---|
 | `oneios-tool build image`, `oneios-tool image verify`, `oneios-tool build fetch` | none: Rust only | Fetch, image assembly, VM-backend and mounted-root options, external hooks, tar and macOS APFS seeds, manifest, archive pack and verification run in Rust. Rust writes the fetch `SHA256SUMS` ledger and calls the profile, seed and manifest code directly; it does not start a nested image tool. `scripts/image/build.sh` and `seed-apfs-macos.sh` are retired (README "image") |
 | `scripts/image/kernel-inputs.sh` | none needed; `IM4P_TOOL=PATH` forces it | without the `lzfse` program the kernelcache is decoded by `oneios-tool image im4p`; the result is checked against the pinned SHA-256 either way (section 1) |
-| `kernel/build-hosted.sh`, `kernel/build-linux.sh`, `kernel/build-macos.sh` | none: Rust only since 2026-11-13 (`ONEIOS_TOOL=PATH` for another binary) | the board archives (`storage`, `board`, `aes`, `keystore`, `net`, `hid`, `audio`, `codec`, `gpu`, `display`) are built by `oneios-tool kernel gen NAME`, which UniXNU's driver runs from `board.toml`, and the VM kernel's build record by `oneios-tool kernel build-record`; the Python generators were deleted after every file they write was compared byte for byte, and their outputs are frozen in `tests/kernelgen/golden/` (README "kernel"); since 2026-11-13 `kernel gen gpu` compiles a staged `DroidVMVirtioGpu3D.cpp` with the GPU report's blob and surface-trail hooks (`staged/gpu.rs` `GPU3D`), and since 2026-11-24 (a56-gpu) a staged `NativeAdrenoAccelerator.cpp` too (`ACCELERATOR`: the Galaxy A56 accelerator's open types and CPU-composition filter, docs/a56-gpu.md 5); since 2026-11-21 `build-hosted.sh`'s two edits of its device copy (the hosted series in `board.toml`, the archives and the defconfig) are `oneios-tool kernel hosted-series` and `kernel hosted-archives`, `kernel/linux/unixnu-layout.sh`'s `xnu-host-cc` is `kernel host-cc` and `kernel/hosted-dev.sh patch` sets the patch's hash with `oneios-tool json set` (inline Python blocks until then; the same bytes: README "kernel"). The kernel build still runs other projects' Python as it is: UniXNU's driver and scripts, Droid-VM's `build-droidvm-gpu.py`, xnu-linux-toolchain's `iig` |
+| `kernel/build-hosted.sh`, `kernel/build-linux.sh`, `kernel/build-macos.sh` | none: Rust only since 2026-11-13 (`ONEIOS_TOOL=PATH` for another binary) | the board archives (`storage`, `board`, `aes`, `keystore`, `net`, `hid`, `audio`, `codec`, `gpu`, `display`) are built by `oneios-tool kernel gen NAME`, which UniXNU's driver runs from `board.toml`, and the VM kernel's build record by `oneios-tool kernel build-record`; the Python generators were deleted after every file they write was compared byte for byte, and their outputs are frozen in `tests/kernelgen/golden/` (README "kernel"); since 2026-11-13 `kernel gen gpu` compiles a staged `DroidVMVirtioGpu3D.cpp` with the GPU report's blob and surface-trail hooks (`staged/gpu.rs` `GPU3D`), and since 2026-11-24 (a56-gpu) a staged `NativeAdrenoAccelerator.cpp` too (`ACCELERATOR`: the Galaxy A56 accelerator's open types and CPU-composition filter, docs/devices/a56-gpu.md 5); since 2026-11-21 `build-hosted.sh`'s two edits of its device copy (the hosted series in `board.toml`, the archives and the defconfig) are `oneios-tool kernel hosted-series` and `kernel hosted-archives`, `kernel/linux/unixnu-layout.sh`'s `xnu-host-cc` is `kernel host-cc` and `kernel/hosted-dev.sh patch` sets the patch's hash with `oneios-tool json set` (inline Python blocks until then; the same bytes: README "kernel"). The kernel build still runs other projects' Python as it is: UniXNU's driver and scripts, Droid-VM's `build-droidvm-gpu.py`, xnu-linux-toolchain's `iig` |
 | `kernel/prelink/build.sh` | none: Rust only since 2026-11-12 (`ONEIOS_TOOL=PATH` for another binary) | `oneios-tool prelink` runs all twelve steps; the Python steps were deleted after every step's output was compared byte for byte, and `tests/prelink/compare-golden.sh` checks the chain against a recorded run (the released kernel, since 2026-11-22; the matcher signature is over the Rust matcher and the fixtures, no Python file is read). 14 s instead of two minutes |
 | `oneios-tool build package` (and CI) | none: Rust only since 2026-11-13 (`ONEIOS_TOOL=PATH` for another binary) | `oneios-tool package check\|manifest\|archive`: the Apple-file check, `runtime.json`, the archive without GNU tar; since 2026-11-24 the check takes our ad hoc signed iOS plug-ins under `lib/guest/` (a bundle's files with its record's CDHashes) and `runtime.json` names them (`metal`, `camera`; `debug fixture guest-*` makes the tests' signed Mach-Os); `runtime/package/pack.py` was deleted after 91 frozen cases and the 19 package tests gave the same |
 | `kernel/tests/host.sh`, `drivers/tests/host.sh`, by hand | none | `oneios-tool kernel series-check`, `kernel hosted-series` and `kernel hosted-archives` on copies of the committed `board.toml` and hosted defconfig, `kernel drivers --check`, `kernel hosted-fixup`, `kernel kdk-headers`, `kernel iig-fix`, `prelink classes\|stubs-check\|unmapped\|port-fixture\|lead-between\|lead-imports`: the scripts of those names were deleted on 2026-11-13 (README, the group 2 section); since 2026-11-23 `kernel/tests/host.sh` also refuses a hosted patch that reads recount's current-thread time with interrupts on, or strips a typed function pointer with `ptrauth_strip` (shell and awk; the two 0095 panics, kernel/patches/oneios-hosted/README.md) |
@@ -1824,7 +1824,7 @@ original, the image tool, `scripts/ios/` and the scripts' inline `python3`). The
 another way to write the same bytes. The floor and the numbers: README "seed-pack: where the time goes".
 
 iOS's own log of a session, from a copy of the Data store (replaces the mount-and-copy steps of
-[newtodo.md](newtodo.md) "How to resume" step 2; no mount, Linux and macOS):
+[newtodo.md](history.md#newtodo) "How to resume" step 2; no mount, Linux and macOS):
 
 ```sh
 oneios-tool ioslog boots data.img                                   # which boots the log holds

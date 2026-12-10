@@ -122,14 +122,14 @@ Comma-separated subset of:
   `on_user_task_map`, while the task stub (`stub/src/fp16.rs`) handles residual scalar FP16/`FJCVTZS` and
   `arm64_emu_a13.rs` covers remaining A13 ISA classes (`FCMA`, `FHM`, `DotProd`, `RDM`, `SHA3`, `AdvSIMD FP16`, `RCpc2`,
   `DIT`/`SB`). Standalone binaries keep their 16 KiB signed header run unrewritten (`note_signed_header_run`, skipping
-  `MH_DYLIB_IN_CACHE` shared-cache dylibs). [laurel-sprout.md](laurel-sprout.md) 7, `docs/switches.md` `non-pac-emu` &
+  `MH_DYLIB_IN_CACHE` shared-cache dylibs). [laurel-sprout.md](devices/laurel-sprout.md) 7, `docs/switches.md` `non-pac-emu` &
   `a64-table`.
 - **Shared-cache dylib page 0 (2026-12-01, host-tested only, not booted):** page 0 of a dyld shared-cache dylib
   (`MH_DYLIB` + `MH_DYLIB_IN_CACHE`) has code right after its load commands. The table now lowers it past
   `32 + sizeofcmds` (`table::dsc_dylib_header_end_word`, which mirrors `xh_core::insn`) and never touches the header or
   load commands. It still puts no trampoline on any Mach-O header page. On the `24B156` cache, 103 such pages get edits
   (`87099 hash pages, 1569293 edits`, against 86994 and 1568273 before). Host test: `lower::tests::runtime_table_lowers_dsc_dylib_header_page_past_load_commands`.
-  Evidence and the staging commands are in [laurel-sprout.md](laurel-sprout.md) 7, last part.
+  Evidence and the staging commands are in [laurel-sprout.md](devices/laurel-sprout.md) 7, last part.
 - **Host tests (`cargo test --manifest-path tools/oneios-tool/Cargo.toml -p oneios-a64`)**:
   - `a64::tests`: LSE, FP16 compare/move, LDAPR, PAC, hint space, `objc_msgSend` bucket race, control-flow walker, and
     `Rules::parse`.

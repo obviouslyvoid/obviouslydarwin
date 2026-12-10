@@ -4,7 +4,7 @@
 # by `down`, and every delete names our selector so a rule of netd's with another purpose stays.
 # Used by xnuhost's `wifi=tap` (the raw route) and `wifi=cell` (a made-up joined network over it,
 # so iOS's data runs on the phone's uplink, mobile data included). Run on the SM-S938B since
-# 2026-11-30 (`oneios-net: up: oneios0 192.168.77.1/24 -> wlan0 (table 1044)`; docs/s25.md).
+# 2026-11-30 (`oneios-net: up: oneios0 192.168.77.1/24 -> wlan0 (table 1044)`; docs/devices/s25.md).
 #   oneios-net.sh up [TAP]      address, forwarding, policy rules and NAT for TAP (default oneios0)
 #   oneios-net.sh down [TAP]    removes all of it
 #   oneios-net.sh status [TAP]  what is there

@@ -222,13 +222,13 @@ fn version(cx: &mut Context) -> Result<()> {
         cx.say("kept", "version", &note, None);
         return Ok(());
     }
-    // 20F66 (iOS 16.5): the Galaxy A56's userland (docs/a56.md, profiles/ios-16.5-a56.toml), the one other build these
+    // 20F66 (iOS 16.5): the Galaxy A56's userland (docs/devices/a56.md, profiles/ios-16.5-a56.toml), the one other build these
     // tweaks know (apply.rs writes its xnuhost.conf): applied with this profile, as --any-version would, and said so
     let known_16 = cx.build == "20F66" && have.and_then(P::as_str) == Some("16.5");
     if have.and_then(P::as_str) != Some(want.as_str()) {
         if known_16 {
             let note = format!(
-                "root is {} ({}), the A56's iOS 16.5 (docs/a56.md): applied with the {want} profile",
+                "root is {} ({}), the A56's iOS 16.5 (docs/devices/a56.md): applied with the {want} profile",
                 py(have),
                 cx.build
             );

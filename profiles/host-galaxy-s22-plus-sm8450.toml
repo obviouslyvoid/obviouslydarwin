@@ -4,7 +4,7 @@
 #
 # Only the Snapdragon S22+ passes the model/codename/SoC check. Exynos variants are not covered.
 #
-# Marks as in docs/s25.md and docs/s23.md: [F] read on a phone or in a source, [I] inferred, [U] unknown until one runs.
+# Marks as in docs/devices/s25.md and docs/devices/s23.md: [F] read on a phone or in a source, [I] inferred, [U] unknown until one runs.
 
 [host]
 name = "galaxy-s22-plus"

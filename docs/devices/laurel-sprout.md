@@ -14,10 +14,10 @@ The **Xiaomi Mi A3** (`laurel_sprout`, Snapdragon 665 / `SM6125` / `trinket`) is
 Treble test device**. Its hardware facts come from the `laurel-sprout` branch of `akshaynexus/iOSPlus10` (`b2ffcac`,
 `docs/laurel_sprout/`), while its OneiOS host profile lives in:
 
-- Host device table row (`xiaomi-mi-a3`): [`runtime/bridges/hw/host_device.rs`](../runtime/bridges/hw/host_device.rs)
-  and [`tools/oneios-tool/crates/oneios-phone/src/host.rs`](../tools/oneios-tool/crates/oneios-phone/src/host.rs)
-- Host profile record: [`profiles/host-xiaomi-mi-a3-sm6125.toml`](../profiles/host-xiaomi-mi-a3-sm6125.toml)
-- Project Treble architecture & capability probes: [`docs/treble.md`](treble.md)
+- Host device table row (`xiaomi-mi-a3`): [`runtime/bridges/hw/host_device.rs`](../../runtime/bridges/hw/host_device.rs)
+  and [`tools/oneios-tool/crates/oneios-phone/src/host.rs`](../../tools/oneios-tool/crates/oneios-phone/src/host.rs)
+- Host profile record: [`profiles/host-xiaomi-mi-a3-sm6125.toml`](../../profiles/host-xiaomi-mi-a3-sm6125.toml)
+- Project Treble architecture & capability probes: [`docs/treble.md`](../treble.md)
 
 ## 1. Why the Mi A3 for Project Treble Bring-Up
 
@@ -57,13 +57,13 @@ Stock **iOS 27 (`24A446`, `iPhone18,2`)** ships an **`arm64e`** userland compile
 (or fail authentication checks) unless either:
 
 1. **Start with plain `arm64` iOS 16.5 (`20F66`, `iPhone10,3`) — recommended first boot**:
-   Use [`profiles/ios-16.5-a56.toml`](../profiles/ios-16.5-a56.toml), whose OS, SystemOS, and AppOS userland is pure
+   Use [`profiles/ios-16.5-a56.toml`](../../profiles/ios-16.5-a56.toml), whose OS, SystemOS, and AppOS userland is pure
    `arm64` (A11 / `T8015`, no PAC required), paired with the hosted kernel collection. This exercises the full
    `xnuhost` + Project Treble bridge stack on the Mi A3 without hitting missing-PAC traps in userland.
 2. **PAC-lowered `arm64e` userland (future research)**:
    Running `arm64e` iOS 27 on ARMv8.0 hosts requires lowering/stripping non-NOP PAC instructions and LSE/RCpc encodings
    in the dyld shared cache and executables (similar to the no-PAC research noted in `iOSPlus10` / `UniXNU-zeta`):
-   offline as `oneios-tool a64 lower` ([a64-lowering.md](a64-lowering.md), host-tested only), or at run time with the
+   offline as `oneios-tool a64 lower` ([a64-lowering.md](../a64-lowering.md), host-tested only), or at run time with the
    stock image as `non-pac-emu` (xnuhost rewrites and emulation), the route the phone boots of section 7 took.
 
 ## 4. Bring-Up and Read-Only Verification Commands
@@ -229,7 +229,7 @@ shows iOS's Apple-logo boot screen on the panel. Open, in order:
 
 Running beside LineageOS (`oneios-display` + `--cpus 4`) leaves Android (`zygote`, `system_server`, `surfaceflinger`,
 `vendor.hwcomposer-2-4`) holding ~2.5 GiB of RAM and `/dev/dri/card0`. To give iOS 27 the full Mi A3 hardware without
-the OneOS app, use [`scripts/phone/treble-standalone.sh`](../scripts/phone/treble-standalone.sh):
+the OneOS app, use [`scripts/phone/treble-standalone.sh`](../../scripts/phone/treble-standalone.sh):
 
 ```sh
 # 1. Generate the A64T v1 runtime patch table from the extracted dyld shared cache (once, on build host):

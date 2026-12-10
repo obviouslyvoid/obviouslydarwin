@@ -4,7 +4,7 @@
 //! ..." or one "gpu: self-test: FAIL at ...: why":
 //!   1. the A56 fork's steps (Musicalista/OneiOS-A56 c83b9ca src/gpu3d_xclipse.c; PASS on the A56 2026-11-13/14 in
 //!      its record), by raw ioctls: a udmabuf of a sealed memfd (or, ram-heap=1, a dma-buf of /dev/dma_heap/system,
-//!      trading an A55's panic for the kernel: docs/a55.md) imported into the render node (PRIME), mapped at a GPU
+//!      trading an A55's panic for the kernel: docs/devices/a55.md) imported into the render node (PRIME), mapped at a GPU
 //!      address (GEM_VA), an amdgpu context, a BO list, an IB of eight GFX NOPs (0x80000000, the fork's PACKET2 NOP)
 //!      submitted (CS) and its fence waited for (WAIT_CS, 1 s);
 //!   2. the same through the renderer's own Gpu3d calls, as a guest's Mesa drives them (K1, K2): the capset, a

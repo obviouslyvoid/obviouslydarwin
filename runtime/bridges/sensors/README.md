@@ -3,7 +3,7 @@
 The Galaxy S24 Ultra's accelerometer, gyroscope, magnetometer, barometer (`pressure`), proximity (`proximity`), and
 **front** ambient light sensor (`STK33F11 Light`) are on Qualcomm's sensor hub (SSC: the ADSP's sensors PD, its
 Sensors Execution Environment "SEE"), not on `/dev/input`. The rear light sensor (`als_rear`, STK6D2x, evdev) gives
-0 lux on the S24 (`docs/TODO.md`). This bridge reads the hub directly, with no Android framework (system_server is gone
+0 lux on the S24 (`docs/history.md#todo`). This bridge reads the hub directly, with no Android framework (system_server is gone
 in a session): Linux's own QRTR sockets (`AF_QIPCRTR`), QMI service 400 (the SNS client service), protobuf messages. The
 iOS side: `kernel/patches/oneios-hosted/hid` (the motion devices `oneios-motion=`, plus SPU ALS/proximity/barometer
 wrappers) and `drivers/brightness` (SPU light `oneios-als-spu=1`, opt-in SPU proximity `oneios-prox=1`, opt-in SPU

@@ -60,7 +60,7 @@ run instead of being written over. A root of a build the device profile lists in
 a line that says which); [device] version stays the first one's. Its IPSW device tree for v54ap differs from 24A446's
 in four values none of which this profile states [F: `xnuloader-inspect adt` of both]; no 24B156 root has been read
 here (its OS volume was not fetched) [U]. Any other root that is not iOS 27.0.1 is refused (`--any-version`), except iOS 16.5
-(20F66), the Galaxy A56's userland (docs/a56.md, 2026-11-23): its tweaks apply with a line that says so, and its
+(20F66), the Galaxy A56's userland (docs/devices/a56.md, 2026-11-23): its tweaks apply with a line that says so, and its
 `xnuhost.conf` carries the 16.5 boot arguments (the 16.5 shims, `oneios-gpu-metal=0`, and since 2026-11-23
 `oneios-mac-exec-skip=mediaserverd,TVRemoteConnectionService`, kernel 0073), the keybagd fixup (only for 20F66's own
 `keybagd`, by its SHA-256) and the QuartzCore vsync fixup. Since 2026-11-24 its boot arguments also carry hosted 0103-0105's switches
@@ -130,7 +130,7 @@ The 24A446 → 24B156 upgrade on S24 Ultra stopped while AirTraffic loaded the A
 Hosted 0122 adds an opt-in deadline for AirFair's synchronous Mach calls inside the migration wrapper.
 With `oneios-airfair-deadline=1`, the real server can complete each request and a stalled call returns a normal
 Mach timeout. iOS continues to own the migration and its results. See the
-[baseline, timings and next-boot proof lines](migration-24b156-2026-12-04.md).
+[baseline, timings and next-boot proof lines](history.md#migration-24b156-2026-12-04).
 
 Not ported, with the reason: droidvm's `BKForceMirroredOrientation=portrait` (for an iPad display that does not
 rotate its scanout); iOSPlus10's jetsam floors, Bold Text, InterfaceNamer timeout, status-bar provider,
@@ -169,7 +169,7 @@ the 7 minutes after launchd came up, launchd logged no such line, and backboardd
 ## 4a. App Store and FairPlay (the FairPlayIOKit bridge, `--patch-fairplay`)
 
 What the App Store/FairPlay chain needs on this device, what is already there, and what the FairPlay
-kit of 2026-12-03 does and does not change. Acceptance proxy (docs/plan.md): "one App Store app
+kit of 2026-12-03 does and does not change. Acceptance proxy (docs/history.md#plan): "one App Store app
 installed from an IPA runs".
 
 **Already there.** `fairplayd.H2` runs since 2026-11-23 (the owner: "App Store apps need it"; it left daemon
@@ -781,7 +781,7 @@ builds Mesa's radeonsi (ACO, no LLVM) over the amdgpu virtio native context and 
 the guest kernel's accelerator user client (open type 0x4149, `DroidVMVirtgpuABI.h`), into `out/metal-amd/ios`:
 
 - `liboneios_radeonsi.dylib`: exports `oneios_radeonsi_screen_create(why, why_size)` alone (the radeonsi
-  `pipe_screen`, K3 of [a56-gpu.md](a56-gpu.md)); install name `@loader_path/`. The A56's Metal plug-in does not load it: its
+  `pipe_screen`, K3 of [a56-gpu.md](devices/a56-gpu.md)); install name `@loader_path/`. The A56's Metal plug-in does not load it: its
   `libOneiOSRadeonAir.dylib` compiles the same target's sources in (section 4 of a56-gpu.md), so the bundle carries
   one library with radeonsi in it.
 - `oneios-amdgpu-probe`: a lasting command-line tool for a root shell on the A56: the device, the capset's GPU facts,
@@ -791,7 +791,7 @@ the guest kernel's accelerator user client (open type 0x4149, `DroidVMVirtgpuABI
 Both are arm64, minos 16.5, signed by `oneios-tool ios sign`, checked against the 20F66 stubs. Every process that
 opens the GPU logs `vdrm-darwin: connected: ...` to iOS's unified log, and every screen `oneios-radeonsi: screen
 "..."`. **Not placed in any image yet and not run in iOS**: the image hook does not know them; the Metal stage places
-the dylib with its bundle. Where they come from, what is stubbed and the host tests: [a56-gpu.md](a56-gpu.md)
+the dylib with its bundle. Where they come from, what is stubbed and the host tests: [a56-gpu.md](devices/a56-gpu.md)
 section 3; the build: [building.md](building.md) section 9, "The A56's guest Mesa".
 
 ### 7.3 The Galaxy A56's Metal plug-in (`userland/metal-amd`, iOS 16.5)
@@ -803,12 +803,12 @@ lists every file taken and changed) for the A56's 20F66 image, built by `userlan
 `libOneiOSRadeonAir.dylib` (the AIR frontend, Mesa's Gallium and, from the guest Mesa stage's build, radeonsi; loaded
 with `dlopen` from beside the executable) and `oneios-target` (`iPhone10,3 20F66`). Metal finds it through the
 accelerator the kernel publishes on an amdgpu host (`MetalPluginName` OneiOSRadeonMetal,
-`MetalPluginClassName` OneiOSRadeonMetalDevice: [a56-gpu.md](a56-gpu.md) section 5).
+`MetalPluginClassName` OneiOSRadeonMetalDevice: [a56-gpu.md](devices/a56-gpu.md) section 5).
 
 Which processes get a device (the plug-in decides, in `-initWithAcceleratorPort:`; a process it declines gets nil, no
 device, and keeps the road it has without one, as with NativeAdrenoMetal): every process but `backboardd`,
 `mediaserverd`, `PosterBoard`, `AegirPoster` and `WeatherPoster` (Jesvi-iOS's own list of processes kept off this
-Metal: [a56-gpu.md](a56-gpu.md) section 4 says why backboardd is). `OneiOSRadeonMetal.clients` beside the bundle (one
+Metal: [a56-gpu.md](devices/a56-gpu.md) section 4 says why backboardd is). `OneiOSRadeonMetal.clients` beside the bundle (one
 process name a line, `*` for all), when it exists, decides instead. `oneios-radeon-backboardd=1` in the boot
 arguments gives backboardd the device (a test of the render server on this layer; not shown to work).
 `oneios-metal-profile=N` sets the feature profile (Jesvi's `metal_profile=`; default 1).
@@ -829,7 +829,7 @@ A56 bundle in its lines (`oneios-gpu-addon: .../OneiOSRadeonMetal.bundle/Info.pl
 taken and changed), ported to 20F66 and to the A56. It is Mesa's GLES frontend over the A56's radeonsi (the same K3
 screen as the Metal layer, compiled in), built by the guest Mesa stage's hook `userland/metal-amd/gl/build.sh`
 ([building.md](building.md) section 9). Its purpose: backboardd's CoreAnimation composites on the GPU through its
-OpenGL ES renderer ([a56-gpu.md](a56-gpu.md) section 4a).
+OpenGL ES renderer ([a56-gpu.md](devices/a56-gpu.md) section 4a).
 
 The bundle holds:
 - `Info.plist` (`CFBundleExecutable` OneiOSRadeonGL, `com.oneios.radeongl`, MinimumOSVersion 16.5);

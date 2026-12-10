@@ -994,7 +994,7 @@ if [ -n "$(pidof zygote_next 2>/dev/null)" ] && [ "$(base_prop init.svc.zygote_n
 fi
 # The Android takeover's stops: zygote's restart list above started each one
 # again; each must run again before One UI's framework starts, else the restart
-# (OneiOS docs/plan-ios-first-session.md 4, rule 5). One more ctl.start for one
+# (OneiOS docs/history.md#plan-ios-first-session 4, rule 5). One more ctl.start for one
 # that does not run (yet), 10 s at most for each. netd below, at its own step.
 running_again() { # <service>
     [ "$(getprop "init.svc.$1")" = running ] || setprop ctl.start "$1"

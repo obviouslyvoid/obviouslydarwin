@@ -18,7 +18,7 @@ xh-core.workspace = true
 [lints]
 workspace = true
 
-# The Galaxy A56's GPU path alone (docs/a56.md; port of tools/test_a56_gpu.c)
+# The Galaxy A56's GPU path alone (docs/devices/a56.md; port of tools/test_a56_gpu.c)
 [[bin]]
 name = "test_a56_gpu"
 path = "src/bin/test_a56_gpu.rs"

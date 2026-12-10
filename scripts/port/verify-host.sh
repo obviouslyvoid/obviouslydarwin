@@ -3,16 +3,16 @@
 # Exits 0 when model, device and SoC are one of the phones this tree has a record for; 2 otherwise.
 # Prints the GPU, udmabuf and CPU facts a port needs; changes nothing.
 #   SM-S928* e3q  SM8650   Galaxy S24 Ultra (home)                       Adreno 750, KGSL
-#   SM-S938* pa3q SM8750   Galaxy S25 Ultra (docs/s25.md)                Adreno 830, KGSL
-#   SM-S931* pa1q SM8750   Galaxy S25 (docs/s25.md)                      Adreno 830, KGSL
-#   SM-S936* pa2q SM8750   Galaxy S25+ (docs/s25.md)                     Adreno 830, KGSL
-#   SM-S948* m3q  SM8850   Galaxy S26 Ultra (docs/s26.md)            Adreno 840, KGSL
-#   SM-F741* b6q SM8650   Galaxy Z Flip6 (docs/flip6.md)                Adreno 750, KGSL
-#   SM-S911* dm1q SM8550   Galaxy S23 (docs/s23.md, issue #111)    Adreno 740, KGSL
-#   SM-S906* g0q  SM8450   Galaxy S22+ (docs/s22.md)                Adreno 730, KGSL (kernel 5.10, no udmabuf)
-#   SM-A566* a56x s5e8855  Galaxy A56 (docs/a56.md)                      Xclipse 540, amdgpu
-#   SM-A556* a55x s5e8845  Galaxy A55 (docs/a55.md)                      Xclipse 530, sgpu/amdgpu (2D)
-#   Mi A3    laurel_sprout SM6125/trinket Xiaomi Mi A3 (docs/laurel-sprout.md) Adreno 610, KGSL (4.14 often lacks udmabuf -> 2D)
+#   SM-S938* pa3q SM8750   Galaxy S25 Ultra (docs/devices/s25.md)                Adreno 830, KGSL
+#   SM-S931* pa1q SM8750   Galaxy S25 (docs/devices/s25.md)                      Adreno 830, KGSL
+#   SM-S936* pa2q SM8750   Galaxy S25+ (docs/devices/s25.md)                     Adreno 830, KGSL
+#   SM-S948* m3q  SM8850   Galaxy S26 Ultra (docs/devices/s26.md)            Adreno 840, KGSL
+#   SM-F741* b6q SM8650   Galaxy Z Flip6 (docs/devices/flip6.md)                Adreno 750, KGSL
+#   SM-S911* dm1q SM8550   Galaxy S23 (docs/devices/s23.md, issue #111)    Adreno 740, KGSL
+#   SM-S906* g0q  SM8450   Galaxy S22+ (docs/devices/s22.md)                Adreno 730, KGSL (kernel 5.10, no udmabuf)
+#   SM-A566* a56x s5e8855  Galaxy A56 (docs/devices/a56.md)                      Xclipse 540, amdgpu
+#   SM-A556* a55x s5e8845  Galaxy A55 (docs/devices/a55.md)                      Xclipse 530, sgpu/amdgpu (2D)
+#   Mi A3    laurel_sprout SM6125/trinket Xiaomi Mi A3 (docs/devices/laurel-sprout.md) Adreno 610, KGSL (4.14 often lacks udmabuf -> 2D)
 # Stand-in (host tests, scripts/port/test-verify-host.sh): VERIFY_HOST_GETPROP names the getprop to run,
 # VERIFY_HOST_ROOT is prefixed to every /sys and /dev path.
 
@@ -65,7 +65,7 @@ if [ -r "$R/sys/class/kgsl/kgsl-3d0/device/chipid" ]; then
   cat "$R/sys/class/kgsl/kgsl-3d0/device/chipid" 2>/dev/null || true
 elif [ "$HOST" = a56 ] || [ "$HOST" = a55 ]; then
   # Xclipse (sgpu, the amdgpu UAPI): the render node the A56's fork opened and xnuhost's gpu3d_amdgpu serves when
-  # the session asks for 3D. On the A55 the host row keeps gpu=2d (docs/a55.md).
+  # the session asks for 3D. On the A55 the host row keeps gpu=2d (docs/devices/a55.md).
   if [ -e "$R/dev/dri/renderD128" ]; then
     echo "amdgpu render node: /dev/dri/renderD128"
     drv=$(sed -n 's/^DRIVER=//p' "$R/sys/class/drm/renderD128/device/uevent" 2>/dev/null)

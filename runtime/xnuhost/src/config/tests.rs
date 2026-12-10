@@ -2577,7 +2577,7 @@ fn the_switches() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-// ---- iOS 16.5 (20F66): the kernel switches xnuhost adds (kernel 0103-0105, docs/a56.md) -----------------------------
+// ---- iOS 16.5 (20F66): the kernel switches xnuhost adds (kernel 0103-0105, docs/devices/a56.md) -----------------------------
 
 #[test]
 fn ios16_boot_args_add_what_the_image_does_not_name() {
@@ -2667,7 +2667,7 @@ fn ios16_fixups_only_for_20f66_once_and_switchable() {
 
 #[test]
 fn ios16_coreimage_fixup_is_left_out_only_with_the_a56_gl_driver() {
-    // the A56's OpenGL ES (docs/a56-gpu.md 4a): the first oneios-gpu-amd-gl= word decides, as PE_parse_boot_argn reads it
+    // the A56's OpenGL ES (docs/devices/a56-gpu.md 4a): the first oneios-gpu-amd-gl= word decides, as PE_parse_boot_argn reads it
     assert!(amd_gl_on("oneios-gpu-amd=1 oneios-gpu-amd-gl=1"));
     assert!(!amd_gl_on("oneios-gpu-amd=1"));
     assert!(!amd_gl_on("oneios-gpu-amd-gl=0 oneios-gpu-amd-gl=1")); // the conf's =0 kept, xnuhost's =1 not added

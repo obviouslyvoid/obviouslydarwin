@@ -3,7 +3,7 @@
 //! per look, until one of Android's properties NAME has the value VALUE, or SECONDS pass. The OneOS switch's stop loop
 //! (`oneios_switch.sh --stop-loop`) runs it to keep zygote, its second one, the boot animation and the Android
 //! takeover's stopped services stopped: before this it ran three `getprop` every 0.2 s for the whole session (15
-//! processes a second, stage 2a of docs/plan-ios-first-session.md).
+//! processes a second, stage 2a of docs/history.md#plan-ios-first-session).
 //!
 //! Read only: bionic's property area, as `getprop` reads it (`__system_property_find`, `__system_property_read_callback`),
 //! and its global serial, which init raises with every property it sets (`__system_property_area_serial`,

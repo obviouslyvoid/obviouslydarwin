@@ -1,6 +1,6 @@
 # The display helper
 
-See the [Galaxy S24 Ultra performance validation plan](../../docs/s24-ultra-performance-validation.md) for the SHM snapshot and release-fence candidate.
+See the [Galaxy S24 Ultra performance validation plan](../../docs/devices/s24-ultra-performance-validation.md) for the SHM snapshot and release-fence candidate.
 
 Puts iOS's frames on the phone's panel during a OneiOS session. xnuhost keeps the guest's frame in a memfd and
 serves it on `session/display.sock` (`docs/booter.md` 2.8); One UI's surfaceflinger and composer keep running and
@@ -267,7 +267,7 @@ phone: `this process P% of a core` and `copy mean` down against a `display-prese
 Host tests: `test_present_choice`, `test_present_fallbacks`, `test_present_ring` (the three slots in turn, the first
 post whole with its dataspace, the damage), `test_present_in_flight_and_release` (the third lock waits for a
 completion, the fourth for its release fence), `test_present_gives_up`, `test_present_run` (xnuhost's option through
-the whole run loop onto a fake compositor). This is step 1 of the zero-copy panel pool (`docs/s24-fps-heat-camera.md`).
+the whole run loop onto a fake compositor). This is step 1 of the zero-copy panel pool (`docs/devices/s24-fps-heat-camera.md`).
 
 ## In a session
 
@@ -327,7 +327,7 @@ adb shell su -c '/data/local/tmp/oneios-display-test/displayctl test -- --datasp
 adb shell su -c '/data/local/tmp/oneios-display-test/displayctl test --seconds 20 --format rgba16f'
 # what surfaceflinger has while it runs (second shell)
 adb shell su -c 'dumpsys SurfaceFlinger --list' | grep OneiOS
-# read-only DRM/KMS probe (stage 3a of docs/plan-ios-first-session.md; no master, nothing set)
+# read-only DRM/KMS probe (stage 3a of docs/history.md#plan-ios-first-session; no master, nothing set)
 adb shell su -c '/data/local/tmp/oneios-display-test/displayctl drm'
 # clean up
 adb shell su -c 'rm -rf /data/local/tmp/oneios-display-test'

@@ -1,11 +1,11 @@
 # OneiOS build profile: iOS 16.5 (20F66), the iPhone X restore file (iPhone10,3 and iPhone10,6, D22AP, T8015), for
-# the Galaxy A56 (SM-A566, a56x, Exynos 1580): docs/a56.md. The Galaxy A55 (SM-A556, a55x, s5e8845) makes the same set
-# from this same file (docs/a55.md): the host phone does not enter the image, so one profile serves both.
+# the Galaxy A56 (SM-A566, a56x, Exynos 1580): docs/devices/a56.md. The Galaxy A55 (SM-A556, a55x, s5e8845) makes the same set
+# from this same file (docs/devices/a55.md): the host phone does not enter the image, so one profile serves both.
 #
 # The image set is iOS 16.5's own, all of it from this one restore file: the OS, SystemOS and AppOS images, their
 # trust caches and root hashes, and the Data seed made from this OS image's /private/var. Nothing of 24A446 is in it.
 # The kernel collection beside it (kernel.kc) is the exception: OneiOS's hosted XNU prelinked with the iPhone18,2
-# 24A446 kexts, the only collection there is (the 16.5 userland on it is the other A56 fork's result, docs/a56.md).
+# 24A446 kexts, the only collection there is (the 16.5 userland on it is the other A56 fork's result, docs/devices/a56.md).
 # So Make iOS image needs the 24A446 kernelcache as well (the app's Update the kernel, kb/kernelcache.macho): this
 # profile has no kernelcache member.
 #
@@ -16,7 +16,7 @@
 #     For a member that is not AEA, the BuildManifest digest is the SHA-384 of the file as shipped.
 #   - plain_sha256 of the OS image: the raw APFS image `oneios-tool image udif-raw` made of the fetched member
 #     (the member is a UDIF disk image: a GPT disk with one Apple_APFS partition, LZFSE chunks; docs/image-format.md).
-# The reference-only version of this file (port-a56, 2026-11-21: the A56's hardware facts, now in docs/a56.md, and
+# The reference-only version of this file (port-a56, 2026-11-21: the A56's hardware facts, now in docs/devices/a56.md, and
 # the launchd jobs the other fork disabled) had another URL, which Apple's server answers with 403, and another
 # sha256; its size and build were right.
 # Format of this file: docs/image-format.md, "Profile".

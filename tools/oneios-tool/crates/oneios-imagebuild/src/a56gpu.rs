@@ -1,4 +1,4 @@
-//! The Galaxy A56's GPU plug-ins into an iOS 16.5 image set (docs/a56-gpu.md 6): the staged runtime's
+//! The Galaxy A56's GPU plug-ins into an iOS 16.5 image set (docs/devices/a56-gpu.md 6): the staged runtime's
 //! lib/guest/OneiOSRadeonMetal.bundle and OneiOSRadeonGL.bundle (runtime.json "metal_a56", runtime/package.sh 3c) as the
 //! set's `kernel.kc.gpuaddon` (the boot addon xnuhost reads beside the kernel and hosted 0031 mounts), their CDHashes
 //! in the set's `overlay/userland/owner-trust.json` (xnuhost's owner trust module), and that file's entry of
@@ -185,7 +185,7 @@ const USAGE: &str = "usage: oneios-tool image a56-gpu-place --stage STAGE --out 
   the last line `@@A56GPU placed: ...`; `@@A56GPU none: WHY` (DIR left empty) for an image they are not for or a
   runtime without them; `@@A56GPU error: WHY` (exit 1). Reads only; writes only into DIR (an empty folder).";
 
-/// `oneios-tool image a56-gpu-place --stage STAGE --out DIR` (the app's root script, docs/a56-gpu.md 6).
+/// `oneios-tool image a56-gpu-place --stage STAGE --out DIR` (the app's root script, docs/devices/a56-gpu.md 6).
 pub fn place_cmd(args: &[String]) -> i32 {
     let (mut stage, mut out) = (None, None);
     let mut it = args.iter();

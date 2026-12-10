@@ -6,7 +6,7 @@
 # One file for every S24 Ultra model number: there is no separate config for the SM-S928W (or the U, U1, N, 0). They
 # all match the same row by ro.product.model's prefix "SM-S928" (host-tested 2026-11-23: test_hw_backend.c, host.rs,
 # scripts/port/test-verify-host.sh, tools/oneios-tool/tests/phone/run.sh; the OneOS fork's OneiosTest, ProfilesTest,
-# OneiosScriptTest). Marks as in docs/s25.md: [F] read on a phone or in a source, [I] inferred, [U] unknown.
+# OneiosScriptTest). Marks as in docs/devices/s25.md: [F] read on a phone or in a source, [I] inferred, [U] unknown.
 
 [host]
 label = "Galaxy S24 Ultra"
@@ -29,7 +29,7 @@ form = "bar"
 # this row by the SoC (SM8650); the OneOS fork's iOS 27 card warns them as another phone.
 
 [firmware]
-# The owner's SM-S928B (docs/agents.md, 2026-11-10). Another model's build differs; the runtime does not depend on it.
+# The owner's SM-S928B (docs/history.md#agents, 2026-11-10). Another model's build differs; the runtime does not depend on it.
 build = "CP2A.260605.016.S928BXXU6EZIF"
 one_ui = "9.0"
 kernel = "6.1.162-android14-11-34343818-abS928BXXU6EZIF, 4 KiB pages"

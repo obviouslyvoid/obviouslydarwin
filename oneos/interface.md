@@ -2,14 +2,14 @@
 
 Owner: oneos. The fork is `akshaynexus/OneOS`, branch `oneios` (`/home/akshay/Documents/GitHub/OneOS`), and the
 submodule `app/` of this repository (`.gitmodules`: `branch = oneios`; CI builds the head of that branch, not the
-recorded commit: `docs/building.md` section 7, `docs/releases.md` "CI and releases"; recorded: `0d8fdf5` (2026-11-23: fork branch `takeover-session` on `ff2e4a6`, not merged into `oneios`: the opt-in Android takeover, section 4a; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 715, 0 failures) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `docs/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b`, 2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged (no change to session ABI 1 or the stage layout); before it `43fc1b3`:
+recorded commit: `docs/building.md` section 7, `docs/releases.md` "CI and releases"; recorded: `0d8fdf5` (2026-11-23: fork branch `takeover-session` on `ff2e4a6`, not merged into `oneios`: the opt-in Android takeover, section 4a; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 715, 0 failures) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `docs/devices/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b`, 2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged (no change to session ABI 1 or the stage layout); before it `43fc1b3`:
 upstream OneOS 0.5.31 merged, the on-phone kernel update with Apple's kernelcache fetched by the phone, Make iOS image
 with `make-image` on a fresh phone, the pairing files of kb format 2 (no Python; `hello`'s `kb`), the shared debug key, a quick status (by the files' ids; the switch still hashes) and the setup steps on iOS 27's page, no change to session ABI 1).
 Its side of this is `docs/oneios.md`, `switcher/assets/oneios_switch.sh`, `switcher/assets/oneios_return.sh`
 and `app-android/app/src/full/assets/root/oneios_root.sh` there.
 
 Anything below that the booter, release-kernel or image-build cannot meet: change it on the board
-(`docs/agents.md`, Interfaces) and the fork follows. The fork reads only what is written here.
+(`docs/history.md#agents`, Interfaces) and the fork follows. The fork reads only what is written here.
 
 ## 1. Runtime package (release-kernel packs it, booter's xnuhost is in it)
 
@@ -230,7 +230,7 @@ removes them. The twelve steps, the log line that begins each and their measured
 ## 4a. The session mode: hosted, or the opt-in Android takeover (2026-11-23)
 
 The owner (2026-11-23): YMGPwcca/OneOS's Framework-takeover experiment as an option, the "Android takeover" that the
-iOS-first plan grows ([docs/plan-ios-first-session.md](../docs/plan-ios-first-session.md) section 5a). Off by default.
+iOS-first plan grows ([docs/history.md#plan-ios-first-session](../docs/history.md#plan-ios-first-session) section 5a). Off by default.
 The fork's side: its `docs/oneios.md`, "Android takeover" (fork branch `takeover-session`). **Not run on a phone yet.**
 
 **The setting the switch reads.** `session-mode=hosted|takeover`:
@@ -319,7 +319,7 @@ a process whose command line is that wait), so the loop ends at once, and logs `
 ran again; keeps ... stopped: waits on ...`.
 
 Nothing else: the same zygote stop, watchdog feeder, wakelock, USB watcher, display helper and boot screen as `hosted`.
-What the experiment had and this mode does not ([docs/s26.md](../docs/s26.md)): a restart as the only way back, a fixed
+What the experiment had and this mode does not ([docs/devices/s26.md](../docs/devices/s26.md)): a restart as the only way back, a fixed
 60-600 s deadline, `oom_score_adj -1000` on its workers, a 40 % cap from the first second, KEYCODE_WAKEUP pulses, the
 S26-only watchdog path, the one-shot APFS clone.
 

@@ -129,7 +129,7 @@ const FORCE_OUT: &[(&str, &str)] = &[
     ("com.apple.IOTextEncryptionFamily", "not hardware: the FairPlay text crypter. Its start waits 30 s for the service com_apple_driver_FairPlayIOKit (left out, below) inside IOResources' matching, which holds back every driver that waits for the IOBSD resource (the disks' BSD clients, so the root device) for those 30 s"),
     ("com.apple.audio.TrustedClockingKEXT", "the exclave audio clock: its start calls exclaves_coreaudio_register_orchestration_callbacks, a kernel function the public XNU source does not have (no native function to pair it with)"),
     ("com.apple.driver.IOAudioCodecs", "not hardware: its start waits for the service com_apple_driver_FairPlayIOKit, which is left out (below), and holds an IOKit configuration thread forever"),
-    ("com.apple.driver.FairPlayIOKit", "not hardware: its code is obfuscated and reaches kernel functions through computed tables, so an unpaired target cannot be named from the call site (its start panics on the stub at 0xfffffe0009be7240). UniXNU keeps it out of its roots as well; userland disables fairplayd.H2 (docs/agents.md)"),
+    ("com.apple.driver.FairPlayIOKit", "not hardware: its code is obfuscated and reaches kernel functions through computed tables, so an unpaired target cannot be named from the call site (its start panics on the stub at 0xfffffe0009be7240). UniXNU keeps it out of its roots as well; userland disables fairplayd.H2 (docs/history.md#agents)"),
     ("com.apple.kec.pthread", "the kernel links libpthread's kernel part (kernel/README.md); a second pthread registration from the original kext is refused by pthread_kext_register"),
     ("com.apple.driver.AppleSEPKeyStore", "the keystore runs on the SEP, which xnuhost does not present (matched on IOResources, it waits for AppleSEPManager)"),
     ("com.apple.driver.AppleSEPCredentialManager", "a SEP endpoint client (matched on IOResources); no SEP"),
@@ -144,7 +144,7 @@ const FORCE_OUT: &[(&str, &str)] = &[
     // whose kernelcache has no AppleSPU.
     ("com.apple.driver.AppleSPU", "the sensor processor (AOP/SPU endpoints), which xnuhost does not present; its AppleSPUGestureDriver ({0xff0c, 3}, Transport SPU) matched the motion devices' IOHIDInterface and its load clashed with the kernel's AppleSPUHIDDevice (kernel/patches/oneios-hosted/hid)"),
     ("com.apple.driver.AppleALSColorSensor", "links com.apple.driver.AppleSPU; its AppleSPUCT7xx personalities ({0xff00, 4} on any IOHIDInterface) match the SPU light sensor (oneios-als-spu=1), whose event driver is the kernel's IOHIDEventDriver, and its exclave paths are on the stub"),
-    ("com.apple.driver.AppleEmbeddedLightSensor", "links com.apple.driver.AppleSPU; its only software personality is an SPU light sensor's ({0xff00, 4}, manufacturer CT836): no such device, and it must not take the light sensor (docs/agents.md, the backlight class)"),
+    ("com.apple.driver.AppleEmbeddedLightSensor", "links com.apple.driver.AppleSPU; its only software personality is an SPU light sensor's ({0xff00, 4}, manufacturer CT836): no such device, and it must not take the light sensor (docs/history.md#agents, the backlight class)"),
     ("com.apple.driver.AOPTouchKext", "links com.apple.driver.AppleSPU; the AOP's touch event service (Transport SPU, {0x0d, 1}): the touch screen is NativeHidInput's (Transport SPI)"),
     ("com.apple.driver.AppleHIDTransportSCMCommon", "a library of the SPU/AOP HID transports (all left out); it links com.apple.driver.AppleHIDTransport, which links com.apple.driver.AppleSPU"),
 ];

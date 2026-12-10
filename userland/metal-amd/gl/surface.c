@@ -13,7 +13,7 @@
  *   in place (softpipe)  the surface is a softpipe display target that sw_winsys.c maps with IOSurfaceLock; the
  *                        CPU draws into it and samples it where it is. Nothing is copied. (NegroniGL's way, which
  *                        on its Adreno imported the surface's pages into the GPU through its kernel.)
- *   copied (a GPU)       the A56's Darwin vdrm imports no IOSurface pages (docs/a56-gpu.md 3 and 4: every BO is
+ *   copied (a GPU)       the A56's Darwin vdrm imports no IOSurface pages (docs/devices/a56-gpu.md 3 and 4: every BO is
  *                        Mesa's own, guest-allocated), so each IOSurface gets a resource of ours (struct ngl_surf,
  *                        one per surface per process, shared by every context): filled from the surface when the
  *                        surface's seed moved since (at the bind and before each draw that samples it), and

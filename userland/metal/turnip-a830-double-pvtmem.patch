@@ -7,7 +7,7 @@
 # FD_QUIRK table yet, so here it is a device property, has_double_pvtmem_size_quirk, read in tu_setup_pvtmem exactly
 # where upstream reads the quirk. Only Turnip's path is ported (the gallium driver and computerator are not built).
 #
-# Why here (docs/s25.md, 2026-11-29): on an SM-S938B the lock screen's glass clock digits showed block noise and the
+# Why here (docs/devices/s25.md, 2026-11-29): on an SM-S938B the lock screen's glass clock digits showed block noise and the
 # Home Screen icons' foreground glyphs were missing or drawn as spikes from the centre, with no GPU fault logged, while
 # the same stack on the S24 Ultra's Adreno 750 does not; Turnip's GMEM path was ruled out (oneios-sysmem=1).
 diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h

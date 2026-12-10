@@ -230,7 +230,7 @@ of 85 distinct registers, 127 `wfe`, 101 `tlbi`, 85 `dc`, 4 `ic`, 4 `at`, 4 `wfi
    The kernel is also linked in the high half (`0xfffffff0...`), which a Linux process cannot map.
 2. **The board's drivers.** Droid-VM's source storage (NativeVirtioBlock, RamBlock, the Data store, verified root),
    legacy display, HID input, virtio-gpu and devices archives are not in `board.toml`. They are the ones xnuhost's
-   virtio models need (references agent, `docs/agents.md`). Two of their reviewed inputs
+   virtio models need (references agent, `docs/history.md#agents`). Two of their reviewed inputs
    (`legacy-display-24A446.json`, `hid-device-24A446.json`) are for the iPad kernelcache and must be redone for
    `kernelcache.release.v54`; the storage archive needs the owner keys. For the hosted kernel the storage, GPU and
    display archives exist (`patches/oneios-hosted/storage`, `gpu`, `display`; the display's input is redone there,

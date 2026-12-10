@@ -4,7 +4,7 @@
  *
  * OneiOSRadeonGL.bundle internals shared by gld.c (the GLD exports), the generated gld_stubs.c and the GLI files.
  * From NegroniGL's plugin/gld.h (iOSPlus10); its facts were read off 20H392 and are checked again on 20F66
- * (docs/a56-gpu.md 4a: libGFXShared's 129 names are the same list in the same order).
+ * (docs/devices/a56-gpu.md 4a: libGFXShared's 129 names are the same list in the same order).
  */
 #ifndef ONEIOS_GL_GLD_H
 #define ONEIOS_GL_GLD_H

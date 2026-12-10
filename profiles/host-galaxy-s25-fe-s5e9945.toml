@@ -1,6 +1,6 @@
 # Host profile: Samsung Galaxy S25 FE (Samsung Exynos 2400e / s5e9945)
 # SM-S731* (r13s). A record, not the runtime's defaults: runtime/bridges/hw/host_device.rs is the source of truth.
-# Facts [F] were read on an SM-S731B (S731BXXU9CZIF) on 2026-12-10 with `oneios-tool phone hw`; see docs/s25-fe.md.
+# Facts [F] were read on an SM-S731B (S731BXXU9CZIF) on 2026-12-10 with `oneios-tool phone hw`; see docs/devices/s25-fe.md.
 # No boot yet: hosted-only, software 2D display (Xclipse 940 is on sgpu/amdgpu, not Qualcomm KGSL).
 
 [host]

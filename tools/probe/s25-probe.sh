@@ -10,7 +10,7 @@
 # every step is the same, from Clysmic590/OneIOS-s25plus diagnostics/s25-plus-probe.sh)
 # or from a root terminal on the phone. It writes nothing but its own output folder and a .tar.gz of it, changes no
 # setting, takes no serial number, IMEI, account or name (only the property keys listed below), and prints the path
-# of the archive at the end. Send that archive (or the folder's files) back: docs/s25.md, "What the probe answers".
+# of the archive at the end. Send that archive (or the folder's files) back: docs/devices/s25.md, "What the probe answers".
 #
 # Optional: with the runtime's phone checks in /data/local/tmp/oneios/bin (the fork's stage) it also runs
 # `gpuctl` for 20 s (the KGSL path: context, buffer import, submit), which shows whether drm2kgsl works on Adreno 830.

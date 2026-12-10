@@ -1,7 +1,7 @@
 #!/bin/bash
 # oneios-tool phone sparse-write on made-up streams: the same bytes and the same length as the stream, and not more
 # blocks than a sparse copy of it. Until 2026-11-21 this compared the tool with the script it replaced (the Mac's
-# sparsewrite.py of docs/newtodo.md "How to resume" step 2; 35 of 35 checks the same, and on every stream the tool's
+# sparsewrite.py of docs/history.md#newtodo "How to resume" step 2; 35 of 35 checks the same, and on every stream the tool's
 # copy held fewer blocks: tools/oneios-tool/README.md "phone"); the script is retired, so each copy is checked
 # against the stream itself (which the script's copy had to equal) and against GNU cp --sparse=always's copy.
 #

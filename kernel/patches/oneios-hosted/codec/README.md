@@ -497,7 +497,7 @@ line says which path ran (`encoder: session N: HEVC 96x96 on mediacodec-helper: 
 and xnuhost's `encoder: 60 s: coded 8-bit N, 10-bit as Main10 N, 10-bit as 8-bit N; opens refused N; sessions N`
 counts the pictures by path, every 60 s while any are coded.
 
-The camera's "10-bit formats" (docs/HANDOFF-2026-11-23.md, c.) are not the same need: they are the formats the
+The camera's "10-bit formats" (docs/history.md#handoff-2026-11-23, c.) are not the same need: they are the formats the
 capture plug-in's streams list and fill (`x420`, `x422`; done in `a5c244d`), not what the encoder takes. A 10-bit
 video frame given to the encoder (`efrm` with an `x420` surface) now goes the same way as a tile; `x422` (4:2:2)
 is not taken (step 84: no copy).

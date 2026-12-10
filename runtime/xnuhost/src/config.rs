@@ -924,7 +924,7 @@ pub struct Config {
     pub brightness_hold_off: bool,
     /// clocks-top=hardware|oneui (hardware): the OneOS switch's CPU clock ceiling for the session, read only by the
     /// switch through `--host-info` (`clocks-top=oneui` there): oneui keeps One UI's scaling_max_freq and
-    /// cpufreq_max_limit as they were at the switch instead of lifting them to the hardware's top (docs/s25.md, the
+    /// cpufreq_max_limit as they were at the switch instead of lifting them to the hardware's top (docs/devices/s25.md, the
     /// S25 Ultra heat of 2026-12-08). xnuhost itself runs the same either way.
     pub clocks_top_oneui: bool,
     /// haptic-min-intensity=0..1000 (0): drop vibration requests weaker than N of 1000 (haptics bridge)
@@ -1150,7 +1150,7 @@ fn bad_setting_message(prefix: &str, key: &str) -> String {
 
 use oneios_switches::identity;
 /// What the OneOS switch may stop in session-mode=takeover (takeover-stops=): One UI's zygote's restart list, which
-/// every return restarts already, less what a bridge uses (docs/plan-ios-first-session.md 4, stage 2b). The first six
+/// every return restarts already, less what a bridge uses (docs/history.md#plan-ios-first-session 4, stage 2b). The first six
 /// are the switch's default; netd and media only when named (a Wi-Fi join and an encode without them are not yet
 /// checked on the phone). The list is the switch catalog's (oneios-switches), which oneios-tool's `conf` checks with.
 pub use oneios_switches::TAKEOVER_STOPPABLE;
@@ -2998,7 +2998,7 @@ impl Config {
             self.wifi = device.wifi;
         }
         // gpu-level=: the command line's, else the image set's (the take above), else the host phone's (galaxy-s25-ultra:
-        // hold, 2026-12-01: the deadline level's steps down missed frames there, docs/s25.md).
+        // hold, 2026-12-01: the deadline level's steps down missed frames there, docs/devices/s25.md).
         if !self.given("gpu-level") && !image.given("gpu-level") && device.given("gpu-level") {
             self.gpu_level = device.gpu_level;
         }
@@ -3142,7 +3142,7 @@ fn native_impacts_boot_arg(args: &mut String, size: usize) -> Result<(), NoRoom>
 
 /// The boot arguments an iOS 16.5 (20F66) userland needs on the 24A446 kernel collection beyond the image set's own
 /// (roottweak's 20F66 xnuhost.conf), from the Galaxy A56 fork's switch (Musicalista/OneiOS-A56 e8747cc, c83b9ca;
-/// docs/a56.md). xnuhost adds them for an image set of build 20F66 only, so the user updates the runtime and the
+/// docs/devices/a56.md). xnuhost adds them for an image set of build 20F66 only, so the user updates the runtime and the
 /// kernel and keeps the image: oneios-hid16=1 (kernel 0103: touch events in 16.5's layout), oneios-grant=configd's
 /// IONetworkStack entitlement (0104: en0 is named, Wi-Fi comes up), oneios-ls-keep=3 (0105: LaunchServices' database
 /// kept), oneios-disable-jobs (0053: 0053's three defaults and the fork's eight idle jobs; 250 bytes, the kernel's list
@@ -3177,7 +3177,7 @@ fn boot_arg_named(args: &str, name: &str) -> bool {
 /// boot-args-add (ported from YumikoHayamato/OneiOS, s25-ultra-sm8750 440abb2): each of its words is added to `args`
 /// unless `args` names that argument already, so what the command line or the image set wrote in boot-args wins, and a
 /// profile adds one argument (oneios-disable-jobs=..., oneios-ubt=...) without repeating the defaults: a boot-args= line
-/// that replaced them was the cause of logo-only stalls on the S25 Ultra (docs/s25.md). Err when the result does not fit
+/// that replaced them was the cause of logo-only stalls on the S25 Ultra (docs/devices/s25.md). Err when the result does not fit
 /// a C buffer of `size` bytes.
 pub fn add_boot_args(args: &mut String, size: usize, add: &str) -> Result<(), NoRoom> {
     for w in words(add) {
@@ -3500,7 +3500,7 @@ pub fn scale_fixups(build: Option<&str>, scale: u32, list: &mut TextFixups) {
 }
 
 /// Whether the guest's boot arguments give the Galaxy A56's processes OpenGL ES: oneios-gpu-amd-gl=1, the first
-/// oneios-gpu-amd-gl= word, as the kernel's PE_parse_boot_argn reads it (docs/a56-gpu.md 4a: the accelerator then names
+/// oneios-gpu-amd-gl= word, as the kernel's PE_parse_boot_argn reads it (docs/devices/a56-gpu.md 4a: the accelerator then names
 /// OneiOSRadeonGL as IOGLESBundleName for every process).
 pub fn amd_gl_on(boot_args: &str) -> bool {
     boot_args.split(' ').find(|w| w.starts_with("oneios-gpu-amd-gl=")) == Some("oneios-gpu-amd-gl=1")
@@ -3547,7 +3547,7 @@ pub fn ios16_gl_driver(bundle: bool, boot_args: &str) -> bool {
 /// The fixup makes the GL fallback answer no context (mov x0, #0; ret): initWithOptions: then returns nil, as it does
 /// when GL is not usable, and CoreUI renders into a blank bitmap through a nil context (-[CUIShapeEffectStack
 /// _newFlattenedImageFromShapeCGImage:...] sends render:toBitmap: to it) instead of crashing. A Metal device (the
-/// Metal plug-in, docs/a56-gpu.md) is taken before the fallback, so it keeps working. Appends to `list` what fits and
+/// Metal plug-in, docs/devices/a56-gpu.md) is taken before the fallback, so it keeps working. Appends to `list` what fits and
 /// is not there yet; the kernel applies an entry only where its original bytes match. The number of entries added.
 pub fn ios16_fixups(build: Option<&str>, list: &mut TextFixups) -> usize {
     const FIXUPS_20F66: &[&str] = &[

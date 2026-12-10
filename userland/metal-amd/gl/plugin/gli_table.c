@@ -5,7 +5,7 @@
  * OneiOSRadeonGL.bundle's GLI table: the 18 entry points OpenGLES's eagl_init binds into _gli_plugin, and
  * ngl_gli_register() that hands them over. NegroniGL's plugin/gli_table.c (iOSPlus10), its 20H392 addresses
  * replaced by 20F66's (iOS 16.5, iPhone10,3: the A56's image), read off out/ios16-cache with out/ipsw-cli/ipsw
- * (`dyld symaddr --image OpenGLES`, `dyld disass --vaddr ... --quiet`, `dyld dump`; docs/a56-gpu.md 4a):
+ * (`dyld symaddr --image OpenGLES`, `dyld disass --vaddr ... --quiet`, `dyld dump`; docs/devices/a56-gpu.md 4a):
  *
  *   symbol                 20F66 (unslid)  20H392 (NegroniGL)  what is there on 20F66
  *   EAGLGetVersion         0x1d315a878     0x1d3f52878         b4000060 (cbz x0, +0xc), 52800028 (mov w8, #1)

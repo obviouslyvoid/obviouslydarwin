@@ -23,7 +23,7 @@
  * UniformMatrix4fv, Clear, Finish, DeleteRenderbuffers and the plain draw (after Jesvi-iOS userland/src/eagl.c,
  * a13e406, MIT, Copyright (c) 2025-2026 the HakiOS authors: its plain_vertex/plain_fragment and the attribute
  * layout position 0, colour 1, texture coordinates 2 in the texture's pixels; the rest of its CA fixes are not
- * ported: docs/a56-gpu.md 4a).
+ * ported: docs/devices/a56-gpu.md 4a).
  */
 #include <pthread.h>
 #include <stdio.h>

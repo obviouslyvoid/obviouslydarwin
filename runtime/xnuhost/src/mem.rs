@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Port of mem.c. Guest RAM: one memfd, or on a host whose kernel's amdgpu cannot import a udmabuf (the Galaxy A55,
-//! docs/a55.md) several dma-bufs from /dev/dma_heap/system (`ram-heap=1`). xnuhost maps all of it once (the kernel's
+//! docs/devices/a55.md) several dma-bufs from /dev/dma_heap/system (`ram-heap=1`). xnuhost maps all of it once (the kernel's
 //! window, at the address the kernel runs at); each iOS task maps the pages XNU's pmap gives it, at the addresses iOS
 //! expects, from the same file (or the file's chunk). Shared memory between tasks is therefore two mappings of one
 //! offset.
@@ -201,7 +201,7 @@ const DMA_HEAP_IOCTL_ALLOC: u32 = xh_core::ioctl::iowr(b'H', 0, std::mem::size_o
 
 /// A dma-buf of `len` bytes from /dev/dma_heap/system (the generic system heap, s5e8845-dma-heap.dtsi; the Galaxy
 /// A55's only one). Its pages are allocated at once and never reclaimed; no CLOEXEC, so the task factory keeps it.
-/// Samsung's amdgpu calls the dma-buf ops' get_flags on an import, which a udmabuf has not (docs/a55.md). The RAM is
+/// Samsung's amdgpu calls the dma-buf ops' get_flags on an import, which a udmabuf has not (docs/devices/a55.md). The RAM is
 /// several of these ([`create`]); the GPU self-test's own buffer is one.
 pub fn dma_heap_buffer(len: u64) -> Result<i32, SetupFailed> {
     // SAFETY: a NUL-terminated path; no O_CREAT, so no mode.

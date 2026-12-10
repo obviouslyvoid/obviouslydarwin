@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- OneiOSRadeonMetal.bundle's Info.plist: Jesvi-iOS a13e406's userland/src/metal_plugin.plist (RedwoodMetal) with the
-     Galaxy A56's names (contract K3, docs/a56-gpu.md): the kernel publishes the A56 accelerator with
+     Galaxy A56's names (contract K3, docs/devices/a56-gpu.md): the kernel publishes the A56 accelerator with
      MetalPluginName=OneiOSRadeonMetal and MetalPluginClassName=OneiOSRadeonMetalDevice. Jesvi's notes on the keys are
      kept; their addresses are of its iOS 16.5 cache (the S20's), read there, not here. -->
 <plist version="1.0">

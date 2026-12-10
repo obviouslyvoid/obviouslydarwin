@@ -1,7 +1,7 @@
 # Host profile: Samsung Galaxy S26 (Qualcomm Snapdragon 8 Elite Gen 2 / SM8850)
 # Standard bar model (m1q), measured on SC-51G (docomo SM-S942D) and mapped for
 # SM-S942* / SM-S941* / SC-51G / SCG36 Snapdragon variants.
-# See docs/s26.md and docs/hardware.md.
+# See docs/devices/s26.md and docs/hardware.md.
 
 [host]
 name = "galaxy-s26"
