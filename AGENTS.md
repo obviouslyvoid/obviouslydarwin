@@ -59,6 +59,12 @@ agents alike. `CLAUDE.md` is a symlink to this file: edit `AGENTS.md` only.
   | `oneios-tool` | `tools/oneios-tool/README.md` and `docs/building.md` |
   | A reference repo or pin | `docs/references.md`, `scripts/setup/get-references.sh` |
 
+- **Edit the page, do not append to it.** When a fact changes, rewrite the sentence that states it and delete what it
+  replaces; never add a newer paragraph below an older one that now contradicts it. Before adding a section, look
+  for the one that already covers the topic and fold the new fact into it. Remove anything that is no longer true or
+  no longer useful (a superseded result, a workaround for a fixed bug, a device this repository dropped). Merge two
+  pages that cover the same area; split a page only when it holds two distinct areas. A page should read as written
+  in one go for today's state, not as a log of edits.
 - Keep pages focused and link between them instead of duplicating. Device pages live in `docs/devices/`; general
   pages stay in `docs/`. Add a page only for a distinct area.
 - `docs/history.md` lists the working notes removed from upstream's `docs/` and how to read them from git. Do not
@@ -150,8 +156,16 @@ use git branches.
 
 - Remotes: `origin` is `obviouslyvoid/obviouslydarwin`. Add upstream as `upstream`
   (`https://github.com/akshaynexus/OneiOS.git`) to pull its changes; merge them deliberately, never automatically.
+- **Commit your own work, without being asked.** Every logical change (code, docs, or both) is committed by the
+  agent that made it, as soon as it is done and checked, not left in the working tree for the user. A turn or task
+  is not finished while `git status` shows changes you made: before reporting, commit them, then run
+  `git status --short` and `git log -1 --stat` and check that every file you edited, docs pages included, is in a
+  commit. Do not say a page was updated unless that commit contains it. If something must stay uncommitted (a
+  half-done experiment, a file under `out/`), say which files and why.
 - Commit every logical change with a message saying what changed and why, and what was tested (host-tested or
   booted). Commit with explicit paths, never `git add -A`. Commit before moving or deleting tracked files.
+- In the `app/` submodule, commit there first and push branch `app` when you push `main`, so the recorded `app/`
+  commit exists on GitHub.
 - Commits use the GitHub no-reply address; never put a personal email in a commit or any request to an outside
   service.
 - Work on a branch (`port/s25-fe`, ...) and merge into `main` once it is tested. Push only when the user asks.
