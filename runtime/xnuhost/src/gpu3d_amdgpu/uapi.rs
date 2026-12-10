@@ -344,6 +344,7 @@ pub const AMDGPU_VA_OP_UNMAP: u32 = 2;
 pub const AMDGPU_VA_OP_CLEAR: u32 = 3;
 pub const AMDGPU_VA_OP_REPLACE: u32 = 4;
 pub const AMDGPU_VM_PAGE_READABLE: u32 = 1 << 1;
+pub const AMDGPU_VM_PAGE_WRITEABLE: u32 = 1 << 2;
 pub const AMDGPU_VM_PAGE_EXECUTABLE: u32 = 1 << 3;
 pub const AMDGPU_VM_PAGE_PRT: u32 = 1 << 4;
 pub const AMDGPU_HW_IP_GFX: u32 = 0;

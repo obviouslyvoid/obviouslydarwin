@@ -21,7 +21,7 @@ work, credits and licenses.
 | Boot (2D, CPU-composited) | Works: lock screen on SM-S731B; posts in under 4 ms since the CFMS stand-in |
 | Touch, side buttons, audio, battery | Activity verified in the session logs |
 | Return to One UI | In-place return verified by request; temporary root survived |
-| GPU acceleration (Xclipse 940) | In progress: AMDGPU transport and guest self-test pass; no Metal renderer yet |
+| GPU acceleration (Xclipse 940) | In progress: iOS opens Metal devices on the GPU; the Metal compositor shows no frames yet |
 
 The device page, [docs/devices/s25-fe.md](docs/devices/s25-fe.md), has the measured facts, the chosen defaults and
 the open questions.

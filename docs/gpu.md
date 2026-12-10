@@ -2,12 +2,10 @@
 
 > **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](devices/a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](devices/a55.md)).
 
-The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. AMDGPU submissions and virtio fence completion
-passed with system DMA-heap buffers. The experimental Mesa candidate accepts DRM 3.42 for that hardware
-identity and initializes its address library using the Xclipse 940's GFX10.3 address rules. An iOS kernel
-diagnostic boot passed the AMDGPU virtio round trip with CPU composition. Native-window presentation still
-stalled for about five seconds per frame. Guest GPU rendering requires validation of the Xclipse register
-and shader paths. See [s25-fe.md](devices/s25-fe.md).
+The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. On its system DMA heap, AMDGPU submissions work and
+the GPU and the CPU are coherent both ways; udmabuf imports hang in `sgpu`. With the experimental 24B156 Radeon
+plug-in, iOS opens Metal devices on radeonsi without GPU faults, but backboardd composited on Metal stops presenting
+after two frames, so no frame reaches the panel. See [s25-fe.md](devices/s25-fe.md), "GPU bring-up".
 
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host
@@ -1234,7 +1232,10 @@ The fork's Hardware checks screen runs it with no argument. On an AMDGPU host, `
 reports the renderer's capset queries, including the driver version, external revision, GFX version, and
 ring count. This query does not import buffers or submit GPU commands. On the Galaxy A56 (no KGSL) `gpuctl amdgpu [NODE] [-v]`
 runs the amdgpu renderer's self-test instead (not part of the run of all): the steps and lines of
-[a56-gpu.md](devices/a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. The steps:
+[a56-gpu.md](devices/a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. `--heap` uses a system DMA-heap buffer (a
+`ram-heap=1` session's memory) instead of a udmabuf. `--coherence` runs instead a CPU/GPU coherence probe on that
+memory: a GPU `WRITE_DATA` read by the CPU with and without `DMA_BUF_IOCTL_SYNC` START|READ, then a CPU write
+with no clean copied by a GPU `COPY_DATA`; it prints one verdict per direction (`coherent` or `NOT coherent`). The steps:
 
 - `gpuctl nodes` opens the three device nodes, prints udmabuf's limits and the limits xnuhost splits by.
 - `gpuctl routes` asks KGSL directly, by raw ioctls and without drm2kgsl, in processes of its own. First each way

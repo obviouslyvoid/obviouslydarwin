@@ -82,32 +82,39 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 
 ## GPU bring-up
 
-- `[F]` The runtime logs `gpu: 2D` for this host and the staged `24B156` image has no Radeon Metal GPU add-on.
-  The available Radeon bundle targets `iPhone10,3 20F66` (A56, iOS 16.5). The runtime checks its target build
-  before selecting AMDGPU.
-- `[F]` `gpuctl amdgpu-info` queries succeeded on `renderD128`. The kernel module is `sgpu` and reports
-  DRM driver `amdgpu` 3.42.0, family 147, device `0x73a0`, external revision `0x02600200`, GFX version 10.0
-  as reported by the driver, `GB_ADDR_CONFIG=0x142`, and seven rings. The kernel's `gpu_model` names Xclipse 940.
-  The A56 reuses device ID `0x73a0` with a different external revision.
-- `[F]` The on-phone AMDGPU self-test passed using `gpuctl amdgpu /dev/dri/renderD128 --heap` while One UI was
-  running. It imported and mapped a system DMA-heap buffer, submitted a GFX no-op and waited for its completion.
-  The same submission through the native-context renderer reached the virtio fence callback in 426 µs.
-- Mesa patch `0008-amdgpu-xclipse940.patch` accepts DRM 3.42 for the measured Xclipse 940 identity over virtio and
-  maps its raw external revision to valid GFX10.3 address-library inputs. The [Xclipse RADV port](https://github.com/JimVulkan/radv-xclipse/tree/1fb017b)
-  also adjusts the register map, shader ISA and descriptors. Screen initialization and an empty command buffer
-  do not establish that radeonsi can draw with the correct registers or shader ISA.
-- The experimental `24B156` Radeon build uses the guest's own stubs and builds for arm64e. Its Metal bundle and
-  AMDGPU probe are for development. The A56's build-specific OpenGL ES plug-in is omitted. Accelerated iOS
-  composition still needs a compatible compositor path.
-- `[F]` With the test sidecar staged, iOS 27.2.1 negotiated AMDGPU capset 6 (context type 2). The guest's
-  `vgpu-selftest=1` returned `AMDGPU ACCEL_WORKING ret 0 value 1` and reached stage 9 with status 0.
-  The test used `gpu=3d` and `ram-heap=1`. The boot set `oneios-gpu-amd=0` and `sheng-gpu-addon=0`
-  to exercise the transport without exposing the Metal renderer. The guest reached the lock screen with CPU
-  composition and logged its first non-black frame 85.6 seconds after `xnuhost` started.
+Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from the host up:
+
+- `[F]` The GPU: kernel module `sgpu`, DRM driver `amdgpu` 3.42.0, family 147, device `0x73a0`, external revision
+  `0x02600200`, GFX version 10.0 as the driver reports it, `GB_ADDR_CONFIG=0x142`, seven rings
+  (`gpuctl amdgpu-info` on `renderD128`). The kernel's `gpu_model` names Xclipse 940. The A56 reuses device ID
+  `0x73a0` with another external revision.
+- `[F]` Transport: `gpuctl amdgpu --heap` imports and maps a system DMA-heap buffer, runs a GFX no-op and waits for it;
+  through the native-context renderer the virtio fence retires in about 260-430 µs.
+- `[F]` Coherence: `gpuctl amdgpu --heap --coherence` (2026-12-10) shows the GPU and the CPU coherent both ways on
+  system DMA-heap memory, the memory of a `ram-heap=1` session: a GPU `WRITE_DATA` is visible to the CPU, and a
+  CPU write is visible to a GPU `COPY_DATA`, with no `DMA_BUF_IOCTL_SYNC`. Cache maintenance is not what blank Metal
+  frames need.
+- `[F]` udmabuf is unusable: importing a udmabuf into `sgpu` (`gpuctl amdgpu` without `--heap`) blocks forever in
+  `drm_gem_prime_fd_to_handle` (uninterruptible until a restart). Sessions use the DMA heap (`ram-heap=1`).
+- The guest's Metal: Mesa patch `0008-amdgpu-xclipse940.patch` accepts DRM 3.42 for this GPU over virtio and gives
+  the address library Van Gogh's GFX10.3 rules. An experimental `24B156` build of the Radeon Metal plug-in
+  (`oneios-tool build guest radeon --build 24B156`) is not in releases.
+- `[F]` Metal boot, system UI on the CPU (`gpu=3d ram-heap=1`, that plug-in merged into the boot add-on with
+  `oneios-tool ios addon --merge`, staged with `phone addon`, 2026-12-10): xnuhost picks AMDGPU
+  (`oneios-gpu-amd=1`), iOS publishes the accelerator, and `cameracaptured` opens a Metal device on radeonsi
+  (`screen Samsung Xclipse 540 (73a0) (radeonsi, rembrandt ...)`: the name and the `rembrandt` path are the A56's,
+  not yet the 940's). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
+  `VCPRender`). The lock screen shows as in 2D.
+- `[F]` Metal boot, compositor on Metal (the same plus `boot-args-add=oneios-gpu-amd-cpu=`): backboardd,
+  SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), the GPU runs about
+  50 submissions per 10 s with every fence retired, but backboardd's Metal frames stop after 2 (about 464 ms
+  each). xnuhost receives about 7 scanouts per second, none with content, so the boot stops at step 10
+  (backboardd) with no first frame. Next: find what backboardd's frame waits on after its second present, and
+  whether radeonsi's draws write the render target at all (the A56's `oneios-amdgpu-probe` clear test).
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` PRIME import from udmabuf is unverified. The system DMA heap is the tested transport on this phone.
+- `[U]` Why backboardd stops presenting on Metal after two frames (GPU bring-up above).
 - Later: `/dev/kvm` works with root on this phone (the owner booted a Fedora 45 guest to a serial console), so the
   opt-in `vm-backend=kvm` path (`docs/gunyah.md`) is a candidate once hosted boots work. Not tried with XNU.

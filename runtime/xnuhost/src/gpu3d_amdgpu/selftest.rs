@@ -507,3 +507,188 @@ pub fn run(dev: Arc<dyn Dev>, node: &str, heap: bool, log: LogFn) -> Result<(), 
     raw(&*dev, node, heap, log)?;
     renderer(dev, node, heap, log)
 }
+
+/// One dword of the self-test's RAM, read by the CPU through its (cached) mapping.
+fn read_word(ram: &Ram, off: u64) -> u32 {
+    assert!(off + 4 <= ram.size);
+    // SAFETY: inside our mapping; volatile so the read is not folded into an earlier one.
+    unsafe { std::ptr::read_volatile(ram.ptr.add(off as usize).cast::<u32>()) }
+}
+
+/// DMA_BUF_IOCTL_SYNC (linux/dma-buf.h): `_IOW('b', 0, struct dma_buf_sync)`, and its flags.
+const DMA_BUF_IOCTL_SYNC: u32 = 0x4008_6200;
+const DMA_BUF_SYNC_READ: u64 = 1;
+const DMA_BUF_SYNC_WRITE: u64 = 2;
+const DMA_BUF_SYNC_END: u64 = 4;
+
+/// A cache maintenance step on a dma-buf: START|READ makes the GPU's writes visible to the CPU (invalidate), END|WRITE
+/// makes the CPU's writes visible to the GPU (clean). Err(errno text).
+fn dma_buf_sync(fd: RawFd, flags: u64) -> Result<(), String> {
+    let mut f = flags;
+    // SAFETY: the dma-buf ioctl with its u64 argument.
+    unsafe { xh_core::ioctl::ioctl(fd, DMA_BUF_IOCTL_SYNC, &mut f) }
+        .map(|_| ())
+        .map_err(|e| xh_core::sys::error_text(&e))
+}
+
+/// PM4 type-3 header (GFX10): opcode `op`, `body` dwords after it.
+const fn pkt3(op: u32, body: u32) -> u32 {
+    (3 << 30) | (((body - 1) & 0x3fff) << 16) | (op << 8)
+}
+const PKT3_WRITE_DATA: u32 = 0x37;
+const PKT3_COPY_DATA: u32 = 0x40;
+/// WRITE_DATA / COPY_DATA control: destination memory (5) with WR_CONFIRM; COPY_DATA's source is memory (1).
+const DST_MEM_CONFIRM: u32 = (5 << 8) | (1 << 20);
+const SRC_MEM: u32 = 1;
+
+/// `gpuctl amdgpu --coherence`: whether the GPU and the CPU see each other's writes to guest RAM on this phone, the
+/// question docs/devices/a56-gpu.md left open ("whether the GPU snoops GTT"). One page of the self-test's RAM (a udmabuf,
+/// or with `heap` a /dev/dma_heap/system dma-buf, as a session's ram-heap=1 RAM) is mapped readable, writable and
+/// executable. Two IBs, the same bytes each time (so a stale copy of the IB is still the right one):
+///   1. after a clean (END|WRITE), WRITE_DATA puts 0x600DF00D at A and COPY_DATA copies S to D. The CPU reads A and D
+///      first as they are, then after an invalidate (START|READ): GPU -> CPU visibility, with and without maintenance;
+///   2. the CPU writes a new S and new sentinels with no clean, the same IB runs, and after an invalidate the CPU reads
+///      D: the old S means the GPU read memory the CPU had not written back yet (CPU -> GPU needs a clean).
+/// Returns the verdict lines; Err(the FAIL line).
+pub fn coherence(dev: &dyn Dev, node: &str, heap: bool, log: LogFn) -> Result<Vec<String>, String> {
+    const A: u64 = 1024;
+    const S: u64 = 1088;
+    const D: u64 = 1152;
+    const GOOD: u32 = 0x600D_F00D;
+    const SENTINEL: u32 = 0xDEAD_BEEF;
+    let ram = Ram::new(2 * PAGE, heap).map_err(|e| fail(log, "the RAM", e))?;
+    let chunks = if heap {
+        None
+    } else {
+        Some(
+            dev.chunks(ram.fd.as_raw_fd(), PHYS, ram.size, &[Entry::new(PHYS, PAGE as u32)])
+                .map_err(|e| fail(log, "a udmabuf of the memfd", e))?,
+        )
+    };
+    let fd = dev.open(node).map_err(|e| fail(log, node, e))?;
+    let fd = fd.as_raw_fd();
+    let (dmabuf, map_size) = match &chunks {
+        Some(c) => (c[0].fd.as_raw_fd(), PAGE),
+        None => (ram.fd.as_raw_fd(), 2 * PAGE),
+    };
+    let handle = prime_import(dev, fd, dmabuf).map_err(|e| fail(log, "PRIME_FD_TO_HANDLE", e))?;
+    let mut d = InfoDevice::default();
+    info(dev, fd, AMDGPU_INFO_DEV_INFO, [0; 4], &mut d).map_err(|e| fail(log, "AMDGPU_INFO_DEV_INFO", e))?;
+    let va = gpu_va(&d, map_size).ok_or_else(|| fail(log, "the GPU address range", "too small"))?;
+    let mut m = GemVa {
+        handle,
+        operation: AMDGPU_VA_OP_MAP,
+        flags: AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE | AMDGPU_VM_PAGE_EXECUTABLE,
+        va_address: va,
+        map_size,
+        ..Default::default()
+    };
+    call(dev, fd, DRM_IOCTL_AMDGPU_GEM_VA, &mut m).map_err(|e| fail(log, "GEM_VA (writable)", e))?;
+    let mut c = Ctx { op: AMDGPU_CTX_OP_ALLOC_CTX, ..Default::default() };
+    call(dev, fd, DRM_IOCTL_AMDGPU_CTX, &mut c).map_err(|e| fail(log, "AMDGPU_CTX alloc", e))?;
+    let ctx = c.op;
+    let mut entry = BoListEntry { bo_handle: handle, bo_priority: 0 };
+    let mut list = BoListIn {
+        operation: AMDGPU_BO_LIST_OP_CREATE,
+        list_handle: 0,
+        bo_number: 1,
+        bo_info_size: 8,
+        bo_info_ptr: (&mut entry as *mut BoListEntry) as u64,
+    };
+    call(dev, fd, DRM_IOCTL_AMDGPU_BO_LIST, &mut list).map_err(|e| fail(log, "AMDGPU_BO_LIST", e))?;
+    let list_handle = list.operation;
+
+    let (a, s, dst) = (va + A, va + S, va + D);
+    let mut ib = vec![
+        pkt3(PKT3_WRITE_DATA, 4),
+        DST_MEM_CONFIRM,
+        a as u32,
+        (a >> 32) as u32,
+        GOOD,
+        pkt3(PKT3_COPY_DATA, 5),
+        SRC_MEM | DST_MEM_CONFIRM,
+        s as u32,
+        (s >> 32) as u32,
+        dst as u32,
+        (dst >> 32) as u32,
+    ];
+    ib.resize(16, NOP);
+    let submit = |what: &str| -> Result<(), String> {
+        let chunk_ib = CsChunkIb {
+            va_start: va,
+            ib_bytes: (ib.len() * 4) as u32,
+            ip_type: AMDGPU_HW_IP_GFX,
+            ..Default::default()
+        };
+        let chunk =
+            CsChunk { chunk_id: AMDGPU_CHUNK_ID_IB, length_dw: 8, chunk_data: (&chunk_ib as *const CsChunkIb) as u64 };
+        let ptr = (&chunk as *const CsChunk) as u64;
+        let mut cs = Cs {
+            ctx_id: ctx,
+            bo_list_handle: list_handle,
+            num_chunks: 1,
+            flags: 0,
+            chunks: (&ptr as *const u64) as u64,
+        };
+        call(dev, fd, DRM_IOCTL_AMDGPU_CS, &mut cs).map_err(|e| fail(log, &format!("AMDGPU_CS ({what})"), e))?;
+        let seq = (cs.ctx_id as u64) | (cs.bo_list_handle as u64) << 32;
+        let deadline = xh_core::time::monotonic_ns() + 1_000_000_000;
+        let mut w =
+            WaitCs { handle: seq, timeout: deadline, ip_type: AMDGPU_HW_IP_GFX, ip_instance: 0, ring: 0, ctx_id: ctx };
+        call(dev, fd, DRM_IOCTL_AMDGPU_WAIT_CS, &mut w).map_err(|e| fail(log, &format!("WAIT_CS ({what})"), e))?;
+        if w.handle != 0 {
+            return Err(fail(log, &format!("WAIT_CS ({what})"), "the GPU did not finish it in 1 s"));
+        }
+        Ok(())
+    };
+    let sync = |flags: u64| dma_buf_sync(dmabuf, flags);
+    let mut out = Vec::new();
+
+    // 1. GPU -> CPU.
+    ram.words(0, &ib);
+    ram.words(A, &[SENTINEL]);
+    ram.words(S, &[0x1234_5678]);
+    ram.words(D, &[SENTINEL]);
+    let clean1 = sync(DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE);
+    submit("1")?;
+    let (a_plain, d_plain) = (read_word(&ram, A), read_word(&ram, D));
+    let inval1 = sync(DMA_BUF_SYNC_READ);
+    let (a_sync, d_sync) = (read_word(&ram, A), read_word(&ram, D));
+    out.push(format!(
+        "1 GPU writes: without maintenance the CPU reads A {a_plain:#010x} D {d_plain:#010x}; after START|READ ({}) A \
+         {a_sync:#010x} D {d_sync:#010x} (want A {GOOD:#010x} D 0x12345678; clean before: {})",
+        inval1.as_ref().map_or_else(|e| e.as_str(), |_| "ok"),
+        clean1.as_ref().map_or_else(|e| e.as_str(), |_| "ok"),
+    ));
+    let gpu_to_cpu = if a_plain == GOOD {
+        "coherent: the CPU sees the GPU's writes without maintenance"
+    } else if a_sync == GOOD {
+        "NOT coherent: the CPU sees the GPU's writes only after DMA_BUF_IOCTL_SYNC START|READ (an invalidate)"
+    } else {
+        "the GPU's write never showed: WRITE_DATA did not land (or landed elsewhere)"
+    };
+    out.push(format!("GPU -> CPU: {gpu_to_cpu}"));
+
+    // 2. CPU -> GPU, without a clean.
+    ram.words(A, &[SENTINEL]);
+    ram.words(S, &[0x8765_4321]);
+    ram.words(D, &[SENTINEL]);
+    submit("2")?;
+    let _ = sync(DMA_BUF_SYNC_READ);
+    let d2 = read_word(&ram, D);
+    out.push(format!("2 CPU writes S 0x87654321 with no clean, the GPU copies it to D: D reads {d2:#010x}"));
+    out.push(format!(
+        "CPU -> GPU: {}",
+        match d2 {
+            0x8765_4321 => "coherent: the GPU read the CPU's new value without a clean",
+            0x1234_5678 => "NOT coherent: the GPU read the old value (the CPU's write was still in its cache)",
+            _ => "unclear (the copy did not land)",
+        }
+    ));
+    let mut l = BoListIn { operation: AMDGPU_BO_LIST_OP_DESTROY, list_handle, ..Default::default() };
+    let _ = call(dev, fd, DRM_IOCTL_AMDGPU_BO_LIST, &mut l);
+    for line in &out {
+        log(1, &format!("gpu: coherence: {line}"));
+    }
+    Ok(out)
+}

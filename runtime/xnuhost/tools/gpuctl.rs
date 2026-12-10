@@ -23,6 +23,8 @@
 //!                     CS_SUBMIT, the virtio fence retired); "gpu: self-test: PASS ..." lines, then "ok" or the FAIL line.
 //!                     --heap: the self-test's RAM is a /dev/dma_heap/system dma-buf instead of a udmabuf of a sealed
 //!                     memfd (ram-heap=1, the Galaxy A55's route B: its sgpu calls dma_buf->ops->get_flags unguarded)
+//!                     --coherence: instead, whether the GPU and the CPU see each other's writes to that RAM without
+//!                     cache maintenance (WRITE_DATA and COPY_DATA, read with and without DMA_BUF_IOCTL_SYNC)
 //! It stands where virtio_gpu.rs stands in xnuhost: the same renderer (gpu3d_kgsl.rs), a memfd of its own as the guest's
 //! RAM. Each step prints what it found; the last line is "ok" or the step that failed and why. Nothing is left behind:
 //! the KGSL contexts and the memory go with the process.
@@ -1294,12 +1296,17 @@ fn amdgpu_info(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `gpuctl amdgpu [NODE] [--heap] [-v]`: the amdgpu self-test xnuhost runs at the start; the exit status.
+/// `gpuctl amdgpu [NODE] [--heap] [--coherence] [-v]`: the amdgpu self-test xnuhost runs at the start, or with
+/// --coherence the CPU/GPU cache-coherence probe (selftest::coherence); the exit status.
 fn amdgpu(args: &[String]) -> i32 {
     use xnuhost::gpu3d_amdgpu as amd;
     VERBOSE.store(args.iter().any(|a| a == "-v"), Ordering::Relaxed);
     let heap = args.iter().any(|a| a == "--heap");
-    let node = args.iter().find(|a| *a != "-v" && *a != "--heap").map_or(amd::DEFAULT_NODE, String::as_str);
+    let coherence = args.iter().any(|a| a == "--coherence");
+    let node = args
+        .iter()
+        .find(|a| *a != "-v" && *a != "--heap" && *a != "--coherence")
+        .map_or(amd::DEFAULT_NODE, String::as_str);
     let sys: Arc<dyn amd::Dev> = Arc::new(amd::System);
     match amd::node_check(&*sys, node) {
         Ok(driver) => println!("{node}: {driver}"),
@@ -1312,6 +1319,19 @@ fn amdgpu(args: &[String]) -> i32 {
         "RAM: {}",
         if heap { "a dma-buf of /dev/dma_heap/system (ram-heap)" } else { "a udmabuf of a sealed memfd" }
     );
+    if coherence {
+        return match amd::selftest::coherence(&*sys, node, heap, log_line) {
+            Ok(lines) => {
+                lines.iter().for_each(|l| println!("{l}"));
+                println!("ok");
+                0
+            }
+            Err(line) => {
+                println!("FAILED at: {line}");
+                1
+            }
+        };
+    }
     match amd::selftest::run(sys, node, heap, log_line) {
         Ok(()) => {
             println!("ok");
@@ -1376,7 +1396,7 @@ fn main() {
     }
     let all = what == "all";
     if !all && !["nodes", "routes", "probe", "submit", "large"].contains(&what) {
-        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [-v]\n       gpuctl addon FILE [BUILD]");
+        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [--coherence] [-v]\n       gpuctl addon FILE [BUILD]");
         std::process::exit(2);
     }
     if all || what == "nodes" {
