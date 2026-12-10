@@ -4,8 +4,10 @@
 
 The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. AMDGPU submissions and virtio fence completion
 passed with system DMA-heap buffers. The experimental Mesa candidate accepts DRM 3.42 for that hardware
-identity and initializes its address library using the Xclipse 940's GFX10.3 address rules. Guest rendering
-requires validation of the Xclipse register and shader paths. See [s25-fe.md](devices/s25-fe.md).
+identity and initializes its address library using the Xclipse 940's GFX10.3 address rules. An iOS kernel
+diagnostic boot passed the AMDGPU virtio round trip with CPU composition. Native-window presentation still
+stalled for about five seconds per frame. Guest GPU rendering requires validation of the Xclipse register
+and shader paths. See [s25-fe.md](devices/s25-fe.md).
 
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host

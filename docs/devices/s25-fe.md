@@ -86,6 +86,15 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 - The experimental `24B156` Radeon build uses the guest's own stubs and builds for arm64e. Its Metal bundle and
   AMDGPU probe are for development. The A56's build-specific OpenGL ES plug-in is omitted. Accelerated iOS
   composition still needs a compatible compositor path.
+- `[F]` With the test sidecar staged, iOS 27.2.1 negotiated AMDGPU capset 6 (context type 2). The guest's
+  `vgpu-selftest=1` returned `AMDGPU ACCEL_WORKING ret 0 value 1` and reached stage 9 with status 0.
+  The test used `gpu=3d` and `ram-heap=1`. The boot set `oneios-gpu-amd=0` and `sheng-gpu-addon=0`
+  to exercise the transport without exposing the Metal renderer. The guest reached the lock screen with CPU
+  composition and logged its first non-black frame 85.6 seconds after `xnuhost` started.
+- `[F]` Starting with `display-present=window` skipped the AHardwareBuffer timeout, but the native window
+  still took up to 5.01 seconds to post a frame. After the stall began, the helper commonly posted two
+  frames per 10 seconds. Copying averaged 0.5 ms in the interval with a 4,999 ms mean buffer wait.
+  Switching presenters does not resolve the stall.
 
 ## Open questions
 
