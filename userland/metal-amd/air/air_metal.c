@@ -977,6 +977,10 @@ texture_type_name(unsigned type)
  *
  * RGB10A2Unorm (90) is supported using Apple's specified low-to-high R/G/B/A
  * layout and Gallium R10G10B10A2_UNORM; see the GPU clear/readback test.
+ * BGR10A2Unorm (94) is the same word with red and blue exchanged, blue in bits 0-9 and
+ * alpha in 30-31: Gallium B10G10R10A2_UNORM, and CoreVideo's 'l10r'
+ * (kCVPixelFormatType_ARGB2101010LEPacked), the IOSurface format Apple pairs with it.
+ * SpringBoard on iOS 27 draws its surfaces in it under a Metal compositor.
  * Other packed 32-bit formats remain declined --
  * RG11B10Float, RGB9E5, the XR formats. Those names order their channels by one
  * convention and Gallium's by another, and a mistake there does not fail: it shifts a
@@ -1105,6 +1109,7 @@ static const struct rwa_pixel_format rwa_pixel_formats[] = {
    {  81, "MTLPixelFormatBGRA8Unorm_sRGB", PIPE_FORMAT_B8G8R8A8_SRGB },
    {  90, "MTLPixelFormatRGB10A2Unorm",    PIPE_FORMAT_R10G10B10A2_UNORM },
    {  92, "MTLPixelFormatRG11B10Float",     PIPE_FORMAT_R11G11B10_FLOAT },
+   {  94, "MTLPixelFormatBGR10A2Unorm",    PIPE_FORMAT_B10G10R10A2_UNORM },
    { 103, "MTLPixelFormatRG32Uint",        PIPE_FORMAT_R32G32_UINT },
    { 104, "MTLPixelFormatRG32Sint",        PIPE_FORMAT_R32G32_SINT },
    { 105, "MTLPixelFormatRG32Float",       PIPE_FORMAT_R32G32_FLOAT },
@@ -1248,9 +1253,9 @@ pixel_format_refusal(unsigned f)
       return "MTLPixelFormatBGRA4Unorm, which Metal.framework's own enumeration carries at "
              "44 and this device's MTLPixelFormat.h does not declare at all: a format no "
              "public header names is one whose layout nothing here can read";
-   if (f == 91 || f == 93 || f == 94)
-      return "one of Metal's formats packed into a 32-bit word (RGB10A2, RG11B10, RGB9E5, "
-             "BGR10A2), whose field order and bias this library will not guess: an error of "
+   if (f == 91 || f == 93)
+      return "one of Metal's integer or shared-exponent formats packed into a 32-bit word "
+             "(RGB10A2Uint, RGB9E5), whose field order and bias this library will not guess: an error of "
              "two bits in a channel is a picture, not a failure";
    if (f >= 130 && f <= 153)
       return "one of the BC compressed formats, whose texels come in blocks this library "

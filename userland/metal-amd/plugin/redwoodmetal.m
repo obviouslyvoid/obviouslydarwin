@@ -4633,6 +4633,51 @@ rm_offered(const char *process, char *why, size_t why_size)
 	return &_target;
 }
 
+/*
+ * iOS 27's second question of the same kind, and this time the nil is not survivable either.
+ * Every SpringBoard launch on 24B156 died on
+ *
+ *   +[MTLLoader sliceIDForDevice:legacyDriverVersion:airntDriverVersion:], line 700: error
+ *   -> MTLReportFailure -> abort
+ *
+ * reached from +[_MTLBinaryArchive deserializeBinaryArchiveHeader:fileData:linkResolver:device:]
+ * (RenderBox opening its binary archive). sliceIDForDevice (0x1a56a25a4 in 24B156's cache)
+ * sends -targetDeviceArchitecture to the device and reports a failure when the answer is nil;
+ * otherwise it returns cpuType | subType << 32 and hands back -driverVersion and
+ * -versionCombined. `_MTLDevice`'s own entry is `mov x0, #0; ret` (0x1a57a680c), so a device
+ * that does not override it aborts the first process that opens a binary archive.
+ * -[AGXG18PFamilyDevice targetDeviceArchitecture] (0x24737c964) is the model: a new
+ * MTLTargetDeviceArchitecture with setCpuType: 0x1000013 (CPU_TYPE_APPLEGPU), then setSubType:,
+ * setVersion: and setDriverVersion: from the device's own family numbers.
+ *
+ * This device is not an Apple GPU and must not claim to be: an archive slice built for an
+ * AGX family is AGX machine code. It answers CPU_TYPE_AMDGPU (0x1000014, [I]: the next GPU
+ * type after APPLEGPU in Apple's own numbering, the one macOS Metal uses for Radeon) with
+ * subtype, version and driver version 0, so the slice ID matches no slice in any iOS archive
+ * and the archive's pipelines are compiled the ordinary way, from AIR. The class is looked up
+ * at run time: it is private SPI, and an iOS without it never asks this question.
+ */
+- (id)targetDeviceArchitecture
+{
+	Class cls = objc_getClass("MTLTargetDeviceArchitecture");
+	id arch;
+
+	if (cls == Nil) {
+		return nil;
+	}
+	arch = [[cls alloc] init];
+	if (arch == nil) {
+		return nil;
+	}
+	((void (*)(id, SEL, uint32_t))objc_msgSend)(arch, sel_registerName("setCpuType:"), 0x01000014);
+	((void (*)(id, SEL, uint32_t))objc_msgSend)(arch, sel_registerName("setSubType:"), 0);
+	((void (*)(id, SEL, uint32_t))objc_msgSend)(arch, sel_registerName("setVersion:"), 0);
+	((void (*)(id, SEL, uint32_t))objc_msgSend)(arch, sel_registerName("setDriverVersion:"), 0);
+	RW_ONCE('I', "DEV", "Metal asked for targetDeviceArchitecture; answered cpuType 0x1000014 "
+		"(AMD GPU), subtype 0, so no AGX archive slice matches this device\n");
+	return [arch autorelease];
+}
+
 /* The two buffer entry points of MTLDevice that nothing in the chain answers. Anything
  * Metal would ask about storage modes is answered by the buffer itself. */
 - (id)newBufferWithLength:(NSUInteger)length options:(NSUInteger)options
