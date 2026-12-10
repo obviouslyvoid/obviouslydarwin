@@ -108,8 +108,9 @@ otherwise:
   GB_ADDR_CONFIG by `AMDGPU_INFO_READ_MMR_REG` 0x263e (a refusal fails the probe: the guest's addrlib needs it), the
   pre-Vega registers only below family 141. `address32_hi` as libdrm computes it from the high VA range;
   `alignments` = pte_fragment_size, gart_page_size. The marketing name is not libdrm's table (the host has no
-  `amdgpu.ids`): `Samsung Xclipse 540 (73a0)` / `Samsung Xclipse (DEVICE_ID)` on `sgpu` or `FAMILY_XCLIPSE` (147),
-  otherwise `AMD Radeon (DEVICE_ID)`. `AMDGPU_INFO_MEMORY` falls back to `AMDGPU_INFO_VRAM_GTT` + usage queries if the
+  `amdgpu.ids`). Xclipse 540 and 940 use family 147 and share device ID `0x73a0`, so the capset distinguishes
+  them by external revision. Other devices in that family use a generic Xclipse name with their device ID.
+  `AMDGPU_INFO_MEMORY` falls back to `AMDGPU_INFO_VRAM_GTT` + usage queries if the
   host kernel rejects `AMDGPU_INFO_MEMORY`. The probe log line includes `ext_rev` and `gfx M.N`.
 
 **The driver name is a guess in part.** The node is taken when DRM_IOCTL_VERSION says `amdgpu` ([F] the A56 fork's

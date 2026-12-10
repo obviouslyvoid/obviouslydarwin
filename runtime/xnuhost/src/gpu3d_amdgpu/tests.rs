@@ -1338,6 +1338,16 @@ fn opengl_es_needs_a_kernel_that_reads_its_switch() {
 }
 
 #[test]
+fn xclipse_540_and_940_share_a_device_id() {
+    let mut device = standin::a56_device();
+    assert_eq!(marketing_name("amdgpu", &device), "Samsung Xclipse 540 (73a0)");
+    device.external_rev = 0x0260_0200;
+    assert_eq!(marketing_name("amdgpu", &device), "Samsung Xclipse 940 (73a0)");
+    device.external_rev = 1;
+    assert_eq!(marketing_name("amdgpu", &device), "Samsung Xclipse (73a0)");
+}
+
+#[test]
 fn galaxy_a56_xclipse_540_probe_capset_memory_fallback_and_selftest() {
     let stand = Stand::new_a56(Chunks::PerSegment);
     let rig = Rig::with_stand(stand.clone());

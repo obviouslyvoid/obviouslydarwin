@@ -13,6 +13,8 @@
 //!                     (two udmabufs, by size) and 1100 separate pages (two, by count); commands at the end of each are
 //!                     run by the GPU, so the last udmabuf is bound where it belongs
 //!   gpuctl            all of them, in this order; `routes` only reports there (its failures are not the run's)
+//!   gpuctl amdgpu-info [NODE]
+//!                     query the AMDGPU device and capset fields without importing buffers or submitting work.
 //!   gpuctl amdgpu [NODE] [--heap]
 //!                     the Galaxy A56's path (an amdgpu render node, default /dev/dri/renderD128; not in the run of
 //!                     all): xnuhost's start-time self-test (gpu3d_amdgpu/selftest.rs), the fork's raw steps (a udmabuf
@@ -1268,6 +1270,30 @@ fn large(g: &mut Gpu) -> Result<(), Failed> {
     Ok(())
 }
 
+/// Query the same device information xnuhost uses to construct the AMDGPU capset.
+/// No buffers are imported and no GPU work is submitted.
+fn amdgpu_info(args: &[String]) -> Result<(), String> {
+    use amd::Dev;
+    use xnuhost::gpu3d_amdgpu as amd;
+
+    let node = match args {
+        [] => amd::DEFAULT_NODE,
+        [node] => node,
+        _ => return Err("usage: gpuctl amdgpu-info [NODE]".into()),
+    };
+    let sys = amd::System;
+    amd::node_check(&sys, node)?;
+    let fd = sys.open(node).map_err(|err| format!("{node}: {err}"))?;
+    let p = amd::probe(&sys, fd.as_raw_fd())?;
+    let [major, minor, patch] = p.version;
+    let (gfx_major, gfx_minor) = p.gfx_ver;
+    println!(
+        "{node}: {} via {} {major}.{minor}.{patch}, device {:#06x}, family {}, external revision {:#x}, GFX {gfx_major}.{gfx_minor}, GB_ADDR_CONFIG {:#010x}, {} rings",
+        p.marketing, p.driver, p.dev.device_id, p.dev.family, p.dev.external_rev, p.gb_addr_config, p.timelines
+    );
+    Ok(())
+}
+
 /// `gpuctl amdgpu [NODE] [--heap] [-v]`: the amdgpu self-test xnuhost runs at the start; the exit status.
 fn amdgpu(args: &[String]) -> i32 {
     use xnuhost::gpu3d_amdgpu as amd;
@@ -1338,12 +1364,19 @@ fn main() {
     if what == "amdgpu" {
         std::process::exit(amdgpu(&args[2..]));
     }
+    if what == "amdgpu-info" {
+        if let Err(why) = amdgpu_info(&args[2..]) {
+            eprintln!("FAILED at: {why}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if what == "addon" {
         std::process::exit(addon(&args[2..]));
     }
     let all = what == "all";
     if !all && !["nodes", "routes", "probe", "submit", "large"].contains(&what) {
-        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu [NODE] [--heap] [-v]\n       gpuctl addon FILE [BUILD]");
+        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [-v]\n       gpuctl addon FILE [BUILD]");
         std::process::exit(2);
     }
     if all || what == "nodes" {

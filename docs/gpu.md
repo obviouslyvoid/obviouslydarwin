@@ -2,6 +2,10 @@
 
 > **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](devices/a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](devices/a55.md)).
 
+The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. Its render node answers the AMDGPU capset
+queries, but its DRM 3.42 is below the A56 Mesa port's 3.49 minimum for virtio. The staging image has no
+iOS 27 Radeon Metal add-on. See [s25-fe.md](devices/s25-fe.md) for the measured values.
+
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host
 serves that protocol on `/dev/kgsl-3d0` with Droid-VM's `drm2kgsl`.
@@ -1223,7 +1227,9 @@ adb shell su -c '/data/local/tmp/gpuctl routes'                                 
 adb shell su -c '/data/local/tmp/gpuctl submit -v'                                # with drm2kgsl's own log lines
 ```
 
-The fork's Hardware checks screen runs it with no argument. On the Galaxy A56 (no KGSL) `gpuctl amdgpu [NODE] [-v]`
+The fork's Hardware checks screen runs it with no argument. On an AMDGPU host, `gpuctl amdgpu-info [NODE]`
+reports the renderer's capset queries, including the driver version, external revision, GFX version, and
+ring count. This query does not import buffers or submit GPU commands. On the Galaxy A56 (no KGSL) `gpuctl amdgpu [NODE] [-v]`
 runs the amdgpu renderer's self-test instead (not part of the run of all): the steps and lines of
 [a56-gpu.md](devices/a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. The steps:
 

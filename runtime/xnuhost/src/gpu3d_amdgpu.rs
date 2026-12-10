@@ -292,18 +292,7 @@ pub fn probe(dev: &dyn Dev, fd: RawFd) -> Result<Probe, String> {
     le::put_u32(&mut c, cap::FLAGS, 0); // has_vm_always_valid = 0 (K2: see the file's head)
     le::put_u64(&mut c, cap::SIZE_LOCAL, d.pte_fragment_size as u64); // libdrm's amdgpu_query_buffer_size_alignment
     le::put_u64(&mut c, cap::SIZE_REMOTE, d.gart_page_size as u64);
-    // libdrm names the GPU from its amdgpu.ids table, which this host does not have: the driver's own name.
-    let marketing = if driver == "sgpu" || d.family == AMDGPU_FAMILY_XCLIPSE {
-        if d.device_id == 0x73a0 {
-            "Samsung Xclipse 540 (73a0)".to_owned()
-        } else if driver == "sgpu" {
-            "Samsung Xclipse".to_owned()
-        } else {
-            format!("Samsung Xclipse ({:04x})", d.device_id)
-        }
-    } else {
-        format!("AMD Radeon ({:04x})", d.device_id)
-    };
+    let marketing = marketing_name(&driver, &d);
     let n = marketing.len().min(cap::MARKETING_NAME_LEN - 1);
     c[cap::MARKETING_NAME..cap::MARKETING_NAME + n].copy_from_slice(&marketing.as_bytes()[..n]);
     // The rings (amdgpu_renderer_create: HW_IP_INFO of each IP type, instance 0).
@@ -327,6 +316,16 @@ pub fn probe(dev: &dyn Dev, fd: RawFd) -> Result<Probe, String> {
         return Err("no IP has rings (AMDGPU_INFO_HW_IP_INFO)".into());
     }
     Ok(Probe { driver, version, dev: d, rings, timelines, capset: c, gb_addr_config: gb[0], gfx_ver, marketing })
+}
+
+fn marketing_name(driver: &str, d: &InfoDevice) -> String {
+    match (d.family, d.device_id, d.external_rev) {
+        (AMDGPU_FAMILY_XCLIPSE, 0x73a0, 0) => "Samsung Xclipse 540 (73a0)".into(),
+        (AMDGPU_FAMILY_XCLIPSE, 0x73a0, 0x0260_0200) => "Samsung Xclipse 940 (73a0)".into(),
+        (AMDGPU_FAMILY_XCLIPSE, id, _) => format!("Samsung Xclipse ({id:04x})"),
+        _ if driver == "sgpu" => "Samsung Xclipse".into(),
+        (_, id, _) => format!("AMD Radeon ({id:04x})"),
+    }
 }
 
 /// The heaps the guest is told of in its shmem (virglrenderer's update_heap_info_in_shmem through libdrm's
