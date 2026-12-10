@@ -15,6 +15,7 @@
 #define REDWOOD_M2M_H
 
 #include <dlfcn.h>
+#include <mach/arm/thread_status.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -200,9 +201,9 @@ m2m_crash_record(int signal_number, siginfo_t *info, void *context_in)
 	uintptr_t pc = 0, lr = 0, fp = 0;
 
 	if (context != NULL && context->uc_mcontext != NULL) {
-		pc = (uintptr_t)context->uc_mcontext->__ss.__pc;
-		lr = (uintptr_t)context->uc_mcontext->__ss.__lr;
-		fp = (uintptr_t)context->uc_mcontext->__ss.__fp;
+		pc = arm_thread_state64_get_pc(context->uc_mcontext->__ss);
+		lr = arm_thread_state64_get_lr(context->uc_mcontext->__ss);
+		fp = arm_thread_state64_get_fp(context->uc_mcontext->__ss);
 	}
 	used += (size_t)snprintf(where + used, sizeof(where) - used, " pc");
 	used += m2m_where(where + used, sizeof(where) - used, pc);

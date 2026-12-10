@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Mesa's radeonsi for the Galaxy A56's iOS 16.5 (20F66, iPhone X: arm64-apple-ios16.5), over the amdgpu virtio
+# Build Mesa's radeonsi for iOS 16.5 (default) or the experimental iOS 27.2.1 Radeon candidate, over the amdgpu virtio
 # native context and the Darwin vdrm backend (docs/devices/a56-gpu.md section 3), and the guest tool oneios-amdgpu-probe.
 #
 #   userland/metal-amd/build.sh            mesa, then probe (about 10 minutes the first time on the build laptop)
@@ -39,9 +39,7 @@ cd "$ROOT"
 HERE=$ROOT/userland/metal-amd
 OUT=${METAL_AMD_OUT:-$ROOT/out/metal-amd}
 EXT=${ONEIOS_EXTERNAL:-$ROOT/external}
-# K4: 20F66 is the iPhone X's build: arm64, its own stubs.
-export IOS_TBD=${IOS_TBD:-$ROOT/out/ios16-tbd} IOS_MIN=${IOS_MIN:-16.5}
-export IOS_TARGET=${IOS_TARGET:-arm64-apple-ios$IOS_MIN}
+. "$HERE/target.sh"
 . "$ROOT/scripts/ios/env.sh"
 . "$ROOT/scripts/lib/oneios-tool.sh"
 oneios_tool "$ROOT"
@@ -52,7 +50,7 @@ BUILD=$OUT/build-ios
 DEST=$OUT/ios
 say() { echo "metal-amd: $*"; }
 
-[ -f "$IOS_TBD/usr/lib/libSystem.B.tbd" ] || { echo "metal-amd: no 20F66 stubs in $IOS_TBD (docs/building.md section 9)" >&2; exit 1; }
+[ -f "$IOS_TBD/usr/lib/libSystem.B.tbd" ] || { echo "metal-amd: no $TARGET_ID stubs in $IOS_TBD (docs/building.md section 9)" >&2; exit 1; }
 
 # The patch set's identity: the clone is made again when it changes.
 patch_list() { ls "$HERE"/patches/mesa/*.patch 2>/dev/null | LC_ALL=C sort; }
@@ -150,13 +148,13 @@ mesa() {
   mkdir -p "$DEST"
   install -m 755 "$BUILD/src/gallium/targets/oneios-radeonsi/liboneios_radeonsi.dylib" "$DEST/"
   "$ONEIOS_TOOL" ios sign --identifier com.oneios.radeonsi "$DEST/liboneios_radeonsi.dylib" | tee "$DEST/liboneios_radeonsi.dylib.cdhash"
-  "$ONEIOS_TOOL" ios macho-check --arch arm64 --tbd "$IOS_TBD" "$DEST/liboneios_radeonsi.dylib" | tee "$DEST/liboneios_radeonsi.dylib.check.txt"
+  "$ONEIOS_TOOL" ios macho-check --arch "$IOS_ARCH" --tbd "$IOS_TBD" "$DEST/liboneios_radeonsi.dylib" | tee "$DEST/liboneios_radeonsi.dylib.check.txt"
   if [ -x "$HERE/air/build.sh" ]; then
     say "the Metal layer's hook: $HERE/air/build.sh $SRC $BUILD"
     "$HERE/air/build.sh" "$SRC" "$BUILD"
   fi
   # OpenGL ES for CoreAnimation (OneiOSRadeonGL, docs/devices/a56-gpu.md 4a): GLES on in this build and the bundle, in $OUT/gl
-  if [ -x "$HERE/gl/build.sh" ]; then
+  if [ "$TARGET_ID" = 'iPhone10,3 20F66' ] && [ -x "$HERE/gl/build.sh" ]; then
     say "the OpenGL ES hook: $HERE/gl/build.sh $SRC $BUILD"
     METAL_AMD_GL_OUT="$OUT/gl" "$HERE/gl/build.sh" "$SRC" "$BUILD"
   fi
@@ -168,7 +166,7 @@ probe() {
   mkdir -p "$DEST"
   install -m 755 "$BUILD/src/gallium/targets/oneios-radeonsi/oneios-amdgpu-probe" "$DEST/"
   "$ONEIOS_TOOL" ios sign --identifier com.oneios.amdgpu-probe "$DEST/oneios-amdgpu-probe" | tee "$DEST/oneios-amdgpu-probe.cdhash"
-  "$ONEIOS_TOOL" ios macho-check --arch arm64 --tbd "$IOS_TBD" "$DEST/oneios-amdgpu-probe" | tee "$DEST/oneios-amdgpu-probe.check.txt"
+  "$ONEIOS_TOOL" ios macho-check --arch "$IOS_ARCH" --tbd "$IOS_TBD" "$DEST/oneios-amdgpu-probe" | tee "$DEST/oneios-amdgpu-probe.check.txt"
 }
 
 record() {

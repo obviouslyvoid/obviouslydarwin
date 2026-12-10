@@ -1,6 +1,7 @@
 #!/bin/bash
 # The Galaxy A56's Metal plug-in, OneiOSRadeonMetal.bundle, for iOS 16.5 (20F66, the iPhone X build: arm64), and its
-# AIR Metal layer (Jesvi-iOS a13e406's, on Mesa Gallium: userland/metal-amd/NOTICE). docs/devices/a56-gpu.md section 4.
+# AIR Metal layer (Jesvi-iOS a13e406's, on Mesa Gallium: userland/metal-amd/NOTICE). For the experimental
+# iOS 27.2.1 target, use the same plug-in build with the matching SDK stubs via oneios-tool build guest radeon.
 #
 #   userland/metal-amd/air/build.sh MESA_SRC MESA_BUILD    the guest Mesa stage's call, after its Mesa step: copies the
 #        AIR sources to MESA_SRC/src/compiler/air, applies patches/mesa/5*.patch once (on the guest Mesa stage's 0001-4999), sets -Doneios-air=true and
@@ -29,7 +30,6 @@ AMD=$ROOT/userland/metal-amd
 OUT=${METAL_AMD_OUT:-$ROOT/out/metal-amd}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
 MESA_PIN=cecc0e9                         # external/mesa-droidvm (docs/references.md): the guest Mesa stage's Mesa
-TARGET_ID="iPhone10,3 20F66"             # K3/K4: the image this bundle is for (the root tweaks place it only there)
 say() { echo "metal-amd: $*"; }
 
 # The AIR sources and the 5xxx patches into a Mesa tree. The sources are copied, not linked, so the tree stays
@@ -92,19 +92,20 @@ host() {
 # environment wins). A hardcoded main checkout here made every other machine fail with "no ld64 at /home/akshay/...".
 ios_env() {
   local main=/home/akshay/Documents/GitHub/OneiOS
-  [ -z "${IOS_TBD:-}" ] && [ -d "$ROOT/out/ios16-tbd" ] && IOS_TBD=$ROOT/out/ios16-tbd
-  [ -z "${IOS_TBD:-}" ] && [ -d "$main/out/ios16-tbd" ] && IOS_TBD=$main/out/ios16-tbd
+  if [ "${ONEIOS_RADEON_BUILD:-20F66}" = 20F66 ]; then
+    [ -z "${IOS_TBD:-}" ] && [ -d "$main/out/ios16-tbd" ] && [ ! -d "$ROOT/out/ios16-tbd" ] && IOS_TBD=$main/out/ios16-tbd
+  fi
   [ -z "${IOS_LD:-}" ] && [ -x "$ROOT/out/ios-toolchain/cctools/bin/ld" ] && IOS_LD=$ROOT/out/ios-toolchain/cctools/bin/ld
   [ -z "${IOS_LD:-}" ] && [ -x "$main/out/ios-toolchain/cctools/bin/ld" ] && IOS_LD=$main/out/ios-toolchain/cctools/bin/ld
-  export IOS_TBD IOS_MIN=16.5 IOS_TARGET=arm64-apple-ios16.5
+  . "$AMD/target.sh"
   [ -z "${IOS_LD:-}" ] || export IOS_LD
-  [ -f "$IOS_TBD/usr/lib/libSystem.B.tbd" ] || { echo "metal-amd: no 20F66 stubs at $IOS_TBD (oneios-tool ios tbds; docs/building.md)" >&2; exit 1; }
+  [ -f "$IOS_TBD/usr/lib/libSystem.B.tbd" ] || { echo "metal-amd: no $TARGET_ID stubs at $IOS_TBD (oneios-tool ios tbds; docs/building.md)" >&2; exit 1; }
   . "$ROOT/scripts/ios/env.sh"
-  BIN=$OUT/ios16-bin
+  BIN=$OUT/ios-bin
   mkdir -p "$BIN"
   for t in clang clang++; do
-    printf '#!/bin/sh\nIOS_TBD=%s IOS_LD=%s IOS_MIN=16.5 IOS_TARGET=arm64-apple-ios16.5 exec %s "$@"\n' \
-      "$IOS_TBD" "$IOS_LD" "$ROOT/scripts/ios/ios-$t" > "$BIN/$t"
+    printf '#!/bin/sh\nIOS_TBD=%s IOS_LD=%s IOS_MIN=%s IOS_TARGET=%s exec %s "$@"\n' \
+      "$IOS_TBD" "$IOS_LD" "$IOS_MIN" "$IOS_TARGET" "$ROOT/scripts/ios/ios-$t" > "$BIN/$t"
     chmod +x "$BIN/$t"
   done
 }
@@ -166,7 +167,7 @@ plugin() {
   mkdir -p "$obj"
   # No ARC (Jesvi's driver manages its own references) and -lobjc: most of what it answers is MTLDeviceSPI,
   # whose header no SDK has. Linked against Metal's private _OBJC_CLASS_$__MTLDevice, which the 20F66 stubs export.
-  "$BIN/clang" -O2 -g -fno-objc-arc -Wall -Wno-unused-function -Wno-deprecated-declarations \
+  "$BIN/clang" -O2 -fno-objc-arc -Wall -Wno-unused-function -Wno-deprecated-declarations \
     -Wno-unguarded-availability-new -bundle \
     -framework Foundation -framework IOKit -framework Metal -framework IOSurface -lobjc \
     -o "$obj/OneiOSRadeonMetal" "$P/redwoodmetal.m"
@@ -184,7 +185,7 @@ plugin() {
   "$BIN/clang" -O2 -fno-objc-arc -framework Foundation -framework IOKit -framework Metal -framework MetalFX -lobjc \
     -o "$OUT/metal_caps" "$P/metal_caps.m"
   "$ONEIOS_TOOL" ios sign "$OUT/metal_caps"
-  "$ONEIOS_TOOL" ios macho-check --arch arm64 --tbd "$IOS_TBD" --local "$bundle/libOneiOSRadeonAir.dylib" \
+  "$ONEIOS_TOOL" ios macho-check --arch "$IOS_ARCH" --tbd "$IOS_TBD" --local "$bundle/libOneiOSRadeonAir.dylib" \
     "$bundle/OneiOSRadeonMetal" "$bundle/libOneiOSRadeonAir.dylib" | tee "$OUT/OneiOSRadeonMetal.check.txt"
   say "bundle $bundle (libOneiOSRadeonAir.dylib from $mesa_build)"
   addon
@@ -195,7 +196,7 @@ addon() {
   [ -f "$bundle/OneiOSRadeonMetal" ] || { echo "metal-amd: no $bundle: build.sh plugin first" >&2; exit 1; }
   . "$ROOT/scripts/lib/oneios-tool.sh"
   oneios_tool "$ROOT"
-  if [ -f "$gl/OneiOSRadeonGL" ]; then
+  if [ "$(cat "$bundle/oneios-target")" = 'iPhone10,3 20F66' ] && [ -f "$gl/OneiOSRadeonGL" ]; then
     # the A56's OpenGL ES beside it (userland/metal-amd/gl, the guest Mesa stage's hook): xnuhost then turns GL on
     "$ONEIOS_TOOL" ios gpuaddon "$bundle" "$OUT/OneiOSRadeonMetal.gpuaddon" --gl "$gl"
   else

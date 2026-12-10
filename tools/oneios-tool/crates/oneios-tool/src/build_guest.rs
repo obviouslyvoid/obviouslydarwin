@@ -48,6 +48,14 @@ impl Build {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum RadeonBuild {
+    #[value(name = "20F66")]
+    A56,
+    #[value(name = "24B156")]
+    S25Fe,
+}
+
 #[derive(Args)]
 struct GuestOutput {
     /// Target iPhone18,2 firmware build.
@@ -144,8 +152,10 @@ enum Action {
     All(AllOutput),
     /// Build the Metal bundle with the metal2vulkan-rt bridge (default).
     Metal(MetalOutput),
-    /// Build and verify the experimental Xclipse Radeon Metal and GL kit for iOS 16.5 (20F66).
+    /// Build the Xclipse Radeon kit. The iOS 27 candidate contains Metal and the transport probe.
     Radeon {
+        #[arg(long, value_enum, default_value = "20F66")]
+        build: RadeonBuild,
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -182,8 +192,8 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
 }
 
 fn execute(root: &Path, action: Action) -> Result<()> {
-    if let Action::Radeon { out } = &action {
-        return build_radeon(root, out.as_deref());
+    if let Action::Radeon { build, out } = &action {
+        return build_radeon(root, *build, out.as_deref());
     }
     if let Action::MetalRt(options) = &action {
         return metal_build::run_rt(root, options.action, options.work.clone(), options.out.clone());
@@ -325,34 +335,49 @@ fn check_metal_target(bundle: &Path, build: Build, runtime: &str) -> Result<()> 
     Ok(())
 }
 
-fn build_radeon(root: &Path, out: Option<&Path>) -> Result<()> {
-    let out = out.map_or_else(|| root.join("out/metal-amd"), |p| root.join(p));
+fn build_radeon(root: &Path, build: RadeonBuild, out: Option<&Path>) -> Result<()> {
+    let (build_id, target, default_out) = match build {
+        RadeonBuild::A56 => ("20F66", "iPhone10,3 20F66", "out/metal-amd"),
+        RadeonBuild::S25Fe => ("24B156", "iPhone18,2 24B156", "out/metal-amd-24B156"),
+    };
+    let out = root.join(out.unwrap_or_else(|| Path::new(default_out)));
     let tool = std::env::current_exe()?;
     for (script, step, build) in [
         ("userland/metal-amd/build.sh", "all", None),
         ("userland/metal-amd/air/build.sh", "plugin", Some(out.join("build-ios"))),
     ] {
         let mut command = Command::new(root.join(script));
-        command.current_dir(root).env("METAL_AMD_OUT", &out).env("ONEIOS_TOOL", &tool).arg(step);
+        command
+            .current_dir(root)
+            .env("ONEIOS_RADEON_BUILD", build_id)
+            .env("METAL_AMD_OUT", &out)
+            .env("ONEIOS_TOOL", &tool)
+            .arg(step);
         if let Some(build) = build {
             command.arg(build);
         }
         checked(&mut command, script)?;
     }
-    for (bundle, files) in [
-        ("OneiOSRadeonMetal.bundle", &["OneiOSRadeonMetal", "libOneiOSRadeonAir.dylib"][..]),
-        ("gl/OneiOSRadeonGL.bundle", &["OneiOSRadeonGL"][..]),
-    ] {
-        let bundle = out.join(bundle);
-        if fs::read_to_string(bundle.join("oneios-target"))?.trim() != "iPhone10,3 20F66" {
-            return Err(format!("{} targets the wrong iOS build", bundle.display()).into());
-        }
-        for file in files {
-            require_radeon_member(&bundle.join(file))?;
-        }
+    require_radeon_bundle(
+        &out.join("OneiOSRadeonMetal.bundle"),
+        target,
+        &["OneiOSRadeonMetal", "libOneiOSRadeonAir.dylib"],
+    )?;
+    if matches!(build, RadeonBuild::A56) {
+        require_radeon_bundle(&out.join("gl/OneiOSRadeonGL.bundle"), target, &["OneiOSRadeonGL"])?;
     }
-    for member in ["OneiOSRadeonMetal.gpuaddon", "ios/liboneios_radeonsi.dylib"] {
+    for member in ["OneiOSRadeonMetal.gpuaddon", "ios/liboneios_radeonsi.dylib", "ios/oneios-amdgpu-probe"] {
         require_radeon_member(&out.join(member))?;
+    }
+    Ok(())
+}
+
+fn require_radeon_bundle(bundle: &Path, target: &str, files: &[&str]) -> Result<()> {
+    if fs::read_to_string(bundle.join("oneios-target"))?.trim() != target {
+        return Err(format!("{} targets the wrong iOS build", bundle.display()).into());
+    }
+    for file in files {
+        require_radeon_member(&bundle.join(file))?;
     }
     Ok(())
 }

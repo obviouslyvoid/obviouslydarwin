@@ -566,6 +566,26 @@ main(void)
       check(k.closed, "GFX 11.4 screen destroy closes the vdrm connection");
    }
 
+   /* S25 FE: only the Xclipse 940 identity can use DRM 3.42 over virtio. */
+   struct host_profile s25_fe = a56_profile();
+   s25_fe.drm_minor = 42;
+   s25_fe.external_rev = 0x02600200;
+   s25_fe.gfx_major = 10;
+   s25_fe.marketing_name = "Samsung Xclipse 940 (73a0)";
+   reset_host(s25_fe);
+   screen = oneios_radeonsi_screen_create(why, sizeof(why));
+   check(screen != NULL, "S25 FE Xclipse 940 (GFX 10.0, DRM 3.42.0) initializes (why=\"%s\")", why);
+   if (screen)
+      screen->destroy(screen);
+
+   struct host_profile a56_342 = a56_profile();
+   a56_342.drm_minor = 42;
+   reset_host(a56_342);
+   screen = oneios_radeonsi_screen_create(why, sizeof(why));
+   check(screen == NULL, "DRM 3.42.0 is still rejected for an Xclipse 540 sharing the device ID");
+   if (screen)
+      screen->destroy(screen);
+
    /* 3. DRM 3.40.0 is rejected and the Darwin constructor reports the failure. */
    struct host_profile old_drm = a56_profile();
    old_drm.drm_minor = 40;

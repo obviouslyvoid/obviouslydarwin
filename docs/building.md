@@ -9,7 +9,7 @@ inside the command (`scripts/bg.sh x env VAR=1 cmd`).
 Nothing of Apple's is ever committed or released: the IPSW parts, the image set and `kernel.kc` stay in `inputs/`
 and `out/`.
 
-#Experimental iOS 16.5 Xclipse plug-ins build with `oneios-tool build guest radeon`.
+Experimental iOS 16.5 Xclipse plug-ins build with `oneios-tool build guest radeon`.
 Use `oneios-tool build all --with-radeon` to include the validated Radeon artifacts in a local
 runtime package; this does not change standard release defaults.
 
@@ -1645,6 +1645,15 @@ patches, linux and vdrm (51 of 51 checks) pass. Not run in iOS; nothing places t
 ([a56-gpu.md](devices/a56-gpu.md) section 3).
 
 ### The Galaxy A56's Metal plug-in (iOS 16.5, `userland/metal-amd`)
+
+The same build entry point can build the experimental S25 FE Metal bundle and AMDGPU probe for iOS 27.2.1.
+Use an absolute path for `IOS_TBD` and generate those stubs from the `24B156` SystemOS shared cache.
+This arm64e target skips the build-specific A56 OpenGL ES plug-in.
+
+```sh
+IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --build 24B156
+# out/metal-amd-24B156/OneiOSRadeonMetal.gpuaddon and out/metal-amd-24B156/ios/oneios-amdgpu-probe
+```
 
 Jesvi-iOS's AIR Metal layer on Mesa Gallium, for the A56's radeonsi ([a56-gpu.md](devices/a56-gpu.md) section 4). On the
 build laptop, each step in tmux (`scripts/bg.sh NAME ...`):

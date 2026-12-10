@@ -51,6 +51,8 @@ not installed, and checks the result against the SHA-256 the kernel profile pins
 Experimental iOS 16.5 Xclipse plug-ins build with `oneios-tool build guest radeon`.
 Use `oneios-tool build all --with-radeon` to include the validated Radeon artifacts in a local
 runtime package; this does not change standard release defaults.
+Use `oneios-tool build guest radeon --build 24B156` for the experimental iOS 27.2.1 Metal bundle and
+AMDGPU probe, with `IOS_TBD` pointing to the `24B156` stubs.
 
 ## Build and tests
 

@@ -2,9 +2,10 @@
 
 > **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](devices/a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](devices/a55.md)).
 
-The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. Its render node answers the AMDGPU capset
-queries, but its DRM 3.42 is below the A56 Mesa port's 3.49 minimum for virtio. The staging image has no
-iOS 27 Radeon Metal add-on. See [s25-fe.md](devices/s25-fe.md) for the measured values.
+The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. AMDGPU submissions and virtio fence completion
+passed with system DMA-heap buffers. The experimental Mesa candidate accepts DRM 3.42 for that hardware
+identity and initializes its address library using the Xclipse 940's GFX10.3 address rules. Guest rendering
+requires validation of the Xclipse register and shader paths. See [s25-fe.md](devices/s25-fe.md).
 
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host

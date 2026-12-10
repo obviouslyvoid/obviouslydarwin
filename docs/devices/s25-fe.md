@@ -76,15 +76,20 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
   DRM driver `amdgpu` 3.42.0, family 147, device `0x73a0`, external revision `0x02600200`, GFX version 10.0
   as reported by the driver, `GB_ADDR_CONFIG=0x142`, and seven rings. The kernel's `gpu_model` names Xclipse 940.
   The A56 reuses device ID `0x73a0` with a different external revision.
-- `[F]` The A56 radeonsi patch requires at least DRM 3.49 for a virtio device. Its address-library path also
-  maps Xclipse to a Radeon family using the external revision, which is outside the mapped family's known
-  revision range on this host. The Xclipse 940 Mesa path requires validation against the host's actual ioctls and
-  address configuration before use. iOS 27 requires its own Metal bundle and a compatible compositor path.
+- `[F]` The on-phone AMDGPU self-test passed using `gpuctl amdgpu /dev/dri/renderD128 --heap` while One UI was
+  running. It imported and mapped a system DMA-heap buffer, submitted a GFX no-op and waited for its completion.
+  The same submission through the native-context renderer reached the virtio fence callback in 426 µs.
+- Mesa patch `0008-amdgpu-xclipse940.patch` accepts DRM 3.42 for the measured Xclipse 940 identity over virtio and
+  maps its raw external revision to valid GFX10.3 address-library inputs. The [Xclipse RADV port](https://github.com/JimVulkan/radv-xclipse/tree/1fb017b)
+  also adjusts the register map, shader ISA and descriptors. Screen initialization and an empty command buffer
+  do not establish that radeonsi can draw with the correct registers or shader ISA.
+- The experimental `24B156` Radeon build uses the guest's own stubs and builds for arm64e. Its Metal bundle and
+  AMDGPU probe are for development. The A56's build-specific OpenGL ES plug-in is omitted. Accelerated iOS
+  composition still needs a compatible compositor path.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` 3D: whether this phone's `sgpu` has the A55's PRIME import fault with udmabufs ([a55.md](a55.md)); if so,
-  `ram-heap=1` applies.
+- `[U]` PRIME import from udmabuf is unverified. The system DMA heap is the tested transport on this phone.
 - Later: `/dev/kvm` works with root on this phone (the owner booted a Fedora 45 guest to a serial console), so the
   opt-in `vm-backend=kvm` path (`docs/gunyah.md`) is a candidate once hosted boots work. Not tried with XNU.
