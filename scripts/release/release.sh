@@ -64,7 +64,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
 REPO=akshaynexus/OneiOS
-FORK_REPO=akshaynexus/OneOS
+FORK_REPO=obviouslyvoid/obviouslydarwin  # the app lives in this repository, branch app (.gitmodules)
 KEYSTORE=$ROOT/secrets/oneios-debug.keystore
 die() { echo "release: $*" >&2; exit 1; }
 

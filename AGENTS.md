@@ -11,8 +11,10 @@ agents alike. `CLAUDE.md` is a symlink to this file: edit `AGENTS.md` only.
 - It is **a fork of OneiOS** (`akshaynexus/OneiOS`, MIT), built around the Snapdragon Galaxy S24 Ultra. The
   repository is `obviouslyvoid/obviouslydarwin`. The S25 FE's facts, status and open questions are in
   `docs/devices/s25-fe.md`.
-- The **OneOS app** (the Android app that downloads, stages and switches) is the `app/` submodule, a fork of
-  `akshaynexus/OneOS` (branch `oneios`), which is itself a fork of `fahadalijaved/OneOS`.
+- The **OneOS app** (the Android app that downloads, stages and switches) is the `app/` submodule. Its source lives
+  in this same repository, on branch `app` (`.gitmodules`), carrying the history of `akshaynexus/OneOS` (branch
+  `oneios`, itself a fork of `fahadalijaved/OneOS`). App changes are committed in `app/` and pushed to branch `app`;
+  the main branch then records the new `app/` commit. Do not create a separate GitHub repository for the app.
 
 ## The name
 
