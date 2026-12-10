@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Project Treble power management, cooling, and DVFS read-only discovery (`docs/treble.md`).
+//! Project Treble power management, cooling, and DVFS read-only discovery (`OneiOS docs/treble.md`).
 //!
 //! Strictly read-only: NEVER writes to sysfs and NEVER opens or touches `/sys/power` (the way back to One UI must
 //! always work; `AGENTS.md`). All probes accept a `root: &Path` so every parser and classifier runs in fast host

@@ -56,7 +56,7 @@ Only the sensors differ: the levels, the hysteresis, xnuhost's step and the load
 - Not registered, or no temperature at the open: `hw: thermal: treble: missing: ...; the bridge stays off`, or with
   `hw-backend-fallback=1` the Samsung files on Samsung hosts and multi-SoC `TrebleZones` (`hw::treble::classify_thermal_zone`,
   covering Qualcomm, Exynos, MediaTek, Google Tensor, and generic Linux thermal zones with kernel `trip_point_*` medians)
-  on non-Samsung hosts (`docs/treble.md`). A HAL that stops answering: one line, the readings unknown until it answers
+  on non-Samsung hosts (`OneiOS docs/treble.md`). A HAL that stops answering: one line, the readings unknown until it answers
   (each reading then counts as a missing file does).
 
 `thermalctl` (no argument) reads `ONEIOS_HW_BACKEND`, `ONEIOS_HW_BACKEND_THERMAL`, `ONEIOS_HW_FALLBACK` and prints

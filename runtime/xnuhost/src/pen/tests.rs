@@ -87,7 +87,7 @@ fn rank_of_a_device() {
 
 #[test]
 fn the_s26_ultras_pen() {
-    // The Galaxy S26 Ultra's S Pen (docs/devices/s26.md; YMGPwcca/OneiOS on its SM-S948B, port-sm8850-s26): sec_e-pen with key
+    // The Galaxy S26 Ultra's S Pen (OneiOS docs/s26.md; YMGPwcca/OneiOS on its SM-S948B, port-sm8850-s26): sec_e-pen with key
     // 0x140 (getevent calls it BTN_DIGI, the kernel's BTN_TOOL_PEN), tip and side button, x/y, pressure, distance, tilt.
     let (mut keys, mut abs) = ([0u8; 96], [0u8; 8]);
     for k in [0x140, 0x14a, 0x14b] {

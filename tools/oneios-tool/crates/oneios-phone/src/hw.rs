@@ -47,7 +47,7 @@ getprop | grep -i -E 'hypervisor|virtualization|gunyah|avf'; pm list features 2>
     // given 20 s: `vm info` waited on a pipe for ever on 2026-11-20 when it had the script's stdin (now /dev/null)
     ("avf.txt", "timeout 20 /apex/com.android.virt/bin/vm info; timeout 20 /apex/com.android.virt/bin/crosvm version; \
 timeout 20 /apex/com.android.virt/bin/crosvm run --help"),
-    // Project Treble discovery (docs/treble.md): VINTF manifests, GPU/DRM/DMA-buf/backlight nodes by exact named paths
+    // Project Treble discovery (https://github.com/akshaynexus/OneiOS/blob/main/docs/treble.md): VINTF manifests, GPU/DRM/DMA-buf/backlight nodes by exact named paths
     // only (never globbed or walked over /sys).
     ("treble.txt", "for f in /vendor/etc/vintf/manifest.xml /odm/etc/vintf/manifest.xml; do \
 if [ -r \"$f\" ]; then echo \"--- $f ---\"; cat \"$f\"; fi; done; \

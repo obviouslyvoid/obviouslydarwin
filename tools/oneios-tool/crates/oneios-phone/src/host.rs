@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(name(&facts("SM-S921B", "e1s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("SM-S926B", "e2s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("", "", "erd9945", "s5e9945")), "unknown");
-        // The Galaxy Z Flip6 (docs/devices/flip6.md): SM-F741, b6q, SM8650, pineapple — by model, codename, SoC and platform.
+        // The Galaxy Z Flip6 (https://github.com/akshaynexus/OneiOS/blob/main/docs/flip6.md): SM-F741, b6q, SM8650, pineapple — by model, codename, SoC and platform.
         assert_eq!(name(&facts("SM-F741B", "b6q", "pineapple", "SM8650")), "galaxy-flip6");
         assert_eq!(name(&facts("", "b6q", "", "")), "galaxy-flip6");
         // The Galaxy S23 (issue #111): SM-S911, dm1q, SM8550, kalama — by model, codename, SoC and platform.

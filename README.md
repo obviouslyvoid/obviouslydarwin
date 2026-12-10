@@ -18,10 +18,10 @@ work, credits and licenses.
 | OneOS app offers iOS on the S25 FE | Works: the "iOS 27 (obviouslydarwin)" card on an SM-S731B |
 | Runtime release | `v0.1.73` on this repository; the app installs it with "Get the runtime" |
 | iOS 27.2.1 image | Made on the phone by the app (24B156) |
-| Boot (2D, CPU-composited) | First frame verified on SM-S731B; multi-second Android display stalls |
+| Boot (2D, CPU-composited) | Works: lock screen on SM-S731B; posts in under 4 ms since the CFMS stand-in |
 | Touch, side buttons, audio, battery | Activity verified in the session logs |
 | Return to One UI | In-place return verified by request; temporary root survived |
-| GPU acceleration (Xclipse 940) | In progress; host capset queries work |
+| GPU acceleration (Xclipse 940) | In progress: AMDGPU transport and guest self-test pass; no Metal renderer yet |
 
 The device page, [docs/devices/s25-fe.md](docs/devices/s25-fe.md), has the measured facts, the chosen defaults and
 the open questions.
@@ -97,17 +97,17 @@ Tools, phone paths and protocol names keep OneiOS's `oneios` prefix (`oneios-too
 
 ## Other devices
 
-obviouslydarwin keeps OneiOS's profiles for other phones. They behave as in OneiOS and are not tested here.
+obviouslydarwin supports the Galaxy S25 FE only. The other phones' host rows stay in the code so that OneiOS's
+changes merge cleanly; they behave as in OneiOS and are not tested here. Their documentation is upstream:
+[OneiOS docs](https://github.com/akshaynexus/OneiOS/tree/main/docs).
 
-| Device | Page |
+This repository keeps the pages of three other phones because the S25 FE work uses them:
+
+| Device | Why it is here |
 |---|---|
-| Galaxy S24 Ultra (`SM-S928B`, Snapdragon), OneiOS's main device | [hardware.md](docs/hardware.md), [s24u-firmware-mining.md](docs/devices/s24u-firmware-mining.md) |
-| Galaxy S25, S25+, S25 Ultra (Snapdragon) | [s25.md](docs/devices/s25.md) |
-| Galaxy S26, S26 Ultra | [s26.md](docs/devices/s26.md) |
-| Galaxy S23, S22+ (Snapdragon) | [s23.md](docs/devices/s23.md), [s22.md](docs/devices/s22.md) |
-| Galaxy A55, A56 (Exynos, iOS 16.5) | [a55.md](docs/devices/a55.md), [a56.md](docs/devices/a56.md) |
-| Galaxy Z Flip6 | [flip6.md](docs/devices/flip6.md) |
-| Xiaomi Mi A3 (Treble) | [laurel-sprout.md](docs/devices/laurel-sprout.md) |
+| Galaxy S24 Ultra (Snapdragon), OneiOS's main device | The reference for the runtime's defaults: [hardware.md](docs/hardware.md), [s24u-firmware-mining.md](docs/devices/s24u-firmware-mining.md), [performance](docs/devices/s24-ultra-performance-validation.md), [display and thermals](docs/devices/s24-fps-heat-camera.md) |
+| Galaxy A55, A56 (Exynos, Xclipse 530 / 540) | The other Xclipse GPUs; a contributor reports the A55 reaching the UI with Metal over Vulkan: [a55.md](docs/devices/a55.md), [a56.md](docs/devices/a56.md), [a56-gpu.md](docs/devices/a56-gpu.md) |
+| Galaxy S25 (Snapdragon) | The same generation of Samsung services and display stack: [s25.md](docs/devices/s25.md) |
 
 To port another phone, start with the [device porting guide](docs/porting.md).
 

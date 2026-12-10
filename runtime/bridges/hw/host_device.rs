@@ -84,7 +84,7 @@ const NONE: &[&str] = &[];
 //     explicit session-mode=hosted still opts out cleanly, and non-matching/unknown/Treble/Exynos rows keep hosted;
 //   - a value the docs mark unverified on that phone is not set (today's default is the conservative one) and is said
 //     here. Marks as in docs/devices/s25.md: [F] read from the source named, [I] inferred, [U] unknown until a phone shows it.
-// Match strings: the model prefixes and codenames are the phone gates' (scripts/port/verify-host.sh, docs/devices/a56-oneos-fork.md);
+// Match strings: the model prefixes and codenames are the phone gates' (scripts/port/verify-host.sh, OneiOS docs/a56-oneos-fork.md);
 // a SoC or platform match alone means "this SoC's entry" (the S24 and S24+ on SM8650 get the S24 Ultra's: pen=auto finds no pen there).
 static TABLE: [HostDevice; 14] = [
     // The home device. [F] SM-S928*, e3q, SM8650 (verify-host.sh, the OneOS fork's gate); platform pineapple [F] (the
@@ -310,7 +310,7 @@ static TABLE: [HostDevice; 14] = [
         ],
         takeover: true,
     },
-    // docs/devices/s26.md, profiles/host-galaxy-s26-ultra-sm8850.toml, the port-sm8850 commits. [F] SM-S948B, m3q, SM8850, platform
+    // OneiOS docs/s26.md, profiles/host-galaxy-s26-ultra-sm8850.toml, the port-sm8850 commits. [F] SM-S948B, m3q, SM8850, platform
     // canoe (YMGPwcca/OneiOS: the fork's SM-S948B, S948BXXS4BZIG, measured 2026-11-16; port-sm8850-s26, 2026-11-23).
     // ONEIOS_BRIGHT_MAX=2300 [F]: the fork's phone with One UI in control, screen_brightness 255 (One UI's manual top)
     // wrote 2300 to panel0-backlight, whose max_brightness is 12750 (brightness's test_sm8850_manual_brightness_cap).
@@ -437,7 +437,7 @@ static TABLE: [HostDevice; 14] = [
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,
     },
-    // docs/devices/a56.md, profiles/ios-*-a56.toml, docs/devices/a56-oneos-fork.md. [F] SM-A566E, a56x, s5e8855 (the fork's gate:
+    // docs/devices/a56.md, profiles/ios-*-a56.toml, OneiOS docs/a56-oneos-fork.md. [F] SM-A566E, a56x, s5e8855 (the fork's gate:
     // ro.soc.model); platform s5e8855 [I]. gpu=auto (2026-11-24, docs/devices/a56-gpu.md 2; gpu=2d before): no KGSL (Xclipse 540
     // on amdgpu, /dev/dri/renderD128), so xnuhost takes its amdgpu renderer (gpu3d_amdgpu.rs) only when the kernel's
     // gpuaddon carries the A56's Metal plug-in (OneiOSRadeonMetal) and the renderer's self-test passes at the start;
@@ -517,7 +517,7 @@ static TABLE: [HostDevice; 14] = [
         env: NONE,
         takeover: false,
     },
-    // Xiaomi Mi A3 (laurel_sprout, SM6125 / Snapdragon 665 / Trinket; docs/devices/laurel-sprout.md,
+    // Xiaomi Mi A3 (laurel_sprout, SM6125 / Snapdragon 665 / Trinket; OneiOS docs/laurel-sprout.md,
     // profiles/host-xiaomi-mi-a3-sm6125.toml). [F] Mi A3, laurel_sprout, SM6125/Trinket, platform trinket
     // (akshaynexus/iOSPlus10 laurel-sprout b2ffcac): 4x Kryo 260 Gold (0x51AF8002) + 4x Kryo 260 Silver (0x51AF8014),
     // ARMv8.0 only (no PAC/LSE/RCpc), 6 GB RAM (MemTotal 5738336 kB), Adreno 610 v1 KGSL (0x06010000; downstream 4.14
@@ -565,7 +565,7 @@ static TABLE: [HostDevice; 14] = [
         env: &["ONEIOS_BRIGHT_MAX=2047"],
         takeover: false,
     },
-    // Galaxy Z Flip6, docs/devices/flip6.md, profiles/host-galaxy-flip6-sm8650.toml. [F] SM-F741*, b6q, SM8650,
+    // Galaxy Z Flip6, OneiOS docs/flip6.md, profiles/host-galaxy-flip6-sm8650.toml. [F] SM-F741*, b6q, SM8650,
     // platform pineapple (probe on the owner's SM-F741B, 2026-12-08: F741BXXU4EZJC, Android 17 One UI 9,
     // kernel 6.1.162-android14-11 — the same kernel build as the S24 Ultra's record; root KernelSU).
     // panel-fallback=1080x2640@120 [F]: the main panel (DRM DSI-1) is 1080x2640 command mode at
@@ -592,7 +592,7 @@ static TABLE: [HostDevice; 14] = [
         env: &["ONEIOS_CPU_FAST_FIRST=1", "ONEIOS_CPU_PIN_CORE_CTL=1"],
         takeover: false,
     },
-    // Galaxy S23 (base), docs/devices/s23.md, profiles/host-galaxy-s23-sm8550.toml. [F] SM-S911*, dm1q, SM8550, platform
+    // Galaxy S23 (base), OneiOS docs/s23.md, profiles/host-galaxy-s23-sm8550.toml. [F] SM-S911*, dm1q, SM8550, platform
     // kalama (OneiOS issue #111: SM-S911B, board kalama/SM8550, Android 17 One UI 9 S911BXXUAGZIF, kernel
     // 5.15.197-android13, root DirtyFrag). The S23 family's base (dm1q = S23, dm2q = S23+, dm3q = S23 Ultra; the
     // OneOS app's s-8550 profile is SM-S911/dm1q/SM8550, matching this row).

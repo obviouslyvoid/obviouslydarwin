@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Project Treble generic Linux input / evdev capability classifier (`docs/treble.md`).
+//! Project Treble generic Linux input / evdev capability classifier (`OneiOS docs/treble.md`).
 //!
 //! Strictly read-only: reads `/sys/class/input/event0..63/device/{name,properties,capabilities/*}` without opening or
 //! grabbing `/dev/input/event*`. Classifies devices purely by Linux capability bitmasks (never hardcoded vendor device

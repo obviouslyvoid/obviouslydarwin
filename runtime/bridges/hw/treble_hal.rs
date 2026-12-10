@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Project Treble full HAL readiness matrix and host HAL readiness verdict for booting iOS (`docs/treble.md`).
+//! Project Treble full HAL readiness matrix and host HAL readiness verdict for booting iOS (`OneiOS docs/treble.md`).
 //!
 //! Strictly read-only: inspects VINTF declarations alongside named `/dev`, `/vendor`, and `/system` paths under a
 //! caller-provided `root: &Path` so every matrix check runs in fast host unit tests without a phone or QEMU.

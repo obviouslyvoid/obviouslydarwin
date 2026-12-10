@@ -2930,7 +2930,7 @@ magic; `dtc -I dtb -O dts` decompiles it), `cmdline.txt`, `version.txt`, `cpuinf
 `drm.txt` (`/sys/class/drm/card0-DSI-1/{status,modes}`), `by-name.txt` (`ls -l /dev/block/by-name`), `props.txt`,
 `modules.txt` (`/proc/modules`), `hyp.txt` (`ls -lZ` of `/dev/gunyah`, `/dev/kvm`, `/dev/udmabuf` and AVF's
 `crosvm`, `vm`, `pvmfw.img` by name; the hypervisor's properties; the package manager's virtualization features),
-`avf.txt` (`vm info`, `crosvm version`, `crosvm run --help`: queries, no VM is made, 20 s each), `treble.txt` (Project Treble probe: named-file reads of `/vendor/etc/vintf/manifest.xml`, `/odm/etc/vintf/manifest.xml`, `/dev/kgsl-3d0`, `/dev/dri/renderD128..129`, `/dev/dri/card0..3`, `/dev/mali0`, `/dev/pvrsrvkm`, `/dev/udmabuf`, `/dev/dma_heap/system`, and named backlight/LED nodes; [docs/treble.md](../../docs/treble.md)) and `config.gz`
+`avf.txt` (`vm info`, `crosvm version`, `crosvm run --help`: queries, no VM is made, 20 s each), `treble.txt` (Project Treble probe: named-file reads of `/vendor/etc/vintf/manifest.xml`, `/odm/etc/vintf/manifest.xml`, `/dev/kgsl-3d0`, `/dev/dri/renderD128..129`, `/dev/dri/card0..3`, `/dev/mali0`, `/dev/pvrsrvkm`, `/dev/udmabuf`, `/dev/dma_heap/system`, and named backlight/LED nodes; [docs/treble.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/treble.md)) and `config.gz`
 (`/proc/config.gz`, also unpacked to `kernel.config`); `hw.txt` lists what came. One script for the texts (each after
 a `=== NAME` line, each in a subshell whose stdin is /dev/null: on the fork's phone `vm info` waited on the script's
 own stdin for ever), one `exec-out` per binary. Named files only (`hw::tests::the_script_reads_named_files_only`; 3
@@ -4202,7 +4202,7 @@ Not done: **a run on the phone** (as root under `serve`); the Mac (nothing was b
 ## a64: `arm64e` -> `arm64` (ARMv8.0) lowering for non-PAC Project Treble devices
 
 Crate `crates/oneios-a64` (ported from `akshaynexus/iOSPlus10` `tools/op10tool/src/`, branch `laurel-sprout`, MIT
-license; details in [docs/a64-lowering.md](../../docs/a64-lowering.md)). Rewrites `arm64e` Mach-O executables and split
+license; details in [docs/a64-lowering.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/a64-lowering.md)). Rewrites `arm64e` Mach-O executables and split
 dyld shared caches (PAC, LSE, RCpc, FP16 compare/immediate-move, DIT/SB, slide info v5 authenticated rebases, corecrypto
 FIPS HMACs, and code signatures) so they can run on non-PAC ARMv8.0–8.2 Project Treble devices while leaving Galaxy S24
 Ultra (`arm64e`) defaults completely untouched.
@@ -4231,9 +4231,9 @@ oneios-tool a64 preflight [--cache] DSC
   still never land on a Mach-O header page. Standalone Mach-O header pages (`--macho`) stay excluded. The report and
   stderr give `dyld-cache dylib header pages: N lowered past load commands, M load-command words skipped`. The `A64T`
   format is unchanged: an old table stays safe with the new xnuhost, but the table must be regenerated and re-staged to
-  lower LSE/FP16 sites on those pages. Commands are in [docs/devices/laurel-sprout.md](../../docs/devices/laurel-sprout.md) 7, last part.
+  lower LSE/FP16 sites on those pages. Commands are in [docs/devices/laurel-sprout.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/laurel-sprout.md) 7, last part.
 - **Status**: offline lowering is host-tested only; `--runtime-table` (`A64T` v1) is phone-booted on the Xiaomi Mi A3
-  (2026-11-30, [docs/devices/laurel-sprout.md](../../docs/devices/laurel-sprout.md) 7).
+  (2026-11-30, [docs/devices/laurel-sprout.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/laurel-sprout.md) 7).
 
 ## corefp: Apple Music's libCoreFP.so, and the FairPlay kit of an image (2026-12-03)
 

@@ -6,7 +6,7 @@
 # ro.product.model's prefix "SM-S911" (host-tested: tools/oneios-tool/crates/oneios-phone/src/host.rs, scripts/port/
 # verify-host.sh; the OneOS fork's OneiosTest, ProfilesTest, OneiosScriptTest).
 #
-# Marks as in docs/devices/s25.md and docs/devices/s23.md: [F] read on a phone or in a source, [I] inferred, [U] unknown until one runs.
+# Marks as in docs/devices/s25.md and OneiOS docs/s23.md: [F] read on a phone or in a source, [I] inferred, [U] unknown until one runs.
 
 [host]
 name = "galaxy-s23"

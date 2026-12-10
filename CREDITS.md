@@ -25,7 +25,7 @@ Author: **burugou05-wq**. Ported 2026-11-27 (`port/fork-survey-2026-11-27`), hos
 
 | Fork commit | What it did | Here |
 |---|---|---|
-| `e85405f1` "feat(s26): support Galaxy S26 base models, KernelSU --ro-bind, and README" | Galaxy S26 base models (`galaxy-s26` SM8850 `m1q` / `SC-51G` and `galaxy-s26-exynos` `m1s` / `s5e9965`), shared-model disambiguation, host profiles, `verify-host.sh`, SC-51G Oryon CPU test, `docs/devices/s26.md`, and `xnuhost --ro-bind` direct `mount(2)` remount helper for KernelSU BusyBox 1.36 | `runtime/xnuhost/src/session.rs`, `runtime/bridges/hw/host_device.rs`, `tools/oneios-tool/crates/oneios-phone/src/host.rs`, `profiles/host-galaxy-s26-*.toml`, `scripts/port/verify-host.sh`, `docs/devices/s26.md` |
+| `e85405f1` "feat(s26): support Galaxy S26 base models, KernelSU --ro-bind, and README" | Galaxy S26 base models (`galaxy-s26` SM8850 `m1q` / `SC-51G` and `galaxy-s26-exynos` `m1s` / `s5e9965`), shared-model disambiguation, host profiles, `verify-host.sh`, SC-51G Oryon CPU test, `OneiOS docs/s26.md`, and `xnuhost --ro-bind` direct `mount(2)` remount helper for KernelSU BusyBox 1.36 | `runtime/xnuhost/src/session.rs`, `runtime/bridges/hw/host_device.rs`, `tools/oneios-tool/crates/oneios-phone/src/host.rs`, `profiles/host-galaxy-s26-*.toml`, `scripts/port/verify-host.sh`, `OneiOS docs/s26.md` |
 
 ## NoNameBuilder/OneiOS
 

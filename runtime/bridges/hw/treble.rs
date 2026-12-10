@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Project Treble / GSI hardware discovery and vendor-neutral capability probing (`docs/treble.md`).
+//! Project Treble / GSI hardware discovery and vendor-neutral capability probing (`OneiOS docs/treble.md`).
 //!
 //! Strictly read-only: never writes to sysfs, never touches `/sys/power`, never grabs input devices, and never walks
 //! arbitrary `/sys` or `/proc` trees (sysfs/dev lookups use named paths or a single flat class folder for thermal

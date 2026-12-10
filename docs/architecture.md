@@ -65,7 +65,7 @@ the headers the hosted kernel and the guest drivers include (`runtime/xnuhost/in
 
 Each hardware bridge has two forms of its Linux or Android side, chosen at start by the setting `hw-backend`
 (`samsung`, the default, `treble`, or `auto`) and, per bridge, `hw-backend-<bridge>` (`docs/booter.md` 1,
-[treble.md](treble.md)):
+[treble.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/treble.md)):
 
 - **samsung**: today's paths on the Galaxy S24 Ultra (Samsung's nodes and device names), unchanged;
 - **treble**: the vendor-neutral interfaces of any Treble/GSI phone: VINTF manifest discovery (`hw/treble.rs`), the
@@ -81,7 +81,7 @@ and why) and builds its samsung or treble source behind the same API, so the bri
 know which one runs. A treble interface that is missing is one line (`hw::missing`); the bridge then stays off, or with
 `hw-backend-fallback=1` uses its fallback form. Touch and the side keys have one lookup for both (evdev by capabilities,
 never grabbed). The audit table of every path, and each bridge's status: [hardware.md](hardware.md) 7e; full Project
-Treble / GSI design and capability probe (`bridgectl treble`): [treble.md](treble.md).
+Treble / GSI design and capability probe (`bridgectl treble`): [treble.md](https://github.com/akshaynexus/OneiOS/blob/main/docs/treble.md).
 
 ## The host device table: one tree, many phones
 

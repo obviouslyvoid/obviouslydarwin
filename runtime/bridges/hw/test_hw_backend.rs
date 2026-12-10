@@ -186,7 +186,7 @@ fn host_device() {
          [ro.product.device]: [e3q]\n[ro.board.platform]: [pineapple]\n[ro.soc.model]: [SM8650]\n",
     );
     assert_eq!(detect(&p, &empty), ("galaxy-s24-ultra", "matched by ro.product.model=SM-S928W".to_owned()));
-    // The S26 Ultra by its codename and by its platform alone (docs/devices/s26.md: m3q, canoe [F]), as a ROM that renames it.
+    // The S26 Ultra by its codename and by its platform alone (OneiOS docs/s26.md: m3q, canoe [F]), as a ROM that renames it.
     let p = phone(&tmp, "s26u-rom", "Galaxy S26 Ultra", "m3q", "", "", "");
     assert_eq!(detect(&p, &empty), ("galaxy-s26-ultra", "matched by ro.product.device=m3q".to_owned()));
     let p = phone(&tmp, "s26u-board", "", "", "canoe", "", "");

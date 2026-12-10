@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! hw/: the hardware backends (`hw-backend=samsung|treble|auto`, `hw-backend-<bridge>`, `hw-backend-fallback`),
 //! Project Treble capability discovery ([`treble`]), and the host device (the table of known phones and its detection).
-//! docs/hardware.md 7e and 7h; docs/treble.md.
+//! docs/hardware.md 7e and 7h; OneiOS docs/treble.md.
 
 #[forbid(unsafe_code)]
 pub mod gunyah; // read-only Gunyah / crosvm hypervisor readiness probe
