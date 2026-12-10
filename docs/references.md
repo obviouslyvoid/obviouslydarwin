@@ -1,4 +1,4 @@
-# External references: kernels and drivers that fit OneiOS's hardware
+# External references: kernels and drivers that fit obviouslydarwin's hardware
 
 Survey date: 2026-11-10. Owner of this file: the references agent. Fetch the pinned repos with
 `scripts/setup/get-references.sh` (`-l` lists them and their state; `external/` is git-ignored).

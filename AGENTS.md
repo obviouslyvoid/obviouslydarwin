@@ -1,18 +1,28 @@
-# Rules for working on OneiOS (S25 FE fork)
+# Rules for working on obviouslydarwin
 
 Read this first, then `README.md` and the `docs/` pages for the area you work on. These rules apply to people and AI
 agents alike. `CLAUDE.md` is a symlink to this file: edit `AGENTS.md` only.
 
 ## What this repository is
 
-- **OneiOS** runs iOS 27 next to One UI on a rooted Samsung phone, without flashing: XNU runs as a Linux process
-  (`xnuhost`) on One UI's own kernel, and a hold of Volume Up + Volume Down returns to One UI in place.
-  `docs/architecture.md` explains the parts.
-- **This fork** (`obviouslyvoid/OneiOS`) ports it to the **Galaxy S25 FE** (`SM-S731B`, `r13s`, Exynos 2400e,
-  `s5e9945`, Xclipse 940). Upstream is `akshaynexus/OneiOS` (MIT), built around the Snapdragon Galaxy S24 Ultra.
-  The S25 FE's facts, status and open questions are in `docs/devices/s25-fe.md`.
+- **obviouslydarwin** runs iOS 27 next to One UI on the **Galaxy S25 FE** (`SM-S731B`, `r13s`, Exynos 2400e,
+  `s5e9945`, Xclipse 940), without flashing: XNU runs as a Linux process (`xnuhost`) on One UI's own kernel, and a
+  hold of Volume Up + Volume Down returns to One UI in place. `docs/architecture.md` explains the parts.
+- It is **a fork of OneiOS** (`akshaynexus/OneiOS`, MIT), built around the Snapdragon Galaxy S24 Ultra. The
+  repository is `obviouslyvoid/obviouslydarwin`. The S25 FE's facts, status and open questions are in
+  `docs/devices/s25-fe.md`.
 - The **OneOS app** (the Android app that downloads, stages and switches) is the `app/` submodule, a fork of
   `akshaynexus/OneOS` (branch `oneios`), which is itself a fork of `fahadalijaved/OneOS`.
+
+## The name
+
+- The project's name is **obviouslydarwin**, always lowercase, in everything a person reads: `README.md`, docs
+  titles, this file, the app's visible text, release titles.
+- Technical identifiers keep OneiOS's `oneios` prefix: `oneios-tool`, crate and binary names, `/data/local/tmp/oneios`,
+  `oneios-*` boot arguments, kernel patches (`oneios-hosted`), the runtime package, the app's package and class names.
+  They are an ABI shared by the runtime, the kernel and the app; renaming them breaks compatibility with OneiOS's
+  releases. Do not rename them.
+- "OneiOS" stays where it means the upstream project (credits, upstream links, upstream releases).
 
 ## Documentation
 
@@ -130,7 +140,7 @@ use git branches.
 
 ## Git
 
-- Remotes: `origin` is `obviouslyvoid/OneiOS`. Add upstream as `upstream`
+- Remotes: `origin` is `obviouslyvoid/obviouslydarwin`. Add upstream as `upstream`
   (`https://github.com/akshaynexus/OneiOS.git`) to pull its changes; merge them deliberately, never automatically.
 - Commit every logical change with a message saying what changed and why, and what was tested (host-tested or
   booted). Commit with explicit paths, never `git add -A`. Commit before moving or deleting tracked files.

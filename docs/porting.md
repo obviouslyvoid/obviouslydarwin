@@ -1,4 +1,4 @@
-# Port OneiOS to a new Android phone
+# Port obviouslydarwin to a new Android phone
 
 Start with a **hosted session**: iOS runs alongside Android, and you can test boot, graphics and input before changing who owns the phone's display and input. Adding a host-table row is not proof that the phone boots. Takeover and standalone Treble are separate milestones.
 

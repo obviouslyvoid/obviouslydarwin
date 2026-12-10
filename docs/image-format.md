@@ -1,4 +1,4 @@
-# The OneiOS image set (format 1)
+# The obviouslydarwin image set (format 1)
 
 Owner: image-build. Code: `profiles/`, `scripts/image/`, `tools/oneios-tool/crates/oneios-image{,build}/`. Tests: `cargo test -p oneios-image -p oneios-imagebuild -p oneios-tweaks` (section 9).
 
