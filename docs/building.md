@@ -1655,6 +1655,19 @@ IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --buil
 # out/metal-amd-24B156/OneiOSRadeonMetal.gpuaddon and out/metal-amd-24B156/ios/oneios-amdgpu-probe
 ```
 
+The tool runs `userland/metal-amd/build.sh` without showing its output; when it fails with only an exit status, run
+`ONEIOS_RADEON_BUILD=24B156 METAL_AMD_OUT=... IOS_TBD=... bash userland/metal-amd/build.sh all` to see why. On a
+Linux host the build also needs, besides `IOS_TBD`:
+
+- `IOS_SDK`: the iPhoneOS SDK folder, when it is not in `~/.config/swiftpm/swift-sdks/darwin.artifactbundle`.
+- `LD_LIBRARY_PATH` with `libdispatch.so` and `libBlocksRuntime.so`, which the cctools `ld` in `out/ios-toolchain`
+  links against (`ld -v` fails with "libBlocksRuntime.so: cannot open shared object file" without them).
+- `llvm-ar`, `llvm-nm`, `llvm-objdump`, `llvm-strip` on `PATH`.
+- `meson` (1.4 or newer) and a `python3` with `mako`, `pyyaml` and `packaging` first on `PATH`: Mesa looks up
+  `python3` by name, not the Python that runs meson.
+
+`--out DIR` rebuilds in place over an earlier output folder.
+
 Jesvi-iOS's AIR Metal layer on Mesa Gallium, for the A56's radeonsi ([a56-gpu.md](devices/a56-gpu.md) section 4). On the
 build laptop, each step in tmux (`scripts/bg.sh NAME ...`):
 

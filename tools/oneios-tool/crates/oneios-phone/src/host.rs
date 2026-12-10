@@ -382,6 +382,7 @@ pub const TABLE: &[HostDevice] = &[
             "hz=60",
             "return-graceful-ms=4000",
             "astc=0",
+            "ram-heap=1",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,

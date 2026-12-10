@@ -668,6 +668,10 @@ static TABLE: [HostDevice; 14] = [
     // return-graceful-ms=4000 and astc=0 as those rows. Haptics: sec_vibrator_inputff is an evdev force-feedback device
     // [F], so the default evdev search stays. ONEIOS_CPU_FAST_FIRST=1 [I]: the same A520/A720/X4 core kinds as the
     // S24 Ultra, whose A/B boot proved it; no Qualcomm core_ctl, so no PIN_CORE_CTL. Takeover stays false.
+    // ram-heap=1 [F] (2026-12-10), as the A55: importing a udmabuf into this phone's sgpu blocked in
+    // drm_gem_prime_fd_to_handle and the phone froze minutes later (sgpu calls dma_buf->ops->get_flags, which a udmabuf
+    // lacks). The guest's RAM is dma-bufs of /dev/dma_heap/system instead: GPU and CPU are coherent on them (gpuctl
+    // amdgpu --heap --coherence), and gpu=2d and gpu=3d sessions both reached the lock screen with it.
     HostDevice {
         name: "galaxy-s25-fe",
         label: "Galaxy S25 FE (SM-S731, Exynos 2400)",
@@ -684,6 +688,7 @@ static TABLE: [HostDevice; 14] = [
             "hz=60",
             "return-graceful-ms=4000",
             "astc=0",
+            "ram-heap=1",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,

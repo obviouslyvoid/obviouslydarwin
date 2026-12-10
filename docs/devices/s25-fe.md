@@ -39,6 +39,8 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 - `width=720`, `height=1560`, `scale=2`, `hz=60` `[I]`: the A55's and the Mi A3's guest frame (the Mi A3 booted iOS
   27 in 2D with it), scaled to the 1080x2340 panel. `panel-fallback=1080x2340@120` `[F]`.
 - `return-graceful-ms=4000`, `astc=0`: as the other 2D rows.
+- `ram-heap=1` `[F]`, as the A55: the guest's RAM is `/dev/dma_heap/system` dma-bufs, because a udmabuf import into
+  `sgpu` blocks and froze the phone (GPU bring-up below).
 - Haptics: the default evdev search, since `sec_vibrator_inputff` is a force-feedback device `[F]`.
 - `ONEIOS_CPU_FAST_FIRST=1` `[I]`: the same core kinds as the S24 Ultra, where an A/B boot proved it.
 - `takeover: false`.
@@ -94,8 +96,9 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   system DMA-heap memory, the memory of a `ram-heap=1` session: a GPU `WRITE_DATA` is visible to the CPU, and a
   CPU write is visible to a GPU `COPY_DATA`, with no `DMA_BUF_IOCTL_SYNC`. Cache maintenance is not what blank Metal
   frames need.
-- `[F]` udmabuf is unusable: importing a udmabuf into `sgpu` (`gpuctl amdgpu` without `--heap`) blocks forever in
-  `drm_gem_prime_fd_to_handle` (uninterruptible until a restart). Sessions use the DMA heap (`ram-heap=1`).
+- `[F]` udmabuf is unusable and dangerous: importing a udmabuf into `sgpu` (`gpuctl amdgpu` without `--heap`)
+  blocks forever in `drm_gem_prime_fd_to_handle`, and the phone froze some minutes later and had to be restarted
+  (2026-12-10). Never run `gpuctl amdgpu` without `--heap` on this phone. Sessions use the DMA heap (`ram-heap=1`).
 - The guest's Metal: Mesa patch `0008-amdgpu-xclipse940.patch` accepts DRM 3.42 for this GPU over virtio and gives
   the address library Van Gogh's GFX10.3 rules. An experimental `24B156` build of the Radeon Metal plug-in
   (`oneios-tool build guest radeon --build 24B156`) is not in releases.
