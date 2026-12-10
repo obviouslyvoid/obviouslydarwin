@@ -1234,7 +1234,7 @@ whole table; xnuhost's log has the line at its start. On another phone the defau
 `runtime/bridges/hw/host_device.rs` apply ([hardware.md](hardware.md) 7h); `--host-device none` (or
 `ONEIOS_HOST_DEVICE=none` for the ctl tools) runs today's defaults, `--host-device NAME` forces a row.
 
-For a new device, start with the [device porting guide](porting.md) and its Rust CLI hardware baseline.
+obviouslydarwin supports the S25 FE only; other phones are ported in OneiOS, with its [device porting guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/porting.md).
 The historical S25 capture below is supplemental, not the generic first step.
 
 **Galaxy S25 probe:** `tools/probe/s25-probe.sh` is a read-only script for the phone (root, One UI running): CPU,

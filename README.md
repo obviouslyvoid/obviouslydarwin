@@ -42,7 +42,7 @@ More: [architecture](docs/architecture.md), [runtime switches](docs/switches.md)
 
 ## Requirements
 
-- Galaxy S25 FE (`SM-S731B` / `r13s`, Exynos 2400). Other phones: see [other devices](#other-devices).
+- Galaxy S25 FE (`SM-S731B` / `r13s`, Exynos 2400). Other phones: use [OneiOS](https://github.com/akshaynexus/OneiOS).
 - Root with KernelSU on the running stock system. A locked bootloader is fine; temporary (jailbreak-mode) root works,
   but root has to be active whenever you switch.
 - About 36 GB free on the phone while the iOS image is built (about half of that afterwards), Wi-Fi, and a charger.
@@ -97,9 +97,10 @@ Tools, phone paths and protocol names keep OneiOS's `oneios` prefix (`oneios-too
 
 ## Other devices
 
-obviouslydarwin supports the Galaxy S25 FE only. The other phones' host rows stay in the code so that OneiOS's
-changes merge cleanly; they behave as in OneiOS and are not tested here. Their documentation is upstream:
-[OneiOS docs](https://github.com/akshaynexus/OneiOS/tree/main/docs).
+**obviouslydarwin is for the Galaxy S25 FE only.** For any other phone, use **[OneiOS](https://github.com/akshaynexus/OneiOS)**:
+its releases, its device pages and its porting guide. Ports and device requests for other phones belong there, not
+here. The other phones' host rows stay in this code only so that OneiOS's changes merge cleanly; they are not tested
+here.
 
 This repository keeps the pages of three other phones because the S25 FE work uses them:
 
@@ -108,8 +109,6 @@ This repository keeps the pages of three other phones because the S25 FE work us
 | Galaxy S24 Ultra (Snapdragon), OneiOS's main device | The reference for the runtime's defaults: [hardware.md](docs/hardware.md), [s24u-firmware-mining.md](docs/devices/s24u-firmware-mining.md), [performance](docs/devices/s24-ultra-performance-validation.md), [display and thermals](docs/devices/s24-fps-heat-camera.md) |
 | Galaxy A55, A56 (Exynos, Xclipse 530 / 540) | The other Xclipse GPUs; a contributor reports the A55 reaching the UI with Metal over Vulkan: [a55.md](docs/devices/a55.md), [a56.md](docs/devices/a56.md), [a56-gpu.md](docs/devices/a56-gpu.md) |
 | Galaxy S25 (Snapdragon) | The same generation of Samsung services and display stack: [s25.md](docs/devices/s25.md) |
-
-To port another phone, start with the [device porting guide](docs/porting.md).
 
 ## Credits
 

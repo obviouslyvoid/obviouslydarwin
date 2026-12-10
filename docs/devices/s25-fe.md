@@ -43,7 +43,7 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 - `ONEIOS_CPU_FAST_FIRST=1` `[I]`: the same core kinds as the S24 Ultra, where an A/B boot proved it.
 - `takeover: false`.
 
-An earlier unbooted S25 FE row is in the fork `i72882055-beep/OneiOS` (`d18be2a`, `docs/forks.md`); this row
+An earlier unbooted S25 FE row is in the fork `i72882055-beep/OneiOS` (`d18be2a`, `OneiOS docs/forks.md`); this row
 starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measured facts and the tighter match.
 
 ## Verified on the phone

@@ -1,5 +1,5 @@
 //! `oneios-tool phone hw [--out DIR]`: the phone's hardware as its running kernel was given it: the first facts of a new
-//! port (docs/forks.md "What a new port still needs", beside tools/probe/s25-probe.sh): its device tree, memory map,
+//! port (OneiOS docs/forks.md "What a new port still needs", beside tools/probe/s25-probe.sh): its device tree, memory map,
 //! interrupts, CPUs, panel modes, partitions and kernel configuration. Read only, nothing is written on the phone,
 //! refused during a session. From YumikoHayamato/OneiOS 9ff6bbd9 (run there on an SM-S938B on 2026-11-20).
 //!
