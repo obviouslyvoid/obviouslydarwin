@@ -426,7 +426,7 @@ class OneiosMakeImageTest {
         val same = Fake(listOf(withKernel), runtimes = listOf(OneiosMakeImage.Runtime.Same("0.1.12")))
         val s = flow2().run(same) as OneiosMakeImage.Outcome.Stopped
         assertEquals(OneiosMakeImage.STEP_RUNTIME to OneiosMakeImage.CODE_NO_BUILD_KERNEL, s.step to s.code)
-        assertTrue(s.text, s.text!!.contains("get the latest OneiOS runtime"))
+        assertTrue(s.text, s.text!!.contains("get the latest obviouslydarwin runtime"))
         assertTrue(s.text, s.text!!.contains("iOS 27.2.1 (24B156)"))
         assertEquals(listOf("status", "runtime 0.1.12"), same.asked)
         // A newer one without it either: refused after its status.
@@ -436,7 +436,7 @@ class OneiosMakeImageTest {
         assertEquals(listOf("status", "runtime 0.1.12", "status"), newerToo.asked)
         // In plain words, with the runtime as the fix.
         val m = com.fahadali.oneos.core.model.OneiosPlain.makeImage(s.step, s.end, s.code, s.text)
-        assertTrue(m.line, m.line.startsWith("Get the latest OneiOS runtime"))
+        assertTrue(m.line, m.line.startsWith("Get the latest obviouslydarwin runtime"))
         // iOS 27.0.1 never asks for it: the same runtime makes it as before.
         val today = Fake(listOf(withKernel), tools = listOf(withMake), makeImage = made)
         assertTrue(flow().run(today) is OneiosMakeImage.Outcome.Staged)

@@ -161,7 +161,7 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
         fun time(epochSeconds: Long): String = TIME.format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()))
 
         fun header(ctx: Context): List<String> = listOf(
-            "OneOS ${BuildConfig.VERSION_NAME}, iOS 27 (OneiOS) session logs",
+            "OneOS ${BuildConfig.VERSION_NAME}, iOS 27 (obviouslydarwin) session logs",
             "${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, ${Build.DISPLAY}",
             TIME.format(java.time.ZonedDateTime.now()),
         )
@@ -189,7 +189,7 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             OneiosLogsJob.buildIssueText(ctx, versions(ctx)) { res ->
                 res.onSuccess { text ->
                     val cm = ctx.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("OneiOS bug report", text))
+                    cm?.setPrimaryClip(ClipData.newPlainText("obviouslydarwin bug report", text))
                     Toast.makeText(ctx, R.string.oneios_logs_issue_copied, Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
                     Toast.makeText(ctx, ctx.getString(R.string.oneios_logs_share_failed, err.message ?: err.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -202,7 +202,7 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             val uri = FileProvider.getUriForFile(ctx, "${BuildConfig.APPLICATION_ID}.findings", shared.file)
             val send = Intent(Intent.ACTION_SEND).setType(shared.mime)
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "OneiOS: ${shared.subject}")
+                .putExtra(Intent.EXTRA_SUBJECT, "obviouslydarwin: ${shared.subject}")
                 .putExtra(Intent.EXTRA_TEXT, shared.text.take(20_000))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = ClipData.newRawUri(shared.file.name, uri)

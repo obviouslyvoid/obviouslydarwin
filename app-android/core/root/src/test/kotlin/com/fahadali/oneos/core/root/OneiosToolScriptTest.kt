@@ -146,7 +146,7 @@ class OneiosToolScriptTest {
     }
 
     private fun flowRuns3(f: Fake) {
-        assertEquals(OneiosToolSession.Start.Refused("OneiOS's root script is not in the stage, or it changed: set up again"), f.session("work").start())
+        assertEquals(OneiosToolSession.Start.Refused("obviouslydarwin's root script is not in the stage, or it changed: set up again"), f.session("work").start())
         f.runtime(withTool = false)
         assertEquals(OneiosToolSession.Start.Refused("this runtime has no bin/oneios-tool: get a newer runtime"), f.session("work").start())
         f.runtime()

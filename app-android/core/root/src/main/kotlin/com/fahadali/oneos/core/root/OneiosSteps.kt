@@ -17,7 +17,7 @@ import com.fahadali.oneos.core.model.OneiosToolFlow
 object OneiosSteps {
     /** The steps, by the docs' names; [about] is the one sentence a step shows while it is not done. */
     enum class Id(val title: String, val about: String) {
-        RUNTIME("Get the runtime", "Downloads OneiOS's runtime: xnuhost and its tools. A newer release is staged by itself."),
+        RUNTIME("Get the runtime", "Downloads obviouslydarwin's runtime: xnuhost and its tools. A newer release is staged by itself."),
         IMAGE("Make iOS image", "This phone downloads iOS from Apple and builds the iOS image set itself."),
         KERNEL("Update the kernel", "Builds kernel.kc from this runtime's XNU and puts it in the image; it runs by itself when one is due."),
     }

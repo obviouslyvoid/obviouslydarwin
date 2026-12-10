@@ -73,7 +73,7 @@ class OneiosToolTest {
     @Test
     fun linesThatAreNotTheToolsAreLeftToTheCaller() {
         assertNull(OneiosTool.parse("@@OK tool work"))
-        assertNull(OneiosTool.parse("@@REFUSED no OneiOS runtime is staged: oneios-tool comes with it"))
+        assertNull(OneiosTool.parse("@@REFUSED no obviouslydarwin runtime is staged: oneios-tool comes with it"))
         assertNull(OneiosTool.parse("""{"id":"1","cmd":"ping"}"""))
         assertNull(OneiosTool.parse("""{"ev":"ok", broken"""))
         assertNull(OneiosTool.parse(""))

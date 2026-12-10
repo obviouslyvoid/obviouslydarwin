@@ -105,7 +105,7 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
             return false
         }
         if (a == null) {
-            update(state.copy(problem = "OneiOS is not set up on this phone.", lastOp = op, lastOk = false))
+            update(state.copy(problem = "obviouslydarwin is not set up on this phone.", lastOp = op, lastOk = false))
             return false
         }
         val r = OneiosConf.Reply.parse(a.lines)

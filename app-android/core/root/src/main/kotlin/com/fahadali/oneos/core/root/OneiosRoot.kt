@@ -329,7 +329,7 @@ case "$1" in
         fi
         ;;
     *)
-        echo "@@REFUSED OneiOS's root script is not in the stage, or it changed: set up again"
+        echo "@@REFUSED obviouslydarwin's root script is not in the stage, or it changed: set up again"
         exit 2
         ;;
 esac

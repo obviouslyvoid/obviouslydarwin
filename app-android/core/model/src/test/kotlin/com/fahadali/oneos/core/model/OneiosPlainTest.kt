@@ -25,9 +25,9 @@ class OneiosPlainTest {
     @Test
     fun notSetUpIsTheNextStepNotAFault() {
         for (p in listOf(
-            "OneiOS is not set up on this phone yet",
-            "OneiOS is not set up on this phone (/data/local/tmp/oneios is missing)",
-            "no OneiOS runtime is staged: xnuhost, the program that runs iOS, comes with it (download or import the runtime in the OneOS app)",
+            "obviouslydarwin is not set up on this phone yet",
+            "obviouslydarwin is not set up on this phone (/data/local/tmp/oneios is missing)",
+            "no obviouslydarwin runtime is staged: xnuhost, the program that runs iOS, comes with it (download or import the runtime in the OneOS app)",
         )) {
             val m = of(p)
             assertEquals(p, OneiosFix.GET_RUNTIME, m.fix)
@@ -35,7 +35,7 @@ class OneiosPlainTest {
             assertTrue(m.isNextStep)
             assertPlain(m)
         }
-        val image = of("no iOS image set is staged: import the one you built with OneiOS's scripts in the OneOS app")
+        val image = of("no iOS image set is staged: import the one you built with obviouslydarwin's scripts in the OneOS app")
         assertEquals(OneiosFix.IMPORT_IMAGE, image.fix)
         assertEquals(OneiosPart.IMAGE, image.part)
         assertTrue(image.isNextStep)
@@ -66,7 +66,7 @@ class OneiosPlainTest {
         assertEquals(OneiosPart.PHONE, of("no busybox at the root manager's paths").part)
         assertEquals(OneiosPart.SWITCH, of("no busybox at the root manager's paths (/data/adb/ksu/bin, /data/adb/ap/bin, /data/adb/magisk)").part)
         // The runtime, then the image set.
-        assertEquals(OneiosPart.RUNTIME, of("the runtime 0.1.6 carries a placeholder instead of xnuhost (OneiOS has not built xnuhost yet): it cannot start iOS").part)
+        assertEquals(OneiosPart.RUNTIME, of("the runtime 0.1.6 carries a placeholder instead of xnuhost (obviouslydarwin has not built xnuhost yet): it cannot start iOS").part)
         assertEquals(OneiosPart.RUNTIME, of("runtime/bin/xnuhost does not match its SHA-256: stage the runtime again").part)
         assertEquals(OneiosPart.IMAGE, of("image/os.img changed since it was staged: stage the image again").part)
         assertEquals(OneiosPart.IMAGE, of("the image set is format 2, the runtime 0.1.6 boots format(s) 1: build the image again or take a matching runtime").part)
@@ -109,12 +109,12 @@ class OneiosPlainTest {
         assertEquals(OneiosFix.IMPORT_IMAGE, damaged.fix)
         assertEquals(OneiosPart.IMAGE, damaged.part)
         val runtime = of("oneios-runtime-0.1.6-arm64.tar.zst did not arrive intact (size or SHA-256 differs). Try again.", OneiosKind.RUNTIME)
-        assertEquals("The OneiOS runtime is damaged", runtime.title)
+        assertEquals("The obviouslydarwin runtime is damaged", runtime.title)
         assertEquals(OneiosFix.GET_RUNTIME, runtime.fix)
         // "manifest.json was not received" is an import that stopped, not a file that is no image set.
         assertEquals("The import didn't finish", of("manifest.json was not received", OneiosKind.IMAGE).title)
         assertEquals("This isn't an iOS image set", of("no manifest.json in this file: it is not a iOS image set", OneiosKind.IMAGE).title)
-        assertEquals("This isn't a OneiOS runtime", of("This file is not a .tar.zst OneiOS runtime: bad magic", OneiosKind.RUNTIME).title)
+        assertEquals("This isn't a obviouslydarwin runtime", of("This file is not a .tar.zst obviouslydarwin runtime: bad magic", OneiosKind.RUNTIME).title)
         assertEquals(OneiosFix.IMPORT_RUNTIME, of("the picked file cannot be opened", OneiosKind.RUNTIME).fix)
         val stopped = of("stopped", OneiosKind.IMAGE)
         assertEquals("Stopped", stopped.title)
@@ -135,10 +135,10 @@ class OneiosPlainTest {
 
     @Test
     fun theAppsOwnAndRootsFailures() {
-        assertEquals("This copy of OneOS is damaged", of("the OneiOS root script in the app is not the pinned one").title)
+        assertEquals("This copy of OneOS is damaged", of("the obviouslydarwin root script in the app is not the pinned one").title)
         assertEquals("Allow root access", of("root did not answer in time").title)
         assertEquals("Allow root access", of("su could not be started: No such file").title)
-        assertEquals("Tick both boxes first", of("Tick the box first: iOS 27 (OneiOS) is experimental.").title)
+        assertEquals("Tick both boxes first", of("Tick the box first: iOS 27 (obviouslydarwin) is experimental.").title)
         assertEquals("Root couldn't write the files", of("failed: could not make the stage", OneiosKind.IMAGE).title)
         assertEquals(OneiosFix.CHECK_AGAIN, of("the preflight gave no answer: restart the phone").fix)
         assertEquals("The last check gave no answer", of("the preflight gave no answer: restart the phone").title)
@@ -231,10 +231,10 @@ class OneiosPlainTest {
     fun iOs272sRefusalsArePlain() {
         val noKernel = OneiosPlain.makeImage(OneiosMakeImageSteps.RUNTIME, OneiosToolFlow.End.REFUSED, OneiosMakeImageSteps.NO_BUILD_KERNEL, "x")
         assertEquals("This runtime has no kernel for this iOS", noKernel.title)
-        assertTrue(noKernel.line, noKernel.line.startsWith("Get the latest OneiOS runtime"))
+        assertTrue(noKernel.line, noKernel.line.startsWith("Get the latest obviouslydarwin runtime"))
         val noKb = OneiosPlain.makeImage(OneiosMakeImageSteps.RUNTIME, OneiosToolFlow.End.REFUSED, OneiosMakeImageSteps.NO_KB, "x")
         assertEquals("This runtime has no pairing files for this iOS", noKb.title)
-        assertTrue(noKb.line, noKb.line.contains("latest OneiOS runtime"))
+        assertTrue(noKb.line, noKb.line.contains("latest obviouslydarwin runtime"))
     }
 
     /**
@@ -294,11 +294,11 @@ class OneiosPlainTest {
         assertTrue("interrupted" in mk("make-image", OneiosToolFlow.End.LOST, null, "the tool ended").title)
         assertEquals("The kernel didn't pass its checks", mk("make-image", OneiosToolFlow.End.REFUSED, "audit").title)
         assertEquals("A file of the build is missing", mk("make-image", OneiosToolFlow.End.REFUSED, "not-found", "the kernel's inputs are missing: kb/stubs.json").title)
-        assertEquals("Couldn't get the OneiOS runtime", mk("runtime", OneiosToolFlow.End.FAILED, null, "No connection to GitHub").title)
+        assertEquals("Couldn't get the obviouslydarwin runtime", mk("runtime", OneiosToolFlow.End.FAILED, null, "No connection to GitHub").title)
         assertEquals(OneiosPart.IMAGE, room.part)
         // The image step's button and its words: Make iOS image, on this phone.
         assertEquals("Get the iOS image", OneiosPlain.label(OneiosFix.IMPORT_IMAGE))
-        val noImage = of("no iOS image set is staged: import the one you built with OneiOS's scripts in the OneOS app")
+        val noImage = of("no iOS image set is staged: import the one you built with obviouslydarwin's scripts in the OneOS app")
         assertTrue(noImage.line, "PC" !in noImage.line && "this phone" in noImage.line.lowercase())
 
         // Root's words of a kernel that is not ready point at the Update button, not at a PC.
@@ -335,7 +335,7 @@ class OneiosPlainTest {
             "this runtime has no bin/oneios-tool: get a newer runtime",
         )) {
             val m = of(p)
-            assertEquals(p, "Get a newer OneiOS runtime", m.title)
+            assertEquals(p, "Get a newer obviouslydarwin runtime", m.title)
             assertEquals(p, OneiosFix.GET_RUNTIME, m.fix)
             assertEquals(p, OneiosPart.RUNTIME, m.part)
             assertPlain(m)

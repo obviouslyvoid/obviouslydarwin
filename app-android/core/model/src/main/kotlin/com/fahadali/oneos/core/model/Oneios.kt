@@ -21,7 +21,7 @@ object OneiosSystem {
     const val ID = "oneios-ios27"
 
     /** The system's name on its card and in every text about it. */
-    const val NAME = "iOS 27 (OneiOS)"
+    const val NAME = "iOS 27 (obviouslydarwin)"
     const val SHORT_NAME = "iOS 27"
 
     /**
@@ -41,9 +41,9 @@ object OneiosSystem {
         imageVersion?.trim()?.takeIf { it.isNotEmpty() }?.substringBefore('.')?.let { it == "27" } ?: true
 
     /** [shortName] with "(OneiOS)", as [NAME]. */
-    fun name(imageVersion: String?): String = "${shortName(imageVersion)} (OneiOS)"
+    fun name(imageVersion: String?): String = "${shortName(imageVersion)} (obviouslydarwin)"
 
-    const val BLURB = "Apple's iOS 27 on this phone's own kernel, run by OneiOS's xnuhost. " +
+    const val BLURB = "Apple's iOS 27 on this phone's own kernel, run by obviouslydarwin's xnuhost. " +
         "You build the image yourself from Apple's firmware; OneOS never downloads it."
 
     /** Root's stage for it: separate from the Android guests' ([Images.STAGE_NAME]'s folder). */
@@ -96,7 +96,7 @@ object OneiosSystem {
     const val GATE_ID = "gate-oneios"
 
     /** The not-this-phone warning's tick (OneiosSwitchConfirm's box; the owner's 2026-11-16 decision). */
-    const val NOT_THIS_PHONE_ACK = "I understand that iOS 27 (OneiOS) is mainly tested and working on the Galaxy S24 Ultra 5G " +
+    const val NOT_THIS_PHONE_ACK = "I understand that iOS 27 (obviouslydarwin) is mainly tested and working on the Galaxy S24 Ultra 5G " +
         "(SM-S928B); on this phone it may be unstable, miss pieces, or not come back to One UI, and that One UI stops while it runs."
 
     /**
@@ -106,13 +106,13 @@ object OneiosSystem {
     fun notThisPhoneNote(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): String? =
         hostDevice?.note?.takeIf { it.isNotBlank() } ?: when (profile?.id) {
             Profiles.ID_A56 -> "On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27; this path has not run on an A56 yet. A return that fails restarts the phone into One UI."
-            Profiles.ID_A55 -> "The Galaxy A55 uses a OneiOS runtime with the galaxy-a55 profile and iOS 16.5 (20F66). The contributor reported boot and brightness on SM-A556E. This app and runtime combination still needs a hardware retest."
+            Profiles.ID_A55 -> "The Galaxy A55 uses a obviouslydarwin runtime with the galaxy-a55 profile and iOS 16.5 (20F66). The contributor reported boot and brightness on SM-A556E. This app and runtime combination still needs a hardware retest."
             null, Profiles.ID_S_ULTRA_8650 -> null
             else -> if (profile.id in PROFILE_IDS) "This phone is not verified on hardware through this switch yet. A return that fails restarts the phone into One UI." else null
         }
 
     /** What the experimental tick says. */
-    const val ACK = "I understand that iOS 27 (OneiOS) is experimental, has never been tested on a phone like this one, " +
+    const val ACK = "I understand that iOS 27 (obviouslydarwin) is experimental, has never been tested on a phone like this one, " +
         "and that One UI stops while it runs. Volume Up + Volume Down for 3 seconds brings One UI back."
 
     /**
@@ -244,7 +244,7 @@ data class HostDeviceRow(
 
 /** The two things OneOS stages for iOS; [word] is root's name for it, [manifestName] the file at its top. */
 enum class OneiosKind(val word: String, val manifestName: String, val label: String) {
-    RUNTIME("runtime", "runtime.json", "OneiOS runtime"),
+    RUNTIME("runtime", "runtime.json", "obviouslydarwin runtime"),
     IMAGE("image", "manifest.json", "iOS image set"),
 }
 
@@ -528,11 +528,11 @@ object OneiosManifests {
      * image set's format. null = yes; else the one line why not.
      */
     fun pairProblem(runtime: OneiosManifest?, image: OneiosManifest?): String? = when {
-        runtime == null -> "No OneiOS runtime is staged: xnuhost, the program that runs iOS, comes with it."
+        runtime == null -> "No obviouslydarwin runtime is staged: xnuhost, the program that runs iOS, comes with it."
         runtime.sessionAbi != OneiosSystem.SESSION_ABI ->
             "The runtime ${runtime.version} speaks session ABI ${runtime.sessionAbi}, this OneOS speaks ${OneiosSystem.SESSION_ABI}."
-        runtime.placeholder -> "The runtime ${runtime.version} carries a placeholder instead of xnuhost: OneiOS has not built xnuhost yet."
-        image == null -> "No iOS image set is staged: import the one you built with OneiOS's scripts."
+        runtime.placeholder -> "The runtime ${runtime.version} carries a placeholder instead of xnuhost: obviouslydarwin has not built xnuhost yet."
+        image == null -> "No iOS image set is staged: import the one you built with obviouslydarwin's scripts."
         image.format !in runtime.imageFormats ->
             "The image set is format ${image.format}; the runtime ${runtime.version} boots format(s) ${runtime.imageFormats.joinToString(", ")}."
         else -> null
@@ -576,7 +576,7 @@ object OneiosManifests {
      * entry for another one).
      */
     fun updateProblem(imageBuild: String?, kb: OneiosKb, runtimeHasKernel: Boolean): String? = when {
-        imageBuild == null -> "No iOS image set is staged: import the one you built with OneiOS's scripts."
+        imageBuild == null -> "No iOS image set is staged: import the one you built with obviouslydarwin's scripts."
         OneiosImageChoice.kernelBuildOf(imageBuild) != kb.build ->
             "The prelink inputs pair Apple's build ${kb.build}, but the staged image set is $imageBuild: a kernel built from them must never boot it."
         !runtimeHasKernel && kb.build == OneiosImageChoice.IOS_27.build ->
@@ -591,7 +591,7 @@ object OneiosManifests {
      */
     fun noBuildKernel(imageBuild: String): String {
         val name = OneiosImageChoice.ofBuild(imageBuild)?.title ?: imageBuild
-        return "The staged OneiOS runtime has no kernel for $name (its runtime.json has no kernels entry for it): get the latest OneiOS runtime."
+        return "The staged obviouslydarwin runtime has no kernel for $name (its runtime.json has no kernels entry for it): get the latest obviouslydarwin runtime."
     }
 
     /** The staged runtime's kernel build id against a release's: null when nothing newer is offered, else the one line what it carries. */
@@ -673,9 +673,9 @@ object OneiosReleases {
 
     /** What to say when GitHub answers 404 for [tag] (null: the latest). */
     fun noRelease(tag: String?): String =
-        if (tag.isNullOrBlank()) "OneiOS has not published a release yet, so there is no runtime to download. " +
+        if (tag.isNullOrBlank()) "obviouslydarwin has not published a release yet, so there is no runtime to download. " +
             "If you built one yourself, use \"I have the file\"."
-        else "OneiOS has no release named $tag."
+        else "obviouslydarwin has no release named $tag."
 
     /**
      * The runtime package in GitHub's release JSON [text], or why there is none.

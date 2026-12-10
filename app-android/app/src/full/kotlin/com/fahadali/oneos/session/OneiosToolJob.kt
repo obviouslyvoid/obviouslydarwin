@@ -213,7 +213,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                     is OneiosToolSession.Start.Ready -> {
                         // Update the kernel prelinks with this app's pairing files: a tool of an older format cannot read them.
                         if (kernel != null && st.hello.kb < OneiosKb.FORMAT) {
-                            return problem("the staged runtime's oneios-tool reads pairing files of format ${st.hello.kb}; this app's are format ${OneiosKb.FORMAT}: get the latest OneiOS runtime, then update the kernel")
+                            return problem("the staged runtime's oneios-tool reads pairing files of format ${st.hello.kb}; this app's are format ${OneiosKb.FORMAT}: get the latest obviouslydarwin runtime, then update the kernel")
                         }
                         update(state.copy(
                             starting = false, stepDetail = null, stepFraction = null,

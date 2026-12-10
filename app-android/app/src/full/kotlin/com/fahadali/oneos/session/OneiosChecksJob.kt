@@ -97,7 +97,7 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
             // The staged script is this build's after a status (which may install it), and the runtime is known.
             val (status, problem) = readStatus(app)
             if (status == null || status.runtime == null || status.sessionOpen) {
-                val why = problem ?: if (status?.sessionOpen == true) "An iOS session is open: the checks only run beside One UI." else "No OneiOS runtime is staged."
+                val why = problem ?: if (status?.sessionOpen == true) "An iOS session is open: the checks only run beside One UI." else "No obviouslydarwin runtime is staged."
                 update(state.copy(running = null, queued = emptyList(), status = status ?: state.status, problem = why))
                 return@execute
             }
@@ -139,7 +139,7 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
                         }
                     }
                 },
-            ) ?: return Row(OneiosChecks.skipped("OneiOS is not set up on this phone."))
+            ) ?: return Row(OneiosChecks.skipped("obviouslydarwin is not set up on this phone."))
         } catch (e: Exception) {
             return Row(OneiosCheckResult(OneiosCheckOutcome.FAIL, e.message ?: e.javaClass.simpleName))
         }

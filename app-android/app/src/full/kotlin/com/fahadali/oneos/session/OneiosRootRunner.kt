@@ -35,7 +35,7 @@ internal object OneiosRootRunner {
     fun rootScript(app: Context): ByteArray {
         val b = app.assets.open(OneiosRoot.ASSET).use { it.readBytes() }
         if (b.size.toLong() != BuildConfig.ONEIOS_ROOT_BYTES || Hashes.sha256(b) != BuildConfig.ONEIOS_ROOT_SHA256) {
-            throw IOException("the OneiOS root script in the app is not the pinned one")
+            throw IOException("the obviouslydarwin root script in the app is not the pinned one")
         }
         return b
     }

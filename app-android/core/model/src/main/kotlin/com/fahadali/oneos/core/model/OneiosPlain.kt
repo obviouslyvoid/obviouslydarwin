@@ -35,6 +35,9 @@ data class OneiosMessage(
 /** Plain-language mapping for OneiOS root/preflight/import/download refusals and `oneios-tool serve` stops. */
 object OneiosPlain {
     const val MAX_TITLE = PlainMessage.MAX_TITLE
+
+    /** The product's names in lowercased messages: this app's text says obviouslydarwin, the runtime's says OneiOS. */
+    private val NAMES = listOf("obviouslydarwin", "oneios")
     const val MAX_LINE = PlainMessage.MAX_LINE
 
     fun label(fix: OneiosFix): String? = when (fix) {
@@ -95,7 +98,7 @@ object OneiosPlain {
             p.startsWith("session-mode") && "not supported on this phone" in p ->
                 m("No Android takeover on this phone", "Switch without the Android takeover box; the image's xnuhost.conf must not ask for it either.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
             p.startsWith("session-mode") && "does not answer --host-info" in p ->
-                m("This runtime has no Android takeover", "Get the latest OneiOS runtime, or switch without the Android takeover box.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+                m("This runtime has no Android takeover", "Get the latest obviouslydarwin runtime, or switch without the Android takeover box.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
             p.startsWith("session-mode") && ("no cpu policy" in p || "temperature" in p) ->
                 m("The takeover's CPU cap can't run here", "Its CPU or temperature files are missing on this phone. Switch without the Android takeover box.", OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
             p.startsWith("session-mode") && "is not hosted or takeover" in p ->
@@ -125,14 +128,15 @@ object OneiosPlain {
                     if ("(/data/adb" in p || "resetprop" in p || "lacks" in p) OneiosPart.SWITCH else OneiosPart.PHONE,
                 )
 
-            // Not set up yet (next step, not a fault).
-            "oneios is not set up on this phone" in p || "no oneios runtime is staged" in p ->
-                m("Get the OneiOS runtime", "It holds xnuhost, the program that runs iOS. Download it from OneiOS's releases, or use your own file.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME, Level.INFO)
+            // Not set up yet (next step, not a fault). Both names: the app says obviouslydarwin, the staged runtime's
+            // scripts still say OneiOS.
+            NAMES.any { "$it is not set up on this phone" in p || "no $it runtime is staged" in p } ->
+                m("Get the obviouslydarwin runtime", "It holds xnuhost, the program that runs iOS. Download it from OneiOS's releases, or use your own file.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME, Level.INFO)
             "this runtime has no bin/oneios-tool" in p || ("no image corefp-place" in p) ||
                 "bin/oneios-tool is not the file that was staged" in p ->
-                m("Get a newer OneiOS runtime", "The FairPlay kit needs bin/oneios-tool from a newer runtime. Get the runtime again, then put the kit in.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+                m("Get a newer obviouslydarwin runtime", "The FairPlay kit needs bin/oneios-tool from a newer runtime. Get the runtime again, then put the kit in.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
             "needs a newer runtime" in p ->
-                m("Get a newer OneiOS runtime", "The staged runtime's oneios-tool cannot do this yet. Get a newer OneiOS runtime, then try again.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+                m("Get a newer obviouslydarwin runtime", "The staged runtime's oneios-tool cannot do this yet. Get a newer obviouslydarwin runtime, then try again.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
             "the patch list" in p ->
                 m("The patch list didn't load", "The staged runtime's oneios-tool stopped with a reason. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             "the runtime add-on" in p || "the sapd placement" in p || "the sapd kit" in p ->
@@ -192,7 +196,10 @@ object OneiosPlain {
                 OneiosFix.NONE, OneiosPart.SWITCH, Level.WARN,
             )
             "free on /data" in p -> m("Free up space", "iOS needs 2 GB free for its data. Free up space in One UI, then check again.", OneiosFix.NONE, OneiosPart.SWITCH)
-            "not enough free space" in p -> m("Not enough space for the $label", "Free up space in One UI, then try again. What was set up before is unchanged.", again, part)
+            "not enough free space" in p -> m(
+                "Not enough space for the $label".takeIf { it.length <= MAX_TITLE } ?: "No space for the $label",
+                "Free up space in One UI, then try again. What was set up before is unchanged.", again, part,
+            )
             "wake_lock" in p -> m("This phone can't stay awake for iOS", "Its kernel has no wakelock for a session, so it can't run iOS.", OneiosFix.NONE, OneiosPart.SWITCH)
             "experimental tick" in p || "tick the box" in p ->
                 m("Tick both boxes first", "Read how to get back to One UI, tick both boxes, then switch.", OneiosFix.NONE, OneiosPart.SWITCH, Level.WARN)
@@ -207,7 +214,7 @@ object OneiosPlain {
             // Runtime download.
             "no connection to github" in p -> m("No connection", "Connect to the internet, then download again.", OneiosFix.DOWNLOAD_RUNTIME, OneiosPart.RUNTIME, Level.WARN)
             "has not published a release" in p ->
-                m("No runtime to download yet", "OneiOS has no release yet. If you built a runtime yourself, choose its file.", OneiosFix.IMPORT_RUNTIME, OneiosPart.RUNTIME, Level.WARN)
+                m("No runtime to download yet", "obviouslydarwin has no release yet. If you built a runtime yourself, choose its file.", OneiosFix.IMPORT_RUNTIME, OneiosPart.RUNTIME, Level.WARN)
             "has no release named" in p || "is not a release tag" in p ->
                 m("No release with that name", "Check the tag, or leave it empty for the latest release.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME, Level.WARN)
             "runtime package" in p || "release answer" in p || "is not a file of" in p || ("release" in p && ".sha256" in p && "has no" in p) ->
@@ -224,10 +231,10 @@ object OneiosPlain {
             "did not arrive intact" in p || "does not match its sha-256" in p || "damaged or incomplete" in p || "was not read to its end" in p ||
                 "is in the file twice" in p || " is outside " in p || BYTE_SIZE.containsMatchIn(p) || NOT_IN.containsMatchIn(p) ->
                 m("The $label is damaged", "It may not have finished copying or downloading. Get it again; nothing set up before changed.", again, part)
-            "reads format" in p -> m("OneOS can't read this $label", "It is of a newer format. Update OneOS, or build it again for this version.", OneiosFix.NONE, part)
-            "not a .tar.zst" in p || "is not a oneios runtime" in p || "is not a ios image set" in p || "it is not a " in p ||
+            "reads format" in p -> m("Can't read this $label", "It is of a newer format. Update OneOS, or build it again for this version.", OneiosFix.NONE, part)
+            "not a .tar.zst" in p || NAMES.any { "is not a $it runtime" in p } || "is not a ios image set" in p || "it is not a " in p ||
                 p.startsWith("runtime.json") || p.startsWith("manifest.json") -> m(
-                if (kind == OneiosKind.IMAGE) "This isn't an iOS image set" else "This isn't a OneiOS runtime",
+                if (kind == OneiosKind.IMAGE) "This isn't an iOS image set" else "This isn't a obviouslydarwin runtime",
                 if (kind == OneiosKind.IMAGE) "Choose an iOS image set (.tar.zst), or tap Make iOS image to make one on this phone."
                 else "Choose a oneios-runtime-…-arm64.tar.zst file.",
                 pick, part,
@@ -237,7 +244,7 @@ object OneiosPlain {
 
             // Kernel update activation / restore.
             "fetched kernelcache" in p || "kernelcache was fetched" in p ->
-                m("Apple's kernelcache didn't check out", "It isn't the one this OneiOS pins, so nothing was kept. Tap Update the kernel to download it again.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+                m("Apple's kernelcache didn't check out", "It isn't the one this obviouslydarwin pins, so nothing was kept. Tap Update the kernel to download it again.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             "must never boot it" in p ->
                 m("This kernel is for another iOS", "It was built for another image set than the one staged here. Tap Update the kernel again, then activate it.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             "no phone-built kernel" in p || "run the kernel build" in p || "staged kernelcache" in p ||
@@ -271,7 +278,7 @@ object OneiosPlain {
         auditTitle: String = "The kernel didn't pass its checks",
         auditLine: String = "Nothing was changed. Open the report below for details.",
         mismatchTitle: String? = "Apple's files didn't check out",
-        mismatchLine: String = "One isn't the file this OneiOS pins, so it was not kept. Tap Make iOS image again.",
+        mismatchLine: String = "One isn't the file this obviouslydarwin pins, so it was not kept. Tap Make iOS image again.",
         notFoundTitle: String? = "A file of the build is missing",
         notFoundLine: String = "Get the runtime again, then $action. The report names the file.",
         checkDecrypt: Boolean = false,
@@ -286,11 +293,11 @@ object OneiosPlain {
             code == "session" || "session is running" in t -> m("An iOS session is still open", "Go back to One UI first, then $action.", Level.BLOCK)
             "not the pinned one" in t || "reinstall oneos" in t -> m("This copy of OneOS is damaged", "Reinstall OneOS, then open iOS 27 again.", Level.BLOCK)
             checkDecrypt && code == "not-ported" && "decrypt" in t ->
-                m("This runtime can't decrypt iOS yet", "Its oneios-tool can't decrypt Apple's images (step decrypt). Try again with a newer OneiOS runtime.", Level.BLOCK)
+                m("This runtime can't decrypt iOS yet", "Its oneios-tool can't decrypt Apple's images (step decrypt). Try again with a newer obviouslydarwin runtime.", Level.BLOCK)
             code == "not-ported" || code == "unknown" ->
-                m("This runtime's tool is too old", "Its oneios-tool can't do this step. Get a newer OneiOS runtime, then try again.", Level.BLOCK)
+                m("This runtime's tool is too old", "Its oneios-tool can't do this step. Get a newer obviouslydarwin runtime, then try again.", Level.BLOCK)
             code == "usage" || code == "outside" ->
-                m("OneOS and the runtime don't agree", "Update OneOS and get the newest OneiOS runtime, then try again.", Level.BLOCK)
+                m("OneOS and the runtime don't agree", "Update OneOS and get the newest obviouslydarwin runtime, then try again.", Level.BLOCK)
             code == "audit" -> m(auditTitle, auditLine, Level.BLOCK)
             code == "auth" -> m("Apple's iOS image didn't check out", "Its key or a byte of it was not Apple's, so it was not used. $actionCap.", Level.BLOCK)
             mismatchTitle != null && code == "mismatch" -> m(mismatchTitle, mismatchLine, Level.BLOCK)
@@ -336,13 +343,13 @@ object OneiosPlain {
             auditTitle = "The new kernel didn't pass its checks",
             auditLine = "Nothing was changed; the kernel in use stays. Open the update's report for details.",
             mismatchTitle = if (download) "Apple's kernelcache didn't check out" else null,
-            mismatchLine = "It isn't the one this OneiOS pins, so nothing was kept. Tap Update the kernel to download it again.",
+            mismatchLine = "It isn't the one this obviouslydarwin pins, so nothing was kept. Tap Update the kernel to download it again.",
             notFoundTitle = if (step == OneiosTool.Cmd.FETCH) "The runtime has no iOS profile" else null,
             notFoundLine = "Get the runtime again: its profile names Apple's files. Then update again.",
         )?.let { return it }
         return when {
             download && "pins" in t ->
-                m("Apple's kernelcache didn't check out", "It isn't the one this OneiOS pins, so nothing was kept. Tap Update the kernel to download it again.")
+                m("Apple's kernelcache didn't check out", "It isn't the one this obviouslydarwin pins, so nothing was kept. Tap Update the kernel to download it again.")
             step == OneiosTool.Cmd.IM4P -> m("Apple's kernelcache couldn't be decoded", "Nothing was kept. Tap Update the kernel to download it again.")
             step == OneiosTool.Cmd.PRELINK -> m("The kernel couldn't be built", "Nothing was changed; the kernel in use stays. Open the update's report for details.")
             step == "kbinput" -> m("The pairing files didn't arrive", "Root didn't take a file of the update. Check again, then update again.")
@@ -376,15 +383,15 @@ object OneiosPlain {
             code == "session" || "session is running" in t ->
                 return m("An iOS session is still open", "Go back to One UI first, then tap Make iOS image again.")
             step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_KERNEL ->
-                return m("The runtime has no kernel yet", "Make iOS image needs a OneiOS runtime with a kernel (0.1.12 or newer). Try again when OneiOS releases one.")
+                return m("The runtime has no kernel yet", "Make iOS image needs a obviouslydarwin runtime with a kernel (0.1.12 or newer). Try again when OneiOS releases one.")
             step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_BUILD_KERNEL ->
-                return m("This runtime has no kernel for this iOS", "Get the latest OneiOS runtime: this iOS needs one that carries its kernel. Until OneiOS releases one, make iOS 27.0.1 (24A446).")
+                return m("This runtime has no kernel for this iOS", "Get the latest obviouslydarwin runtime: this iOS needs one that carries its kernel. Until OneiOS releases one, make iOS 27.0.1 (24A446).")
             step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_KB ->
-                return m("This runtime has no pairing files for this iOS", "Get the latest OneiOS runtime: prelink pairing files ship inside the runtime package.")
+                return m("This runtime has no pairing files for this iOS", "Get the latest obviouslydarwin runtime: prelink pairing files ship inside the runtime package.")
             step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_MAKE_IMAGE ->
                 return m("This runtime can't make the image yet", "Its oneios-tool is older than Make iOS image. Try again when OneiOS releases a newer runtime.")
             step == OneiosMakeImageSteps.RUNTIME ->
-                return m("Couldn't get the OneiOS runtime", "Check the connection to GitHub, then tap Make iOS image again.", Level.WARN)
+                return m("Couldn't get the obviouslydarwin runtime", "Check the connection to GitHub, then tap Make iOS image again.", Level.WARN)
             step == OneiosMakeImageSteps.STATUS -> return m("Root didn't answer", "Allow root for OneOS, then tap Make iOS image again.")
             "not the pinned one" in t || "reinstall oneos" in t -> return m("This copy of OneOS is damaged", "Reinstall OneOS, then open iOS 27 again.")
             step == OneiosMakeImageSteps.KBINPUT ->

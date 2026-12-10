@@ -642,7 +642,7 @@ class OneiosTest {
     // --- Releases ----------------------------------------------------------------
 
     private fun release(vararg assets: Pair<String, Long>, tag: String = "v0.1.0", host: String = "https://github.com/akshaynexus/OneiOS") = """
-        {"tag_name": "$tag", "name": "OneiOS $tag", "draft": false, "assets": [
+        {"tag_name": "$tag", "name": "obviouslydarwin $tag", "draft": false, "assets": [
           ${assets.joinToString(",") { (n, s) -> """{"name": "$n", "size": $s, "browser_download_url": "$host/releases/download/$tag/$n"}""" }}
         ]}
     """.trimIndent()
@@ -784,9 +784,9 @@ class OneiosTest {
         assertEquals("iOS 27.2.1", OneiosSystem.shortName("27.2.1"))
         assertEquals("iOS 16.5", OneiosSystem.shortName("16.5"))
         assertEquals("iOS 16.5", OneiosSystem.shortName("16.5.1"))
-        assertEquals("iOS 16.5 (OneiOS)", OneiosSystem.name(OneiosImageChoice.IOS_16_5_A56.version))
-        assertEquals("iOS 27.0.1 (OneiOS)", OneiosSystem.name(OneiosImageChoice.IOS_27.version))
-        assertEquals("iOS 27.2.1 (OneiOS)", OneiosSystem.name(OneiosImageChoice.IOS_27_2.version))
+        assertEquals("iOS 16.5 (obviouslydarwin)", OneiosSystem.name(OneiosImageChoice.IOS_16_5_A56.version))
+        assertEquals("iOS 27.0.1 (obviouslydarwin)", OneiosSystem.name(OneiosImageChoice.IOS_27.version))
+        assertEquals("iOS 27.2.1 (obviouslydarwin)", OneiosSystem.name(OneiosImageChoice.IOS_27_2.version))
         assertEquals(OneiosSystem.NAME, OneiosSystem.name(null))
         // The iOS 27 artwork: over either iOS 27 set, or none; not over the A56's 16.5.
         assertTrue(OneiosSystem.isIos27(null))
@@ -941,7 +941,7 @@ class OneiosTest {
         val kb2 = kb("24B156")
         assertNull(OneiosManifests.updateProblem("24B156", kb2, true))
         val why = OneiosManifests.updateProblem("24B156", kb2, false)!!
-        assertTrue(why, why.contains("get the latest OneiOS runtime"))
+        assertTrue(why, why.contains("get the latest obviouslydarwin runtime"))
         assertTrue(why, why.contains("iOS 27.2.1 (24B156)"))
         assertTrue(OneiosManifests.updateProblem("24B156", kb(), true)!!.contains("24B156"))
         assertTrue(OneiosManifests.updateProblem("24A446", kb2, true)!!.contains("24A446"))

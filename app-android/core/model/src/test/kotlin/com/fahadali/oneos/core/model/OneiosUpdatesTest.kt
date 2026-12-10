@@ -43,7 +43,7 @@ class OneiosUpdatesTest {
         // Missing .sha256, missing versionCode in notes, or foreign repo: refused.
         assertNull(OneiosAppReleases.parse(releaseJson(includeSha = false)))
         assertNull(OneiosAppReleases.parse(releaseJson(body = "no version code here")))
-        assertNull(OneiosAppReleases.parse(releaseJson(repo = "other/OneiOS")))
+        assertNull(OneiosAppReleases.parse(releaseJson(repo = "other/obviouslydarwin")))
     }
 
     @Test

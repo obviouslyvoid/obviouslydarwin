@@ -137,7 +137,7 @@ object OneiosFlow {
         val refusal = when {
             // Root has said what is staged; its preflight still runs (OneiosStatus.partial): no answer yet.
             st == null || st.ready || st.checking -> null
-            st?.staged == false -> OneiosPlain.refused("OneiOS is not set up on this phone yet")
+            st?.staged == false -> OneiosPlain.refused("obviouslydarwin is not set up on this phone yet")
             else -> OneiosPlain.refused(st?.notReady.orEmpty())
         }
         val runtimeCheck = check(st, st?.runtime != null, refusal, OneiosPart.RUNTIME)
@@ -148,7 +148,7 @@ object OneiosFlow {
 
         val phone = when {
             st == null && i.running == Job.CHECK -> Row(Step.PHONE, Mark.RUNNING, "Asking root what is on this phone…")
-            i.offered == false -> Row(Step.PHONE, Mark.DONE, "warned: OneiOS is mainly tested and working on the Galaxy S24 Ultra; on this phone it may be unstable")
+            i.offered == false -> Row(Step.PHONE, Mark.DONE, "warned: obviouslydarwin is mainly tested and working on the Galaxy S24 Ultra; on this phone it may be unstable")
             // A check whose own `status` failed: what is shown of the stage is the last answer, not this one.
             failedBy(Job.CHECK) != null || (st == null && failure != null) -> Row(Step.PHONE, Mark.FAILED, failure!!.line)
             st == null -> Row(Step.PHONE, Mark.PENDING, null)

@@ -98,7 +98,7 @@ class OneiosMakeImage(
 
     enum class Phase(val words: String) {
         STATUS("Checking what is on this phone"),
-        RUNTIME("Getting the newest OneiOS runtime"),
+        RUNTIME("Getting the newest obviouslydarwin runtime"),
         INPUTS("Putting the pairing files on this phone"),
         BEGIN("Making room for the new image set"),
         TOOL("Starting oneios-tool"),
@@ -136,7 +136,7 @@ class OneiosMakeImage(
                 is Runtime.Same -> return missing(io, st) ?: noKernel(r.version)
                 is Runtime.Staged -> {
                     newRuntime = true
-                    io.done("OneiOS runtime ${r.version} is staged: it carries the kernel the image needs.")
+                    io.done("obviouslydarwin runtime ${r.version} is staged: it carries the kernel the image needs.")
                 }
             }
             st = io.status().getOrElse { return refused(STEP_STATUS, null, it.message ?: "root did not answer") }
@@ -161,7 +161,7 @@ class OneiosMakeImage(
             when (val r = io.latestRuntime(version)) {
                 is Runtime.Failed -> return Outcome.Stopped(STEP_RUNTIME, if (io.stopped) OneiosToolFlow.End.CANCELLED else OneiosToolFlow.End.FAILED, null, r.why)
                 is Runtime.Same -> return tooOld(r.version)
-                is Runtime.Staged -> io.done("OneiOS runtime ${r.version} is staged: its oneios-tool makes the image.")
+                is Runtime.Staged -> io.done("obviouslydarwin runtime ${r.version} is staged: its oneios-tool makes the image.")
             }
             st = io.status().getOrElse { return refused(STEP_STATUS, null, it.message ?: "root did not answer") }
             missing(io, st)?.let { return it }
@@ -227,25 +227,25 @@ class OneiosMakeImage(
 
     private fun noKernel(version: String?) = refused(
         STEP_RUNTIME, CODE_NO_KERNEL,
-        "the newest OneiOS runtime${version?.let { " ($it)" }.orEmpty()} carries no kernel, which the image set's kernel.kc is built from",
+        "the newest obviouslydarwin runtime${version?.let { " ($it)" }.orEmpty()} carries no kernel, which the image set's kernel.kc is built from",
     )
 
     private fun tooOld(version: String?) = refused(
         STEP_RUNTIME, CODE_NO_MAKE_IMAGE,
-        "the newest OneiOS runtime${version?.let { " ($it)" }.orEmpty()} has an oneios-tool without make-image",
+        "the newest obviouslydarwin runtime${version?.let { " ($it)" }.orEmpty()} has an oneios-tool without make-image",
     )
 
     /** A runtime with a kernel but none for [image]'s build (no `kernels[]` entry of 24B156): "get the latest OneiOS runtime". */
     private fun noBuildKernel(version: String?) = refused(
         STEP_RUNTIME, CODE_NO_BUILD_KERNEL,
-        "the OneiOS runtime${version?.let { " ($it)" }.orEmpty()} carries no kernel for ${image.title} (runtime.json has no kernels entry for " +
-            "${image.kernelBuild}): get the latest OneiOS runtime",
+        "the obviouslydarwin runtime${version?.let { " ($it)" }.orEmpty()} carries no kernel for ${image.title} (runtime.json has no kernels entry for " +
+            "${image.kernelBuild}): get the latest obviouslydarwin runtime",
     )
 
     /** A runtime without bundled `lib/kb/<BUILD>/` pairing files for [image]'s kernel build: "get the latest OneiOS runtime". */
     private fun noRuntimeKb(version: String?) = refused(
         STEP_RUNTIME, CODE_NO_KB,
-        "the OneiOS runtime${version?.let { " ($it)" }.orEmpty()} carries no pairing files for ${image.title} (lib/kb/${image.kernelBuild}): get the latest OneiOS runtime",
+        "the obviouslydarwin runtime${version?.let { " ($it)" }.orEmpty()} carries no pairing files for ${image.title} (lib/kb/${image.kernelBuild}): get the latest obviouslydarwin runtime",
     )
 
     /** Why the staged runtime cannot make [image] ([noKernel], [noBuildKernel], [noRuntimeKb]); null when it can. */

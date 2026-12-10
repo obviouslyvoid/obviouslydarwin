@@ -76,7 +76,12 @@ object OneiosDevices {
         val a = app.applicationContext
         val now = System.currentTimeMillis()
         val age = OneiosHostDevices.loadCache(dir(a))?.second ?: 0
-        if (!force && (now < nextTryAt || now - age < FETCH_EVERY_MS)) return
+        if (!force && (now < nextTryAt || now - age < FETCH_EVERY_MS)) {
+            // No fetch is due, but a new process has not read the cache or the staged copy yet: [state] would stay
+            // BUILT_IN (no rows) and the Systems screen would hide iOS until the next day's fetch. Publish what is on disk.
+            if (state.source == OneiosHostDevices.Source.BUILT_IN) publish(a)
+            return
+        }
         running = true
         Thread({
             val text = OneiosHostDevices.fetch()

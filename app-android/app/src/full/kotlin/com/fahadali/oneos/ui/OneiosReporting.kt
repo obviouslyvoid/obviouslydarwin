@@ -121,7 +121,7 @@ object OneiosReporting {
             .setMessage(a.getString(R.string.oneios_reporting_preview_explain) + "\n\n" + text)
             .setPositiveButton(R.string.oneios_reporting_open_issue) { _, _ ->
                 val clipboard = a.getSystemService(ClipboardManager::class.java)
-                clipboard?.setPrimaryClip(ClipData.newPlainText("OneiOS issue draft", text))
+                clipboard?.setPrimaryClip(ClipData.newPlainText("obviouslydarwin issue draft", text))
                 Toast.makeText(a, R.string.oneios_reporting_copied, Toast.LENGTH_LONG).show()
                 open(a, "$ISSUE_PAGE/new")
             }

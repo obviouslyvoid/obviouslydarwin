@@ -104,7 +104,7 @@ class OneiosChecksTest {
         assertTrue(OneiosChecks.log(cpu, null, emptyList()).contains("not run"))
         assertTrue(OneiosChecks.log(cpu, r, listOf("x".repeat(500)), maxChars = 100).contains("(400 more characters)"))
         val all = OneiosChecks.report(
-            listOf("OneOS 0.4.75, OneiOS runtime 0.1.0"),
+            listOf("OneOS 0.4.75, obviouslydarwin runtime 0.1.0"),
             OneiosChecks.ALL.map { c ->
                 when (c.id) {
                     "cpu" -> Triple(c, r, listOf("ok"))
@@ -114,7 +114,7 @@ class OneiosChecksTest {
                 }
             },
         )
-        assertTrue(all.startsWith("OneiOS hardware checks\nOneOS 0.4.75, OneiOS runtime 0.1.0\n1 passed, 1 failed, 1 skipped, ${OneiosChecks.ALL.size - 3} not run\n"))
+        assertTrue(all.startsWith("obviouslydarwin hardware checks\nOneOS 0.4.75, obviouslydarwin runtime 0.1.0\n1 passed, 1 failed, 1 skipped, ${OneiosChecks.ALL.size - 3} not run\n"))
         for (c in OneiosChecks.ALL) assertTrue(c.id, all.contains("== ${c.title} (${c.id}): "))
         assertTrue(all.contains("FAIL: FAILED at: the device nodes") && all.contains("SKIPPED: Bluetooth is on"))
     }

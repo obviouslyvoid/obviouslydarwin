@@ -178,7 +178,7 @@ object OneiosChecks {
 
     /** Every check's log in one text ("Share all"), under [header] (the app, the runtime, the phone). */
     fun report(header: List<String>, rows: List<Triple<OneiosCheck, OneiosCheckResult?, List<String>>>): String = buildString {
-        append("OneiOS hardware checks\n")
+        append("obviouslydarwin hardware checks\n")
         header.forEach { append(it).append('\n') }
         val done = rows.mapNotNull { it.second }
         append(done.count { it.outcome == OneiosCheckOutcome.PASS }).append(" passed, ")

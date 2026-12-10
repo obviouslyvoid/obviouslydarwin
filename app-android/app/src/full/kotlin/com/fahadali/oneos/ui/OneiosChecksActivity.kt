@@ -311,7 +311,7 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
     }
 
     private fun header(): List<String> = listOf(
-        "OneOS ${BuildConfig.VERSION_NAME}, OneiOS runtime ${OneiosChecksJob.state.status?.runtime?.version ?: "none"}",
+        "OneOS ${BuildConfig.VERSION_NAME}, obviouslydarwin runtime ${OneiosChecksJob.state.status?.runtime?.version ?: "none"}",
         "${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, ${Build.DISPLAY}",
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date()),
     )
@@ -323,7 +323,7 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
 
     private fun share(subject: String, text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "OneiOS: $subject")
+            .putExtra(Intent.EXTRA_SUBJECT, "obviouslydarwin: $subject")
             .putExtra(Intent.EXTRA_TEXT, text.take(SHARE_MAX))
         try {
             startActivity(Intent.createChooser(send, getString(R.string.oneios_checks_share)))

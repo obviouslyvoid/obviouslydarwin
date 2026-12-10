@@ -31,7 +31,8 @@ object OneiosHostDevices {
     const val REMOTE_PATH = "devices.json"
 
     /** Where the committed manifest is served from. */
-    const val REMOTE_URL = "https://raw.githubusercontent.com/$REPO/main/$REMOTE_PATH"
+    // S25 FE fork: the device list comes from the fork that carries the galaxy-s25-fe row; releases stay on [REPO].
+    const val REMOTE_URL = "https://raw.githubusercontent.com/obviouslyvoid/obviouslydarwin/main/$REMOTE_PATH"
 
     /** The fetch's connect and read timeouts: a few seconds, so a stuck network never holds a screen's data. */
     const val TIMEOUT_MS = 5_000

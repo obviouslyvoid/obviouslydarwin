@@ -447,7 +447,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     /** The runtime package of OneiOS's latest release, or of [tag]. */
-    fun downloadRuntime(ctx: Context, tag: String?) = job(ctx, Phase.DOWNLOADING, OneiosFlow.Job.DOWNLOAD_RUNTIME, "Looking for the OneiOS runtime…") { app ->
+    fun downloadRuntime(ctx: Context, tag: String?) = job(ctx, Phase.DOWNLOADING, OneiosFlow.Job.DOWNLOAD_RUNTIME, "Looking for the obviouslydarwin runtime…") { app ->
         stageRelease(app, tag, unless = null).second
     }
 
@@ -462,7 +462,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (state.busy) return OneiosMakeImage.Runtime.Failed("another iOS job runs")
         cancelled = false
         meter.reset()
-        update(state.copy(phase = Phase.DOWNLOADING, job = OneiosFlow.Job.DOWNLOAD_RUNTIME, last = null, failure = null, message = "Looking for the OneiOS runtime…",
+        update(state.copy(phase = Phase.DOWNLOADING, job = OneiosFlow.Job.DOWNLOAD_RUNTIME, last = null, failure = null, message = "Looking for the obviouslydarwin runtime…",
             failed = false, done = 0, total = 0, file = null, bytesPerSecond = 0, etaSeconds = null))
         val result = runCatching { stageRelease(app, null, unless) }
         val why = result.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
@@ -471,7 +471,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         val (release, line) = result.getOrNull() ?: (null to null)
         update(
             State(
-                Phase.IDLE, status, offered, why ?: line ?: "OneiOS runtime ${release?.version} is the newest; it is staged already.", failed = why != null,
+                Phase.IDLE, status, offered, why ?: line ?: "obviouslydarwin runtime ${release?.version} is the newest; it is staged already.", failed = why != null,
                 last = OneiosFlow.Job.DOWNLOAD_RUNTIME, failure = why,
                 runtimeRecord = record(app, OneiosKind.RUNTIME), imageRecord = record(app, OneiosKind.IMAGE),
             ),
@@ -567,7 +567,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** The words for a runtime without `lib/kb/<BUILD>/`. */
     internal fun noKbFor(kernelBuild: String): String {
         val name = OneiosImageChoice.ofBuild(kernelBuild)?.title ?: kernelBuild
-        return "the staged OneiOS runtime carries no pairing files for $name (lib/kb/$kernelBuild): get the latest OneiOS runtime first"
+        return "the staged obviouslydarwin runtime carries no pairing files for $name (lib/kb/$kernelBuild): get the latest obviouslydarwin runtime first"
     }
 
     /**
@@ -856,8 +856,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     private fun runtimeLine(m: OneiosManifest): String =
-        if (m.placeholder) "OneiOS runtime ${m.version} is staged. It carries a placeholder instead of xnuhost, so it cannot start iOS yet."
-        else "OneiOS runtime ${m.version} is staged."
+        if (m.placeholder) "obviouslydarwin runtime ${m.version} is staged. It carries a placeholder instead of xnuhost, so it cannot start iOS yet."
+        else "obviouslydarwin runtime ${m.version} is staged."
 
     // --- Staging ----------------------------------------------------------------------
 

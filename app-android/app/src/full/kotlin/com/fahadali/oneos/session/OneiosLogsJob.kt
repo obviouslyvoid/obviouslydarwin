@@ -76,7 +76,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
     private fun chunk(app: Context, id: String, end: Long, bytes: Int): Pair<OneiosLogs.Chunk?, String?> = try {
         val a = logVerb(app, OneiosRoot.Verb.LOGFILE, listOf(id, end.toString(), bytes.toString()))
         when {
-            a == null -> null to "OneiOS is not set up on this phone."
+            a == null -> null to "obviouslydarwin is not set up on this phone."
             !a.ok -> null to a.problem
             else -> OneiosLogs.parseChunk(id, a.reply.results, a.lines)?.let { it to null } ?: (null to "root's answer could not be read")
         }
@@ -306,7 +306,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             val out = runCatching {
                 val listed = state.list ?: run {
                     val a = logVerb(app, OneiosRoot.Verb.LOGS, emptyList())
-                        ?: throw IllegalStateException("OneiOS is not set up on this phone.")
+                        ?: throw IllegalStateException("obviouslydarwin is not set up on this phone.")
                     check(a.ok) { a.problem }
                     OneiosLogs.parseList(a.reply.results, a.lines).also { update(state.copy(list = it, noStage = false)) }
                 }

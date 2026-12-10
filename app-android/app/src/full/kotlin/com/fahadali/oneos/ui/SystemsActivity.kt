@@ -387,6 +387,9 @@ class SystemsFragment : Fragment() {
         subs += com.fahadali.oneos.session.UpdateCheck.observe { updateLine() }
         // The fetched devices.json can offer this phone between two checks (OneiosDevices): redraw the iOS card.
         subs += com.fahadali.oneos.session.OneiosDevices.observe { redraw() }
+        // Load the device list here too: only the iOS page did, and the iOS card that leads to it is hidden until the
+        // list offers this phone. A due fetch runs; otherwise the cache or the staged copy is published (maybeFetch).
+        context?.let { com.fahadali.oneos.session.OneiosDevices.maybeFetch(it) }
         subs += com.fahadali.oneos.session.OneiosJob.observe { updateLine() }
         subs += com.fahadali.oneos.session.OneiosToolJob.observe { updateLine() }
         subs += PrepareJob.observe { redraw() }
