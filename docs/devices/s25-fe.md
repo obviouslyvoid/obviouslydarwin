@@ -95,6 +95,11 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
   still took up to 5.01 seconds to post a frame. After the stall began, the helper commonly posted two
   frames per 10 seconds. Copying averaged 0.5 ms in the interval with a 4,999 ms mean buffer wait.
   Switching presenters does not resolve the stall.
+- `[F]` Android's SurfaceFlinger log shows its Samsung GPIS client repeatedly waiting 5 seconds for
+  `CustomFrequencyManagerService` after the Android framework stops. Forcing Android GPU composition
+  while the session ran did not stop those waits. Direct KMS scanout avoids SurfaceFlinger. Card discovery
+  now checks for the connected internal panel on the Samsung path, where the S25 FE places it on
+  `/dev/dri/card1`. Direct scanout and recovery still need to be tested on the S25 FE.
 
 ## Open questions
 

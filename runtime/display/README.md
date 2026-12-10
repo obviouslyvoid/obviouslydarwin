@@ -75,6 +75,10 @@ NDK's `ANativeWindow` on that `Surface`, from the mapped memfd straight into the
 
 The hosted AHardwareBuffer path waits for a release fence or completion notification when all buffers are busy, rather than polling every 4 ms. See [frame handoff](../../docs/idroid-frame-handoff.md#hosted-wait-on-the-release-fences).
 
+On the S25 FE, Samsung's SurfaceFlinger waits for its frequency manager after the framework is stopped.
+This blocks both hosted presenters. The separate DRM path selects the panel's KMS card by its connected
+internal connector. See [S25 FE measurements](../../docs/devices/s25-fe.md#gpu-bring-up).
+
 - **Protocol.** Connects to `display.sock` (waiting for it to appear, `--wait`), works out the panel (below), sends
   `panel {"XHDP", width, height, hz, 0}`, the mode the layers will be placed in, from which xnuhost sizes the guest's
   frame in a session (`docs/booter.md` 2.8), then takes the hello and the memfd and

@@ -6,7 +6,7 @@
 //!   the only way to the glass; the helper owns that layer and copies from the memfd. This is the default. A helper
 //!   that says it can ("direct", below) is given guest RAM read-only instead, and copies each frame of a blob scanout
 //!   straight from the guest's pages into its layer's buffer: one copy a frame on the host, not two.
-//! - drm: direct KMS scanout of a dumb buffer on /dev/dri/card0, for a session in which surfaceflinger and the
+//! - drm: direct KMS scanout of a dumb buffer on the panel's DRM card, for a session in which surfaceflinger and the
 //!   composer are stopped (xnuhost is then the DRM master).
 //! - none: the frame is kept in memory only (tests, headless bring-up).
 //!
@@ -2809,17 +2809,15 @@ mod kms {
         open_path("/dev/dri/card0")
     }
 
-    /// Opens the KMS display card: `/dev/dri/card0` on the Samsung default (unchanged); in Treble mode probes
-    /// `/dev/dri/card0..card7` for a card with a connected built-in panel connector (`DSI`, `eDP`, `LVDS`, `DPI`),
-    /// falling back to `/dev/dri/card0`.
+    /// Opens the KMS display card. Exynos can expose its GPU as card0 and its panel as card1.
     pub fn open_for_backend(treble: bool) -> Option<(std::os::fd::OwnedFd, String)> {
-        if !treble {
-            return open().map(|fd| (fd, "/dev/dri/card0".to_owned()));
-        }
         if let Some(info) = onebridges::hw::treble::discover_drm_card("") {
             if let Some(fd) = open_path(&info.card_path) {
                 return Some((fd, info.card_path));
             }
+        }
+        if !treble {
+            return open().map(|fd| (fd, "/dev/dri/card0".to_owned()));
         }
         for idx in 0..8u32 {
             let path = format!("/dev/dri/card{idx}");
@@ -3098,8 +3096,8 @@ fn drm_init(c: &Config) -> Result<Drm, ()> {
         loge!("display: /dev/dri/card0: {}", std::io::Error::last_os_error());
         return Err(());
     };
-    if treble && card_path != "/dev/dri/card0" {
-        logi!("display: treble: selected KMS card {card_path}");
+    if card_path != "/dev/dri/card0" {
+        logi!("display: selected KMS card {card_path}");
     }
     let raw = fd.as_raw_fd();
     if !kms::call::<u8>(raw, kms::SET_MASTER, std::ptr::null_mut()) {
