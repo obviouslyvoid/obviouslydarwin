@@ -4,8 +4,8 @@
 
 The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. On its system DMA heap, AMDGPU submissions work and
 the GPU and the CPU are coherent both ways; udmabuf imports hang in `sgpu`. With the experimental 24B156 Radeon
-plug-in, iOS opens Metal devices on radeonsi without GPU faults, but backboardd composited on Metal stops presenting
-after two frames, so no frame reaches the panel. See [s25-fe.md](devices/s25-fe.md), "GPU bring-up".
+plug-in, iOS opens Metal devices on radeonsi without GPU faults and SpringBoard runs on Metal, but no Metal-composited
+frame reaches the panel yet. See [s25-fe.md](devices/s25-fe.md), "GPU bring-up".
 
 Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
 Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host

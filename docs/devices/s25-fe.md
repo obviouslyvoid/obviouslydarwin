@@ -110,14 +110,21 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   `VCPRender`). The lock screen shows as in 2D.
 - `[F]` Metal boot, compositor on Metal (the same plus `boot-args-add=oneios-gpu-amd-cpu=`): backboardd,
   SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), the GPU runs about
-  50 submissions per 10 s with every fence retired, but backboardd's Metal frames stop after 2 (about 464 ms
-  each). xnuhost receives about 7 scanouts per second, none with content, so the boot stops at step 10
-  (backboardd) with no first frame. Next: find what backboardd's frame waits on after its second present, and
-  whether radeonsi's draws write the render target at all (the A56's `oneios-amdgpu-probe` clear test).
+  50 submissions per 10 s with every fence retired, and the boot stops at step 10 (backboardd) with no first frame
+  on the panel. What stood in the way, in order:
+  - Fixed: SpringBoard aborted on every launch in `+[MTLLoader sliceIDForDevice:legacyDriverVersion:airntDriverVersion:]`
+    (line 700, from `+[_MTLBinaryArchive deserializeBinaryArchiveHeader:...]`): iOS 27 asks the device for
+    `-targetDeviceArchitecture` and reports a failure on nil, which is `_MTLDevice`'s own answer. The plug-in now
+    answers it as Apple's AGX driver does, but with `CPU_TYPE_AMDGPU` and subtype 0, so no Apple-GPU archive slice
+    matches. Booted: one SpringBoard for the whole boot.
+  - Built, not booted: SpringBoard's drawables are `MTLPixelFormatBGR10A2Unorm` (94), which the AIR library
+    refused (`E SURF no drawable`). It is now served as Gallium `B10G10R10A2_UNORM` (blue in bits 0-9, CoreVideo
+    `l10r`).
+  - `[U]` Whether backboardd's frames reach the panel once SpringBoard's surfaces are drawn.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Why backboardd stops presenting on Metal after two frames (GPU bring-up above).
+- `[U]` Why no Metal-composited frame reaches the panel (GPU bring-up above).
 - Later: `/dev/kvm` works with root on this phone (the owner booted a Fedora 45 guest to a serial console), so the
   opt-in `vm-backend=kvm` path (`docs/gunyah.md`) is a candidate once hosted boots work. Not tried with XNU.
