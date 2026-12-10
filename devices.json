@@ -313,7 +313,7 @@
         "SM-S731"
       ],
       "name": "galaxy-s25-fe",
-      "note": "The Galaxy S25 FE (SM-S731 / r13s, Exynos 2400) has an experimental hosted-only profile: iOS 27 composited on the CPU (2D, a 720x1560 frame at 60 Hz scaled to the 1080x2340 panel). Boot, touch and the return to One UI in place are not verified on hardware; takeover is not supported. A return that fails restarts the phone into One UI.",
+      "note": "The Galaxy S25 FE (SM-S731 / r13s, Exynos 2400) has an experimental hosted-only profile: iOS 27 composited on the CPU (2D, a 720x1560 frame at 60 Hz scaled to the 1080x2340 panel). Boot to the lock screen and an in-place return have been observed on SM-S731B. A return that fails restarts the phone into One UI.",
       "platforms": [
         "erd9945"
       ],

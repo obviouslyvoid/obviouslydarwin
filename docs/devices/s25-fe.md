@@ -1,8 +1,7 @@
 # The Galaxy S25 FE (SM-S731) port
 
-> **Status: released, not booted.** The host row `galaxy-s25-fe` is in release `v0.1.73` and picked on an SM-S731B;
-> the app offers iOS there and made an iOS 27.2.1 image. No iOS session has run on an S25 FE yet. The first goal is a hosted iOS 27 session composited on the CPU (2D), with touch and a clean
-> return to One UI.
+> **Status: iOS 27.2.1 boots in 2D.** Runtime `0.1.73` on the SM-S731B reaches the lock screen and returns to
+> One UI in place. CPU composition works, with multi-second stalls in the Android display helper.
 
 Marks: `[F]` read on the phone, `[I]` inferred, `[U]` unknown until measured.
 
@@ -15,7 +14,7 @@ Read on an SM-S731B with `oneios-tool phone status`, `phone hw` and `phone cpu`,
 |---|---|
 | Model, codename | `SM-S731B`, `r13s` `[F]` |
 | Firmware, kernel | `S731BXXU9CZIF`, Android 17, `6.1.162-android14-11` `[F]` |
-| SoC | `ro.soc.model` `s5e9945`, `ro.board.platform` `erd9945` (Exynos 2400) `[F]` |
+| SoC | `ro.soc.model` `s5e9945`, `ro.board.platform` `erd9945` `[F]`. [Samsung SM-S731B specification](https://www.samsung.com/uk/smartphones/galaxy-s/galaxy-s25-fe-jetblack-256gb-sm-s731bzkgeub/) names Exynos 2400. |
 | CPU | 10 cores, all online: cpu0-3 Cortex-A520 (capacity 253, to 1959 MHz), cpu4-6 Cortex-A720 (653, to 2592 MHz), cpu7-8 Cortex-A720 (730, to 2900 MHz), cpu9 Cortex-X4 (`0xd82`, 1024, to 3207 MHz) `[F]`. Features include `paca`/`pacg`, `sve2`, `bti` `[F]`, so `non-pac-emu=auto` stays off |
 | RAM | `MemTotal 7377324 kB` `[F]` |
 | GPU | No KGSL. Xclipse 940 on the `sgpu` module; `/dev/dri/card0`, `renderD128`, `renderD129` `[F]`. `/dev/udmabuf` and `/dev/dma_heap/system` present `[F]` |
@@ -56,13 +55,36 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
   `devices.json` fetched from this repository's `main`.
 - `[F]` The app's "Make iOS image" made an iOS 27.2.1 (`24B156`) image set on this phone (18.3 GB, 2026-12-10), with
   OneiOS runtime 0.1.72 staged; obviouslydarwin `v0.1.73` carries the same iOS kernels, so the set fits it.
+- `[F]` With runtime 0.1.73, two logged sessions reached the first frame with content 83 and 81 seconds after
+  `xnuhost` started. That marker can be the Apple logo. The longer session logged SpringBoard and backboardd,
+  touch HID reports, power and volume events going to iOS, speaker periods, and an iOS battery power source.
+- `[F]` On the test boot with OneOS 0.5.156, the rebuilt boot screen posted in 490 ms and the lock screen was seen
+  on the panel. USB ADB to the Android host stayed online after `system_server` stopped. A `phone return` request
+  restored One UI in place in 58 seconds, with the same boot ID and KernelSU root still available.
+- `[F]` The Android helper timed out in its AHardwareBuffer presenter on both boots. On the native-window fallback,
+  a post took up to about 5 seconds, with the earlier log spending about 4.9 seconds waiting for a buffer and
+  approximately 0.3 ms copying it. Over one 8.9-second interval in that session, the guest's scanout count went
+  from 17 to 513. The Android present stall can occur while the guest is actively sending frames.
+  The test boot reproduced the roughly 5-second post and the live SurfaceFlinger state dump timed out.
+
+## GPU bring-up
+
+- `[F]` The runtime logs `gpu: 2D` for this host and the staged `24B156` image has no Radeon Metal GPU add-on.
+  The available Radeon bundle targets `iPhone10,3 20F66` (A56, iOS 16.5). The runtime checks its target build
+  before selecting AMDGPU.
+- `[F]` `gpuctl amdgpu-info` queries succeeded on `renderD128`. The kernel module is `sgpu` and reports
+  DRM driver `amdgpu` 3.42.0, family 147, device `0x73a0`, external revision `0x02600200`, GFX version 10.0
+  as reported by the driver, `GB_ADDR_CONFIG=0x142`, and seven rings. The kernel's `gpu_model` names Xclipse 940.
+  The A56 reuses device ID `0x73a0` with a different external revision.
+- `[F]` The A56 radeonsi patch requires at least DRM 3.49 for a virtio device. Its address-library path also
+  maps Xclipse to a Radeon family using the external revision, which is outside the mapped family's known
+  revision range on this host. The Xclipse 940 Mesa path requires validation against the host's actual ioctls and
+  address configuration before use. iOS 27 requires its own Metal bundle and a compatible compositor path.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Whether the switch's zygote stop leaves KernelSU's root usable for the return (the stock OneOS app 0.5.23
-  switches Androids on this phone).
-- `[U]` 3D: whether this phone's `sgpu` has the A55's PRIME import fault with udmabufs (`docs/a55.md`); if so,
+- `[U]` 3D: whether this phone's `sgpu` has the A55's PRIME import fault with udmabufs ([a55.md](a55.md)); if so,
   `ram-heap=1` applies.
 - Later: `/dev/kvm` works with root on this phone (the owner booted a Fedora 45 guest to a serial console), so the
   opt-in `vm-backend=kvm` path (`docs/gunyah.md`) is a candidate once hosted boots work. Not tried with XNU.

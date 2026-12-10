@@ -9,7 +9,7 @@ work, credits and licenses.
 
 ## Status
 
-**In development. iOS has not booted on an S25 FE yet.**
+**In development. iOS 27.2.1 boots on the S25 FE with CPU composition.**
 
 | Area | State |
 |---|---|
@@ -18,9 +18,10 @@ work, credits and licenses.
 | OneOS app offers iOS on the S25 FE | Works: the "iOS 27 (obviouslydarwin)" card on an SM-S731B |
 | Runtime release | `v0.1.73` on this repository; the app installs it with "Get the runtime" |
 | iOS 27.2.1 image | Made on the phone by the app (24B156) |
-| First boot (2D, CPU-composited) | Not started |
-| Touch, return to One UI | Not verified |
-| GPU acceleration (Xclipse 940) | Not started; the first goal is 2D |
+| Boot (2D, CPU-composited) | First frame verified on SM-S731B; multi-second Android display stalls |
+| Touch, side buttons, audio, battery | Activity verified in the session logs |
+| Return to One UI | In-place return verified by request; temporary root survived |
+| GPU acceleration (Xclipse 940) | In progress; host capset queries work |
 
 The device page, [docs/devices/s25-fe.md](docs/devices/s25-fe.md), has the measured facts, the chosen defaults and
 the open questions.
@@ -57,7 +58,7 @@ repository or its releases.**
    Apple on the phone).
 3. **Switch to iOS**. Hold **Volume Up + Volume Down** to return to One UI.
 
-The first boot on an S25 FE has not been verified yet. How releases are made: [docs/releases.md](docs/releases.md).
+How releases are made: [docs/releases.md](docs/releases.md).
 
 ## Build from source
 
