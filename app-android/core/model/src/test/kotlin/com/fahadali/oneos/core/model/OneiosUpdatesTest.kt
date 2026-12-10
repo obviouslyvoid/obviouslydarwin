@@ -38,7 +38,7 @@ class OneiosUpdatesTest {
         assertEquals(250, u.versionCode)
         assertEquals("0.5.121", u.versionName)
         assertEquals("a".repeat(64), u.sha256)
-        assertEquals("OneiOS release v0.1.42", u.notes)
+        assertEquals("obviouslydarwin release v0.1.42", u.notes)
 
         // Missing .sha256, missing versionCode in notes, or foreign repo: refused.
         assertNull(OneiosAppReleases.parse(releaseJson(includeSha = false)))
