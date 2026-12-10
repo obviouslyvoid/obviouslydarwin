@@ -19,6 +19,8 @@ public final class OneiOSDisplay {
     // ready: SESSION/ready with --session (the first post waits for it: src/xhd/mod.rs hold_first), null with --socket
     private static native int nRun(long handle, Object surface, Object layer, int format, int dataspace, String ready);
     private static native void nClose(long handle);
+    // One UI's CustomFrequencyManagerService while its framework is down (src/cfms.rs): SurfaceFlinger asks for it
+    private static native void nCfms();
 
     private static final int RGBX_8888 = 2, BGRA_8888 = 5, RGBA_FP16 = 22;
     private static final int FRAME_BGRX = 1, FRAME_RGBA16F = 2;        // the hello's formats (src/xhd/mod.rs)
@@ -104,6 +106,7 @@ public final class OneiOSDisplay {
         System.load(lib);
         SC = Class.forName("android.view.SurfaceControl");
         TX = Class.forName("android.view.SurfaceControl$Transaction");
+        nCfms();
 
         // The socket first: without xnuhost there is nothing to show and no layer is made.
         long handle = nOpen(socket, wait * 1000);

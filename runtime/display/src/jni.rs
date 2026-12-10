@@ -706,3 +706,10 @@ pub extern "C" fn Java_OneiOSDisplay_nRun(
     drop(present); // the child hidden and let go, then the window
     end as Jint
 }
+
+/// One UI's CFMS while its framework is down (src/cfms.rs): before the socket, so SurfaceFlinger stops waiting 5 s per
+/// lookup as early as this helper runs.
+#[no_mangle]
+pub extern "C" fn Java_OneiOSDisplay_nCfms(_env: Env, _type: Jobject) {
+    eprintln!("oneios-display: {}", crate::cfms::register());
+}

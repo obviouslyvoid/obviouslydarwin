@@ -1,7 +1,7 @@
 # The Galaxy S25 FE (SM-S731) port
 
-> **Status: iOS 27.2.1 boots in 2D.** Runtime `0.1.73` on the SM-S731B reaches the lock screen and returns to
-> One UI in place. CPU composition works, with multi-second stalls in the Android display helper.
+> **Status: iOS 27.2.1 boots in 2D.** Runtime `0.1.73` on the SM-S731B reaches the lock screen, runs with touch,
+> keys, audio and battery, and returns to One UI in place. CPU composition; GPU acceleration is in progress.
 
 Marks: `[F]` read on the phone, `[I]` inferred, `[U]` unknown until measured.
 
@@ -61,11 +61,24 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 - `[F]` On the test boot with OneOS 0.5.156, the rebuilt boot screen posted in 490 ms and the lock screen was seen
   on the panel. USB ADB to the Android host stayed online after `system_server` stopped. A `phone return` request
   restored One UI in place in 58 seconds, with the same boot ID and KernelSU root still available.
-- `[F]` The Android helper timed out in its AHardwareBuffer presenter on both boots. On the native-window fallback,
-  a post took up to about 5 seconds, with the earlier log spending about 4.9 seconds waiting for a buffer and
-  approximately 0.3 ms copying it. Over one 8.9-second interval in that session, the guest's scanout count went
-  from 17 to 513. The Android present stall can occur while the guest is actively sending frames.
-  The test boot reproduced the roughly 5-second post and the live SurfaceFlinger state dump timed out.
+
+## Display: the 5-second SurfaceFlinger stall (fixed)
+
+- `[F]` Cause: Samsung's SurfaceFlinger (its GPIS client) looks up `CustomFrequencyManagerService` (CFMS), which only
+  One UI's `system_server` registers. Once the switch stops the framework, every lookup waits libbinder's full 5 s
+  and SurfaceFlinger stalls with it. The display helper then waited up to 5.01 s for each buffer (mean buffer wait
+  4,999 ms, about two posts per 10 s) and its AHardwareBuffer presenter timed out. Switching to
+  `display-present=window` or forcing Android GPU composition did not help: both still go through SurfaceFlinger.
+- Fix: the display helper registers a CFMS stand-in on One UI's servicemanager when the name is missing
+  (`runtime/display/src/cfms.rs`). It answers every call at once with "no boost", the same answer OneOS's
+  `OneOSCfmsStub` gives its Android guests. The helper's exit removes it, before One UI's framework starts again.
+- `[F]` Verified with runtime 0.1.73 plus the new helper (2026-12-10): `CFMS stand-in: registered`, the
+  AHardwareBuffer presenter came up without a timeout, and under touch load the helper posted 44 to 96 frames per 10 s
+  with a 0.1 ms mean buffer wait and posts of 3.8 ms at most. `phone return` restored One UI in place in 53 s, with
+  KernelSU root and USB adb still available.
+- The remaining limit is the guest's own frame rate under CPU composition (see GPU bring-up below).
+- Direct KMS scanout (`display=drm`) bypasses SurfaceFlinger entirely. Card discovery finds the connected panel on
+  `/dev/dri/card1`; that path is not yet tested on this phone `[U]`.
 
 ## GPU bring-up
 
@@ -91,15 +104,6 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
   The test used `gpu=3d` and `ram-heap=1`. The boot set `oneios-gpu-amd=0` and `sheng-gpu-addon=0`
   to exercise the transport without exposing the Metal renderer. The guest reached the lock screen with CPU
   composition and logged its first non-black frame 85.6 seconds after `xnuhost` started.
-- `[F]` Starting with `display-present=window` skipped the AHardwareBuffer timeout, but the native window
-  still took up to 5.01 seconds to post a frame. After the stall began, the helper commonly posted two
-  frames per 10 seconds. Copying averaged 0.5 ms in the interval with a 4,999 ms mean buffer wait.
-  Switching presenters does not resolve the stall.
-- `[F]` Android's SurfaceFlinger log shows its Samsung GPIS client repeatedly waiting 5 seconds for
-  `CustomFrequencyManagerService` after the Android framework stops. Forcing Android GPU composition
-  while the session ran did not stop those waits. Direct KMS scanout avoids SurfaceFlinger. Card discovery
-  now checks for the connected internal panel on the Samsung path, where the S25 FE places it on
-  `/dev/dri/card1`. Direct scanout and recovery still need to be tested on the S25 FE.
 
 ## Open questions
 

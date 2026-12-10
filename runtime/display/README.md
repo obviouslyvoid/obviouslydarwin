@@ -283,6 +283,11 @@ a helper that fails, the session goes on with a dark screen and the way back wor
 `oneios_return.sh` ends it after xnuhost (SIGTERM, one second, SIGKILL) before it restarts the composer and
 surfaceflinger; the watcher kills it before it starts the return; the cgroup kill gets it in any case.
 
+Before it waits for the socket it registers a stand-in for One UI's `CustomFrequencyManagerService` when that
+name is missing (`src/cfms.rs`). Only `system_server` registers CFMS, and Samsung's SurfaceFlinger asks for it:
+without the stand-in each lookup waits 5 s and every post with it (docs/devices/s25-fe.md, "Display"). It answers
+every call with "no boost" and goes with the helper, before One UI's framework starts again.
+
 In the runtime package: `bin/oneios-display`, `bin/liboneios-display.so`, `lib/oneios-display.dex`.
 
 ## The phone test: `displayctl`
