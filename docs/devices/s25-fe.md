@@ -15,7 +15,7 @@ Read on an SM-S731B with `oneios-tool phone status`, `phone hw` and `phone cpu`,
 |---|---|
 | Model, codename | `SM-S731B`, `r13s` `[F]` |
 | Firmware, kernel | `S731BXXU9CZIF`, Android 17, `6.1.162-android14-11` `[F]` |
-| SoC | `ro.soc.model` `s5e9945`, `ro.board.platform` `erd9945` (Exynos 2400e) `[F]` |
+| SoC | `ro.soc.model` `s5e9945`, `ro.board.platform` `erd9945` (Exynos 2400) `[F]` |
 | CPU | 10 cores, all online: cpu0-3 Cortex-A520 (capacity 253, to 1959 MHz), cpu4-6 Cortex-A720 (653, to 2592 MHz), cpu7-8 Cortex-A720 (730, to 2900 MHz), cpu9 Cortex-X4 (`0xd82`, 1024, to 3207 MHz) `[F]`. Features include `paca`/`pacg`, `sve2`, `bti` `[F]`, so `non-pac-emu=auto` stays off |
 | RAM | `MemTotal 7377324 kB` `[F]` |
 | GPU | No KGSL. Xclipse 940 on the `sgpu` module; `/dev/dri/card0`, `renderD128`, `renderD129` `[F]`. `/dev/udmabuf` and `/dev/dma_heap/system` present `[F]` |

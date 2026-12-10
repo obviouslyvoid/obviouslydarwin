@@ -368,7 +368,7 @@ pub const TABLE: &[HostDevice] = &[
     },
     HostDevice {
         name: "galaxy-s25-fe",
-        label: "Galaxy S25 FE (SM-S731, Exynos 2400e)",
+        label: "Galaxy S25 FE (SM-S731, Exynos 2400)",
         models: &["SM-S731"],
         devices: &["r13s"],
         socs: &["s5e9945"],

@@ -1,11 +1,11 @@
-# Host profile: Samsung Galaxy S25 FE (Samsung Exynos 2400e / s5e9945)
+# Host profile: Samsung Galaxy S25 FE (Samsung Exynos 2400 / s5e9945)
 # SM-S731* (r13s). A record, not the runtime's defaults: runtime/bridges/hw/host_device.rs is the source of truth.
 # Facts [F] were read on an SM-S731B (S731BXXU9CZIF) on 2026-12-10 with `oneios-tool phone hw`; see docs/devices/s25-fe.md.
 # No boot yet: hosted-only, software 2D display (Xclipse 940 is on sgpu/amdgpu, not Qualcomm KGSL).
 
 [host]
 name = "galaxy-s25-fe"
-label = "Galaxy S25 FE (SM-S731, Exynos 2400e)"
+label = "Galaxy S25 FE (SM-S731, Exynos 2400)"
 models = ["SM-S731"]
 devices = ["r13s"]
 # A STRICT row: matched only when model, codename and SoC all agree. The Exynos Galaxy S24 / S24+ (e1s / e2s) share

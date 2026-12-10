@@ -4,7 +4,7 @@
 kernel keeps running, and a hold of Volume Up + Volume Down brings you back to One UI.
 
 obviouslydarwin is **a fork of [OneiOS](https://github.com/akshaynexus/OneiOS)** (MIT), which runs iOS 27 on the
-Snapdragon Galaxy S24 Ultra. This fork ports it to the Galaxy S25 FE (Exynos 2400e) and keeps the rest of OneiOS's
+Snapdragon Galaxy S24 Ultra. This fork ports it to the Galaxy S25 FE (Exynos 2400) and keeps the rest of OneiOS's
 work, credits and licenses.
 
 ## Status
@@ -41,7 +41,7 @@ More: [architecture](docs/architecture.md), [runtime switches](docs/switches.md)
 
 ## Requirements
 
-- Galaxy S25 FE (`SM-S731B` / `r13s`, Exynos 2400e). Other phones: see [other devices](#other-devices).
+- Galaxy S25 FE (`SM-S731B` / `r13s`, Exynos 2400). Other phones: see [other devices](#other-devices).
 - Root with KernelSU on the running stock system. A locked bootloader is fine; temporary (jailbreak-mode) root works,
   but root has to be active whenever you switch.
 - About 36 GB free on the phone while the iOS image is built (about half of that afterwards), Wi-Fi, and a charger.

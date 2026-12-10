@@ -5,7 +5,7 @@ agents alike. `CLAUDE.md` is a symlink to this file: edit `AGENTS.md` only.
 
 ## What this repository is
 
-- **obviouslydarwin** runs iOS 27 next to One UI on the **Galaxy S25 FE** (`SM-S731B`, `r13s`, Exynos 2400e,
+- **obviouslydarwin** runs iOS 27 next to One UI on the **Galaxy S25 FE** (`SM-S731B`, `r13s`, Exynos 2400,
   `s5e9945`, Xclipse 940), without flashing: XNU runs as a Linux process (`xnuhost`) on One UI's own kernel, and a
   hold of Volume Up + Volume Down returns to One UI in place. `docs/architecture.md` explains the parts.
 - It is **a fork of OneiOS** (`akshaynexus/OneiOS`, MIT), built around the Snapdragon Galaxy S24 Ultra. The

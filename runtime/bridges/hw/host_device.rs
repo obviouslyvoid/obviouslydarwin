@@ -651,7 +651,7 @@ static TABLE: [HostDevice; 14] = [
         env: NONE,
         takeover: false,
     },
-    // Galaxy S25 FE (SM-S731, r13s, Exynos 2400e / s5e9945), docs/devices/s25-fe.md, profiles/host-galaxy-s25-fe-s5e9945.toml.
+    // Galaxy S25 FE (SM-S731, r13s, Exynos 2400 / s5e9945), docs/devices/s25-fe.md, profiles/host-galaxy-s25-fe-s5e9945.toml.
     // [F] read on an SM-S731B (S731BXXU9CZIF, kernel 6.1.162-android14-11, KernelSU, 2026-12-10, `phone hw`):
     // ro.board.platform erd9945, ro.soc.model s5e9945; 10 cores: cpu0-3 Cortex-A520 (capacity 253, 1959 MHz), cpu4-6
     // Cortex-A720 (653, 2592 MHz), cpu7-8 Cortex-A720 (730, 2900 MHz), cpu9 Cortex-X4 (1024, 3207 MHz); PAC present
@@ -670,7 +670,7 @@ static TABLE: [HostDevice; 14] = [
     // S24 Ultra, whose A/B boot proved it; no Qualcomm core_ctl, so no PIN_CORE_CTL. Takeover stays false.
     HostDevice {
         name: "galaxy-s25-fe",
-        label: "Galaxy S25 FE (SM-S731, Exynos 2400e)",
+        label: "Galaxy S25 FE (SM-S731, Exynos 2400)",
         models: &["SM-S731"],
         devices: &["r13s"],
         socs: &["s5e9945"],
