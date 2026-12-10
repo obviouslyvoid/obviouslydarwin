@@ -1,7 +1,7 @@
 # The Galaxy S25 FE (SM-S731) port
 
-> **Status: profile only, not booted.** The host row `galaxy-s25-fe` exists and is host-tested. No iOS session has
-> run on an S25 FE yet. The first goal is a hosted iOS 27 session composited on the CPU (2D), with touch and a clean
+> **Status: released, not booted.** The host row `galaxy-s25-fe` is in release `v0.1.73` and picked on an SM-S731B;
+> the app offers iOS there and made an iOS 27.2.1 image. No iOS session has run on an S25 FE yet. The first goal is a hosted iOS 27 session composited on the CPU (2D), with touch and a clean
 > return to One UI.
 
 Marks: `[F]` read on the phone, `[I]` inferred, `[U]` unknown until measured.
@@ -54,6 +54,8 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
   (2026-12-10). Nothing staged, no session.
 - `[F]` The OneOS app (branch `app`) shows the "iOS 27 (obviouslydarwin)" card on this phone, offered by this row in
   `devices.json` fetched from this repository's `main`.
+- `[F]` The app's "Make iOS image" made an iOS 27.2.1 (`24B156`) image set on this phone (18.3 GB, 2026-12-10), with
+  OneiOS runtime 0.1.72 staged; obviouslydarwin `v0.1.73` carries the same iOS kernels, so the set fits it.
 
 ## Open questions
 

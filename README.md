@@ -15,7 +15,9 @@ work, credits and licenses.
 |---|---|
 | Device profile (`galaxy-s25-fe`) | Done, host-tested: detection, 2D display defaults, CPU placement |
 | Hardware baseline | Read on an `SM-S731B`: CPU, GPU, panel, input, kernel features ([details](docs/devices/s25-fe.md)) |
-| OneOS app offers iOS on the S25 FE | Fixed in the app source, built, not installed yet |
+| OneOS app offers iOS on the S25 FE | Works: the "iOS 27 (obviouslydarwin)" card on an SM-S731B |
+| Runtime release | `v0.1.73` on this repository; the app installs it with "Get the runtime" |
+| iOS 27.2.1 image | Made on the phone by the app (24B156) |
 | First boot (2D, CPU-composited) | Not started |
 | Touch, return to One UI | Not verified |
 | GPU acceleration (Xclipse 940) | Not started; the first goal is 2D |
@@ -49,8 +51,13 @@ repository or its releases.**
 
 ## Install
 
-There is no obviouslydarwin release yet. Until the first S25 FE boot works, follow the development setup in
-[docs/building.md](docs/building.md); the OneOS app for this fork is built from the `app/` submodule.
+1. Download `OneOS-oneios-*-debug.apk` from the [latest release](https://github.com/obviouslyvoid/obviouslydarwin/releases/latest)
+   and install it on the rooted S25 FE (grant it root).
+2. Open the **iOS 27 (obviouslydarwin)** card, then **Get the runtime** and **Make iOS image** (downloaded from
+   Apple on the phone).
+3. **Switch to iOS**. Hold **Volume Up + Volume Down** to return to One UI.
+
+The first boot on an S25 FE has not been verified yet. How releases are made: [docs/releases.md](docs/releases.md).
 
 ## Build from source
 

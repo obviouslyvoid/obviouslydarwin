@@ -1,5 +1,44 @@
 # Releases
 
+## obviouslydarwin releases
+
+obviouslydarwin publishes its own releases on `obviouslyvoid/obviouslydarwin`. The OneOS app (branch `app`) reads
+runtime packages, kernels and app updates from there (`OneiosReleases.REPO`) and the device list from `main`'s
+`devices.json`. A release holds:
+
+| Asset | Built from |
+|---|---|
+| `oneios-runtime-VERSION-arm64.tar.zst` (+ `.sha256`) | `oneios-tool build package VERSION` on this repository |
+| `oneios-tool-VERSION-android-arm64` (+ `.sha256`) | the same run |
+| `OneOS-oneios-VERSIONNAME-debug.apk` (+ `.sha256`) | `app/`: `scripts/build-guest-manager.sh --debug`, then `./gradlew assembleFullDebug` |
+
+The Android side of the package is built from this repository. The iOS-side parts are not built here (they need
+Apple's iOS toolchain): they are OneiOS's prebuilt files from the OneiOS release the fork is based on, passed to
+the packager unchanged. Unpack that release's runtime package into `out/upstream-VERSION/`, then:
+
+```sh
+U=out/upstream-0.1.72
+M=out/metal-in/24A446                 # $U/lib/guest, plus each kernel/gpuaddon pair as NativeAdrenoMetal.gpuaddon(.cdhashes)
+A=out/metal-amd                       # OneiOSRadeonMetal.bundle, gl/OneiOSRadeonGL.bundle, libdrm-2.4.133/ (its notice)
+KERNEL_DIR=$U/kernel KERNEL_MORE_DIRS=$U/kernel/24B156 \
+METAL_DIR=$M METAL_MORE_DIRS=$M/24B156 CAMERA_DIR=$M/camera METAL_AMD_DIR=$A METAL_BOOT_ADDON=1 \
+REQUIRE_KERNEL=1 REQUIRE_METAL=1 REQUIRE_METAL_AMD=1 \
+  oneios-tool build package VERSION
+.github/scripts/check-release-runtime.sh out/release/oneios-runtime-VERSION-arm64.tar.zst VERSION COMMIT
+```
+
+The packager reads licence texts from the pinned source checkouts: `scripts/setup/get-references.sh` for
+`XnuPrelink NativeMetal metal2vulkan mesa-droidvm NativeAdreno AdrenoPM4 NativeMobileDisplay Jesvi-iOS virglrenderer`,
+`kernel/fetch.sh Droid-VM-UniXNU UniXNU`, and `git -C external/UniXNU submodule update --init kits/XnuPrelink` (its
+matcher fixtures include `fileset-26C5035r`). Put `~/.cargo/bin` before `/usr/bin` in `PATH`: Fedora's `rustc` has no
+Android target. The package's version must be above the staged one so the app offers it as an update.
+
+| Release | Base | Contents | Tested |
+|---|---|---|---|
+| `v0.1.73` | OneiOS 0.1.72 | the Galaxy S25 FE host row; the app's iOS card fix; releases from this repository | release check passed; package files equal to OneiOS 0.1.72's except the S25 FE profile; not booted |
+
+## OneiOS releases (upstream)
+
 Owner: release-kernel. Builder: `oneios-tool build package` (`build_package.rs`). Support: `runtime/package/`, `.github/workflows/release.yml`,
 `.github/scripts/`, `kernel/publish.sh`.
 
