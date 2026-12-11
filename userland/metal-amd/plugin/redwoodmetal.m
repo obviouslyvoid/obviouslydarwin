@@ -10267,3 +10267,58 @@ ensure_function_encoder(void)
 	class_replaceMethod(fn, sel_getUid("newArgumentEncoderWithBufferIndex:reflection:"),
 			    (IMP)rw_function_argument_encoder_reflection, "@@:Q^@");
 }
+
+/*
+ * iOS 27's abstract stubs. Metal's base classes declare methods whose whole body is
+ * `mov x2, x1; b <-doesNotRecognizeSelector:>`: respondsToSelector: says yes, and a call aborts
+ * naming OUR class -- which is how -setResponsibleTaskIDs:count: ended the S25 FE's backboardd
+ * (2026-12-11). Listed against the 24B156 shared cache by disassembling Metal.framework
+ * (`ipsw dyld disass`) for those stubs and subtracting what this file implements; of the 60 left,
+ * these are the ones a framework in the cache that is not Metal or IOGPU references
+ * (MPSCore: residency sets and barrierAfterQueueStages:beforeStages:). QuartzCore, RenderBox,
+ * CoreImage, UIKitCore and SpringBoard reference none of the 60.
+ *
+ * Residency sets ask the kernel to keep allocations resident; every allocation of this driver
+ * is resident while it exists, so adding, removing and using one is nothing to do. A barrier
+ * between queue stages orders work this driver already runs in commit order on one ring (see
+ * -memoryBarrierWithScope:afterStages:beforeStages: above), so it is nothing to do either.
+ * The attribute-stride binds (setBuffer:offset:attributeStride:atIndex: and its family, also
+ * referenced by MPSCore) are NOT answered: ignoring a stride would draw wrong rather than abort,
+ * and an abort says which one was needed.
+ */
+@implementation RedwoodMetalCommandQueue (iOS27Stubs)
+- (void)addResidencySet:(id)set { (void)set; }
+- (void)addResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+- (void)removeResidencySet:(id)set { (void)set; }
+- (void)removeResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+@end
+
+@implementation RedwoodMetalCommandBuffer (iOS27Stubs)
+- (void)useResidencySet:(id)set { (void)set; }
+- (void)useResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+@end
+
+@implementation RedwoodMetalRenderEncoder (iOS27Stubs)
+- (void)useResidencySet:(id)set { (void)set; }
+- (void)useResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+- (void)barrierAfterQueueStages:(NSUInteger)after beforeStages:(NSUInteger)before
+{
+	(void)after; (void)before;
+}
+@end
+@implementation RedwoodMetalComputeEncoder (iOS27Stubs)
+- (void)useResidencySet:(id)set { (void)set; }
+- (void)useResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+- (void)barrierAfterQueueStages:(NSUInteger)after beforeStages:(NSUInteger)before
+{
+	(void)after; (void)before;
+}
+@end
+@implementation RedwoodMetalBlitEncoder (iOS27Stubs)
+- (void)useResidencySet:(id)set { (void)set; }
+- (void)useResidencySets:(const id *)sets count:(NSUInteger)count { (void)sets; (void)count; }
+- (void)barrierAfterQueueStages:(NSUInteger)after beforeStages:(NSUInteger)before
+{
+	(void)after; (void)before;
+}
+@end
