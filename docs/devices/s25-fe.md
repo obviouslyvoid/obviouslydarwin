@@ -121,18 +121,23 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     (`E SURF no drawable`). They are served as Gallium `B10G10R10A2_UNORM` (blue in bits 0-9, CoreVideo `l10r`).
     `[F]` Booted 2026-12-11: no `SURF` line in the session, and SpringBoard submits GPU work.
   - `[F]` Open: compute submissions are refused by the phone's kernel. The rings are `GFXx4 COMPUTEx3` (virtio rings
-    1-4 GFX, 5-7 compute). Every refused submission is on ring 5, the first compute ring (16 from SpringBoard, 2
-    from backboardd in one boot, each `4 chunks` with about 100-420 BOs), with `the submission failed: Invalid
-    argument`; GFX submissions retire. The kernel logs `[drm:amdgpu_cs_ioctl [sgpu]] *ERROR* Failed to initialize
-    parser -22!`, so `sgpu` rejects the command stream while parsing its chunks (`amdgpu_cs_pass1`: the IB's
-    entity, the user fence, a syncobj), before anything reaches the GPU. Which chunk it rejects is `[U]`. Since
-    2026-12-11 xnuhost's failure line lists the chunks as the kernel got them: each IB's `ip_type`, `ip_instance`,
-    `ring` and flags, and the user fence's GEM handle, offset and the size of the GEM object it lies in (with
-    `ram-heap=1` a chunk of the shared RAM import). `[I]` A suspect to check against that line: mainline amdgpu's
-    `amdgpu_cs_p1_user_fence` returns `-EINVAL` unless the user fence's BO is exactly one page, and with
-    `ram-heap=1` it lies in a RAM chunk import of many pages. Whether the GFX submissions that pass carry a user
-    fence too is `[U]`.
-  - `[F]` In that boot the guest made about 6-7 frames per second, and the display helper copied none.
+    1-4 GFX, 5-7 compute). The kernel logs `[drm:amdgpu_cs_ioctl [sgpu]] *ERROR* Failed to initialize parser -22!`
+    for each, so `sgpu` rejects the command stream while parsing its chunks (`amdgpu_cs_pass1`), before anything
+    reaches the GPU. Two boots on 2026-12-11: 18 submissions accepted and 34 refused (runtime 0.1.74), then 2
+    accepted and 9 refused (0.1.74 plus the chunk log, `0.1.74-cslog1`). Every refused one is on ring 5, the first
+    compute ring, from backboardd and SpringBoard, and carries the same chunks (xnuhost's failure line lists them):
+    the BO list (about 100-420 BOs), a user fence in a GEM object of the shared RAM import (a 4 MiB chunk with
+    `ram-heap=1`), one compute IB (`ip_type 1`, `ip_instance 0`, `ring 0`, flags `0x8` =
+    `AMDGPU_IB_FLAG_TC_WB_NOT_INVALIDATE`, 224 bytes) and xnuhost's syncobj. Which engine the accepted ones used
+    is not logged.
+  - `[I]` Two suspects. (a) `sgpu` gives a user context no compute queue (`amdgpu_ctx_get_entity` fails for
+    `AMDGPU_HW_IP_COMPUTE`), so every compute IB is refused. (b) The user fence: mainline amdgpu's
+    `amdgpu_cs_p1_user_fence` refuses a fence BO that is not exactly one page, and a guest's lies in a multi-page RAM
+    import; but the guest's radeonsi (`amdgpu_cs_has_user_fence`) sends a user fence for GFX and SDMA as well, from
+    the same fence BO, so (b) alone would refuse GFX too. `gpuctl amdgpu --heap --cs-matrix` separates them on the
+    phone without booting iOS: a NOP IB on GFX and on compute, without a user fence, with one in a two-page and
+    in a one-page buffer, and on compute with flag `0x8`, each "accepted, ran" or "refused: why". Not run yet.
+  - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once the compute submissions go through.
 
 ## Open questions

@@ -25,6 +25,9 @@
 //!                     memfd (ram-heap=1, the Galaxy A55's route B: its sgpu calls dma_buf->ops->get_flags unguarded)
 //!                     --coherence: instead, whether the GPU and the CPU see each other's writes to that RAM without
 //!                     cache maintenance (WRITE_DATA and COPY_DATA, read with and without DMA_BUF_IOCTL_SYNC)
+//!                     --cs-matrix (with --heap): instead, which submissions the kernel takes: a NOP IB on GFX and on
+//!                     compute, without a user fence, with one in a two-page and in a one-page buffer, and on compute
+//!                     with IB flag 0x8; one "cs-matrix: CASE: accepted, ran | refused: why" line each
 //! It stands where virtio_gpu.rs stands in xnuhost: the same renderer (gpu3d_kgsl.rs), a memfd of its own as the guest's
 //! RAM. Each step prints what it found; the last line is "ok" or the step that failed and why. Nothing is left behind:
 //! the KGSL contexts and the memory go with the process.
@@ -1296,16 +1299,18 @@ fn amdgpu_info(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `gpuctl amdgpu [NODE] [--heap] [--coherence] [-v]`: the amdgpu self-test xnuhost runs at the start, or with
-/// --coherence the CPU/GPU cache-coherence probe (selftest::coherence); the exit status.
+/// `gpuctl amdgpu [NODE] [--heap] [--coherence | --cs-matrix] [-v]`: the amdgpu self-test xnuhost runs at the start,
+/// with --coherence the CPU/GPU cache-coherence probe (selftest::coherence), or with --heap --cs-matrix which command
+/// submissions the kernel takes (selftest::cs_matrix); the exit status.
 fn amdgpu(args: &[String]) -> i32 {
     use xnuhost::gpu3d_amdgpu as amd;
     VERBOSE.store(args.iter().any(|a| a == "-v"), Ordering::Relaxed);
     let heap = args.iter().any(|a| a == "--heap");
     let coherence = args.iter().any(|a| a == "--coherence");
+    let cs_matrix = args.iter().any(|a| a == "--cs-matrix");
     let node = args
         .iter()
-        .find(|a| *a != "-v" && *a != "--heap" && *a != "--coherence")
+        .find(|a| !matches!(a.as_str(), "-v" | "--heap" | "--coherence" | "--cs-matrix"))
         .map_or(amd::DEFAULT_NODE, String::as_str);
     let sys: Arc<dyn amd::Dev> = Arc::new(amd::System);
     match amd::node_check(&*sys, node) {
@@ -1319,8 +1324,9 @@ fn amdgpu(args: &[String]) -> i32 {
         "RAM: {}",
         if heap { "a dma-buf of /dev/dma_heap/system (ram-heap)" } else { "a udmabuf of a sealed memfd" }
     );
-    if coherence {
-        return match amd::selftest::coherence(&*sys, node, heap, log_line) {
+    if coherence || cs_matrix {
+        let probe = if cs_matrix { amd::selftest::cs_matrix } else { amd::selftest::coherence };
+        return match probe(&*sys, node, heap, log_line) {
             Ok(lines) => {
                 lines.iter().for_each(|l| println!("{l}"));
                 println!("ok");
@@ -1396,7 +1402,7 @@ fn main() {
     }
     let all = what == "all";
     if !all && !["nodes", "routes", "probe", "submit", "large"].contains(&what) {
-        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [--coherence] [-v]\n       gpuctl addon FILE [BUILD]");
+        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [--coherence | --cs-matrix] [-v]\n       gpuctl addon FILE [BUILD]");
         std::process::exit(2);
     }
     if all || what == "nodes" {

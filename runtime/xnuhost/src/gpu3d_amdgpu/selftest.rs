@@ -693,3 +693,105 @@ pub fn coherence(dev: &dyn Dev, node: &str, heap: bool, log: LogFn) -> Result<Ve
     }
     Ok(out)
 }
+
+/// `gpuctl amdgpu --heap --cs-matrix`: which command submissions the kernel takes, for the S25 FE's
+/// "Failed to initialize parser -22" (docs/devices/s25-fe.md, GPU bring-up). One IB of eight dwords (a PKT3 NOP,
+/// which GFX and compute both run) in a two-page dma-heap buffer, submitted as each case of
+/// {GFX, compute} x {no user fence, a user fence in that two-page buffer, a user fence in a one-page buffer}, and once
+/// on compute with IB flag 0x8 (TC_WB_NOT_INVALIDATE, what the guest's radeonsi sets). Each line: the case and
+/// "accepted, ran", "accepted, not done in 1 s" or "refused: why". Mainline amdgpu takes a user fence only in a
+/// one-page BO (amdgpu_cs_p1_user_fence); a guest's fence lies in a multi-page RAM import. Heap only: importing a
+/// udmabuf into the S25 FE's sgpu froze the phone (2026-12-10).
+pub fn cs_matrix(dev: &dyn Dev, node: &str, heap: bool, log: LogFn) -> Result<Vec<String>, String> {
+    const COMPUTE: u32 = 1;
+    const TC_WB_NOT_INVALIDATE: u32 = 1 << 3;
+    // PKT3 NOP: type 3, a body of 7 dwords (count 6), opcode 0x10.
+    const PKT3_NOP: u32 = (3 << 30) | (6 << 16) | (0x10 << 8);
+    if !heap {
+        return Err(fail(log, "--cs-matrix", "needs --heap (a udmabuf import froze the S25 FE)"));
+    }
+    let ram = Ram::new(2 * PAGE, true).map_err(|e| fail(log, "the two-page buffer", e))?;
+    let one = Ram::new(PAGE, true).map_err(|e| fail(log, "the one-page buffer", e))?;
+    ram.words(0, &[PKT3_NOP, 0, 0, 0, 0, 0, 0, 0]);
+    let fd = dev.open(node).map_err(|e| fail(log, node, e))?;
+    let fd = fd.as_raw_fd();
+    let big = prime_import(dev, fd, ram.fd.as_raw_fd()).map_err(|e| fail(log, "PRIME_FD_TO_HANDLE (two pages)", e))?;
+    let small = prime_import(dev, fd, one.fd.as_raw_fd()).map_err(|e| fail(log, "PRIME_FD_TO_HANDLE (one page)", e))?;
+    let mut d = InfoDevice::default();
+    info(dev, fd, AMDGPU_INFO_DEV_INFO, [0; 4], &mut d).map_err(|e| fail(log, "AMDGPU_INFO_DEV_INFO", e))?;
+    let va = gpu_va(&d, 2 * PAGE).ok_or_else(|| fail(log, "the GPU address range", "too small"))?;
+    let mut m = GemVa {
+        handle: big,
+        operation: AMDGPU_VA_OP_MAP,
+        flags: AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE | AMDGPU_VM_PAGE_EXECUTABLE,
+        va_address: va,
+        map_size: 2 * PAGE,
+        ..Default::default()
+    };
+    call(dev, fd, DRM_IOCTL_AMDGPU_GEM_VA, &mut m).map_err(|e| fail(log, "GEM_VA", e))?;
+    let mut c = Ctx { op: AMDGPU_CTX_OP_ALLOC_CTX, ..Default::default() };
+    call(dev, fd, DRM_IOCTL_AMDGPU_CTX, &mut c).map_err(|e| fail(log, "AMDGPU_CTX alloc", e))?;
+    let ctx = c.op;
+    let mut entries =
+        [BoListEntry { bo_handle: big, bo_priority: 0 }, BoListEntry { bo_handle: small, bo_priority: 0 }];
+    let mut list = BoListIn {
+        operation: AMDGPU_BO_LIST_OP_CREATE,
+        list_handle: 0,
+        bo_number: 2,
+        bo_info_size: 8,
+        bo_info_ptr: entries.as_mut_ptr() as u64,
+    };
+    call(dev, fd, DRM_IOCTL_AMDGPU_BO_LIST, &mut list).map_err(|e| fail(log, "AMDGPU_BO_LIST", e))?;
+    let list_handle = list.operation;
+    // (engine, IB flags, the user fence: None, or its BO and offset, the case's name)
+    type Case<'a> = (u32, u32, Option<(u32, u32)>, &'a str);
+    let cases: [Case; 7] = [
+        (AMDGPU_HW_IP_GFX, 0, None, "GFX, no user fence"),
+        (COMPUTE, 0, None, "compute, no user fence"),
+        (COMPUTE, TC_WB_NOT_INVALIDATE, None, "compute with IB flag 0x8, no user fence"),
+        (AMDGPU_HW_IP_GFX, 0, Some((big, PAGE as u32)), "GFX, user fence in the two-page buffer"),
+        (COMPUTE, 0, Some((big, PAGE as u32 + 8)), "compute, user fence in the two-page buffer"),
+        (AMDGPU_HW_IP_GFX, 0, Some((small, 0)), "GFX, user fence in the one-page buffer"),
+        (COMPUTE, 0, Some((small, 8)), "compute, user fence in the one-page buffer"),
+    ];
+    let mut lines = Vec::with_capacity(cases.len());
+    for (ip, flags, fence, name) in cases {
+        let ib = CsChunkIb { va_start: va, ib_bytes: 32, ip_type: ip, flags, ..Default::default() };
+        let uf = fence.map(|(handle, offset)| CsChunkFence { handle, offset });
+        let mut chunks =
+            vec![CsChunk { chunk_id: AMDGPU_CHUNK_ID_IB, length_dw: 8, chunk_data: (&ib as *const CsChunkIb) as u64 }];
+        if let Some(f) = &uf {
+            chunks.push(CsChunk {
+                chunk_id: AMDGPU_CHUNK_ID_FENCE,
+                length_dw: 2,
+                chunk_data: (f as *const CsChunkFence) as u64,
+            });
+        }
+        let ptrs: Vec<u64> = chunks.iter().map(|ch| ch as *const CsChunk as u64).collect();
+        let mut cs = Cs {
+            ctx_id: ctx,
+            bo_list_handle: list_handle,
+            num_chunks: ptrs.len() as u32,
+            flags: 0,
+            chunks: ptrs.as_ptr() as u64,
+        };
+        let verdict = match call(dev, fd, DRM_IOCTL_AMDGPU_CS, &mut cs) {
+            Err(e) => format!("refused: {e}"),
+            Ok(()) => {
+                let seq = (cs.ctx_id as u64) | (cs.bo_list_handle as u64) << 32;
+                let deadline = xh_core::time::monotonic_ns() + 1_000_000_000;
+                let mut w =
+                    WaitCs { handle: seq, timeout: deadline, ip_type: ip, ip_instance: 0, ring: 0, ctx_id: ctx };
+                match call(dev, fd, DRM_IOCTL_AMDGPU_WAIT_CS, &mut w) {
+                    Ok(()) if w.handle == 0 => "accepted, ran".into(),
+                    Ok(()) => "accepted, not done in 1 s".into(),
+                    Err(e) => format!("accepted, WAIT_CS: {e}"),
+                }
+            }
+        };
+        lines.push(format!("cs-matrix: {name}: {verdict}"));
+    }
+    let mut l = BoListIn { operation: AMDGPU_BO_LIST_OP_DESTROY, list_handle, ..Default::default() };
+    let _ = call(dev, fd, DRM_IOCTL_AMDGPU_BO_LIST, &mut l);
+    Ok(lines)
+}
