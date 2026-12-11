@@ -2173,6 +2173,17 @@ impl Config {
         take!(self, image, "gpu-blob-entries", gpu_blob_entries);
         take!(self, image, "gpu-down", gpu_down);
         take!(self, image, "gpu-kgsl-ui-rb", gpu_kgsl_ui_rb);
+        if takeover_mode && self.display == DisplayBackend::Drm {
+            if !self.given("gpu-kgsl-ui-rb") && !image.given("gpu-kgsl-ui-rb") && device.given("gpu-kgsl-ui-rb") {
+                self.gpu_kgsl_ui_rb = device.gpu_kgsl_ui_rb;
+            }
+            if !self.given("display-drm-gpu-blit")
+                && !image.given("display-drm-gpu-blit")
+                && device.given("display-drm-gpu-blit")
+            {
+                self.display_drm_gpu_blit = device.display_drm_gpu_blit;
+            }
+        }
         take!(self, image, "gpu-off-level", gpu_off_level);
         take!(self, image, "gpu-anim-hold-ms", gpu_anim_hold_ms);
         take!(self, image, "s26-gpu-refresh-budget", s26_gpu_refresh_budget);
@@ -2774,9 +2785,26 @@ impl Config {
         self.native_touch_wake_host = native_touch_wake_host(entry, &facts);
         self.s24_motion_coalesce_host = entry.name == "galaxy-s24-ultra"
             && ["SM-S928B", "SM-S928U"].iter().any(|model| facts.model.eq_ignore_ascii_case(model));
-        self.s25_plus_gpsd_loop_host = entry.name == "galaxy-s25-plus" && facts.model.eq_ignore_ascii_case("SM-S936B");
+        self.s25_plus_gpsd_loop_host = (entry.name == "galaxy-s25-plus"
+            && facts.model.eq_ignore_ascii_case("SM-S936B"))
+            || (entry.name == "galaxy-s24-ultra"
+                && facts.model.get(..7).is_some_and(|m| m.eq_ignore_ascii_case("SM-S928")))
+            || (entry.name == "galaxy-s25-ultra"
+                && facts.model.get(..7).is_some_and(|m| m.eq_ignore_ascii_case("SM-S938")));
         let mut taken = Vec::new();
-        for pair in entry.config.iter() {
+        // Only promote the new performance profile for the actual S24 Ultra
+        // family, not all Snapdragon 8 Gen 3 devices sharing its SoC.
+        let configured_mode = self.given("session-mode") || image.given("session-mode");
+        let s24_takeover = s24_ultra_performance_host(entry, &facts)
+            && self.mode == Mode::Takeover
+            && self.input
+            && (!configured_mode || self.session_mode == SessionMode::Takeover);
+        let s24_drm = s24_takeover && self.display == DisplayBackend::Drm;
+        let drm_defaults: &[&str] = if s24_drm { &["gpu-kgsl-ui-rb=1", "display-drm-gpu-blit=1"] } else { &[] };
+        // Keep S24 Ultra's usage-based GPU/CPU hold defaults (`gpu-level=hold`, `gpu-anim-hold-ms=1200`,
+        // `cpu-ui-hold-ms=250`) intact on Takeover so Adreno 750 ramps to 1000 MHz during active frames and
+        // drops back to the governor at idle (instead of starting active frames at 80 MHz under `deadline`).
+        for pair in entry.config.iter().chain(drm_defaults) {
             let bad = |what: &str| ConfigError::new(format!("host table: {}: {pair} is {what}", entry.name));
             let Some((key, value)) = pair.split_once('=').filter(|(k, _)| k.len() < 64) else {
                 return Err(bad("not KEY=VALUE"));
@@ -2825,8 +2853,19 @@ impl Config {
                 } else {
                     e.config.contains(&"clocks-top=oneui")
                 };
+                // Older switch scripts ignore this token and keep their old
+                // backend. Only the matching new wrapper can opt into DRM here:
+                // it must arrange SurfaceFlinger/composer handoff before launch.
+                let takeover_display = if s24_ultra_performance_host(e, &facts)
+                    && !self.given("display")
+                    && self.display_format != DisplayFormat::Rgba16f
+                {
+                    " takeover-display=drm"
+                } else {
+                    ""
+                };
                 format!(
-                    "host-info: device={} takeover={}{} ({why})",
+                    "host-info: device={} takeover={}{}{takeover_display} ({why})",
                     e.name,
                     if e.takeover { "yes" } else { "no" },
                     if oneui { " clocks-top=oneui" } else { "" }
@@ -2935,6 +2974,8 @@ impl Config {
             | "thermal-cap-dwell-ms"
             | "thermal-cap-uclamp-max"
             | "display-ack"
+            | "display-drm-gpu-blit"
+            | "gpu-kgsl-ui-rb"
             | "gpu-anim-hold-ms"
             | "s26-gpu-refresh-budget"
             | "s26-gpu-blob-prep"
@@ -3068,6 +3109,8 @@ fn device_key(key: &str) -> bool {
             | "thermal-cap-dwell-ms"
             | "thermal-cap-uclamp-max"
             | "display-ack"
+            | "display-drm-gpu-blit"
+            | "gpu-kgsl-ui-rb"
             | "gpu-anim-hold-ms"
             | "s26-gpu-refresh-budget"
             | "s26-gpu-blob-prep"
@@ -3714,6 +3757,12 @@ impl FitTerms {
 /// advertise a firmware wake event. A forced host row or a related SoC alone
 /// is not sufficient. Preserve the established SM-S928B path when optional
 /// hardware properties are absent, but never when they contradict its model.
+fn s24_ultra_performance_host(host: &HostDevice, facts: &bhw::HostFacts) -> bool {
+    host.name == "galaxy-s24-ultra"
+        && facts.model.get(..7).is_some_and(|model| model.eq_ignore_ascii_case("SM-S928"))
+        && (facts.soc_model.is_empty() || facts.soc_model.eq_ignore_ascii_case("SM8650"))
+}
+
 fn native_touch_wake_host(host: &HostDevice, facts: &bhw::HostFacts) -> bool {
     if !host.takeover
         || !matches!(

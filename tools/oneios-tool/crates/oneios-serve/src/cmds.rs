@@ -141,6 +141,7 @@ pub static ALL: &[Spec] = &[
     Spec { name: "log", heavy: false, pausable: false, steps: &[], run: log },
     Spec { name: "log-summary", heavy: false, pausable: false, steps: &[], run: log_summary },
     Spec { name: "log-bundle", heavy: false, pausable: false, steps: &[], run: log_bundle },
+    Spec { name: "report-attest", heavy: false, pausable: false, steps: &[], run: report_attest },
     Spec { name: "cpu", heavy: false, pausable: false, steps: &[], run: cpu },
 ];
 
@@ -1464,6 +1465,10 @@ fn log_bundle(rq: &Rq) -> Result<Done, Fail> {
     let include = rq.req.list("include")?;
     let redact = rq.req.opt_flag("redact")?.unwrap_or(true);
     let max_bytes = rq.req.opt_u64("max_bytes")?.unwrap_or(oneios_log::bundle::DEFAULT_MAX_BYTES);
+    let ch_nonce = rq.req.opt_str("challenge_nonce")?;
+    let ch_sig = rq.req.opt_str("challenge_sig")?;
+    let ch_expires = rq.req.opt_str("challenge_expires")?;
+    let ch_difficulty = rq.req.opt_u64("challenge_difficulty")?;
     rq.req.done()?;
     let (inputs, missing) = oneios_log::bundle::stage_inputs(&rq.cx.stage, &include)
         .map_err(|e| Fail::usage(format!("log-bundle: {e:#}")))?;
@@ -1489,6 +1494,8 @@ fn log_bundle(rq: &Rq) -> Result<Done, Fail> {
     let redactions: Value = Value::Object(
         bundle.redactions.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<String, Value>>(),
     );
+    let metrics_json =
+        bundle.telemetry.as_ref().map(|m| serde_json::to_string(m).unwrap_or_default()).unwrap_or_default();
     let mut done = Done::new(format!(
         "{} log(s), {} in the zip, SHA-256 {}",
         bundle.files.len(),
@@ -1505,6 +1512,51 @@ fn log_bundle(rq: &Rq) -> Result<Done, Fail> {
     }
     if let Some(summary) = bundle.summary {
         done = done.f("summary", summary);
+    }
+    if let Some(metrics) = bundle.telemetry {
+        done = done.f("metrics", metrics).f("metrics_json", metrics_json.clone());
+    }
+    if let (Some(nonce), Some(sig), Some(expires_at), Some(diff)) = (ch_nonce, ch_sig, ch_expires, ch_difficulty) {
+        let ch = oneios_log::attest::Challenge { nonce, sig, expires_at, difficulty: diff.min(24) as u8 };
+        let fp = oneios_log::attest::device_fp_for_stage(&rq.cx.stage)
+            .map_err(|e| Fail::failed(format!("device_fp: {e:#}")))?;
+        let metrics_sha = if metrics_json.is_empty() {
+            String::new()
+        } else {
+            oneios_log::attest::sha256_hex(metrics_json.as_bytes())
+        };
+        let att = oneios_log::attest::solve_pow(&ch, &fp, &bundle.sha256, &metrics_sha)
+            .map_err(|e| Fail::failed(format!("attest: {e:#}")))?;
+        done = done.f("attestation", att.to_json());
+    }
+    Ok(done)
+}
+
+/// `report-attest`: solve the tracker's SHA-256 PoW challenge for a text-only report (no bundle)
+/// and attach latest session telemetry if `xnuhost.log` exists.
+fn report_attest(rq: &Rq) -> Result<Done, Fail> {
+    let nonce = rq.req.str("challenge_nonce")?;
+    let sig = rq.req.str("challenge_sig")?;
+    let expires_at = rq.req.str("challenge_expires")?;
+    let diff = rq.req.u64("challenge_difficulty")?;
+    rq.req.done()?;
+    let fp =
+        oneios_log::attest::device_fp_for_stage(&rq.cx.stage).map_err(|e| Fail::failed(format!("device_fp: {e:#}")))?;
+    let session_path = format!("{}/session/xnuhost.log", rq.cx.stage.trim_end_matches('/'));
+    let telemetry = std::fs::read(&session_path).ok().map(|raw| {
+        let mut eng = oneios_log::redact::Engine::new();
+        let (clean, _, _) = eng.redact(&String::from_utf8_lossy(&raw));
+        oneios_log::telemetry::extract(&clean).to_json()
+    });
+    let metrics_json = telemetry.as_ref().map(|m| serde_json::to_string(m).unwrap_or_default()).unwrap_or_default();
+    let metrics_sha =
+        if metrics_json.is_empty() { String::new() } else { oneios_log::attest::sha256_hex(metrics_json.as_bytes()) };
+    let ch = oneios_log::attest::Challenge { nonce, sig, expires_at, difficulty: diff.min(24) as u8 };
+    let att = oneios_log::attest::solve_pow(&ch, &fp, "", &metrics_sha)
+        .map_err(|e| Fail::failed(format!("attest: {e:#}")))?;
+    let mut done = Done::new("attested").f("attestation", att.to_json());
+    if let Some(m) = telemetry {
+        done = done.f("metrics", m).f("metrics_json", metrics_json);
     }
     Ok(done)
 }
@@ -1617,10 +1669,17 @@ fn stage_kernel_profiles(stage: &str) -> Vec<String> {
     out
 }
 
-/// The `runtime.json` "kernels" entry of `build` (iOS 27.2.1's 24B156: `kernel/24B156/xnu.macho`), when the
-/// runtime has one and it is not the "kernel" itself (24A446's, which the A56's 20F66 set uses too).
+/// The iOS 16.5 profiles reuse the 24A446 hosted kernel and pairing records, regardless of package order.
+fn kernel_build(build: Option<&str>) -> Option<&str> {
+    match build {
+        Some("20F66") => Some("24A446"),
+        other => other,
+    }
+}
+
+/// The `runtime.json` "kernels" entry of `build`, unless it is the default "kernel" itself.
 fn kernels_entry(v: &serde_json::Value, build: Option<&str>) -> Option<serde_json::Value> {
-    let build = build?;
+    let build = kernel_build(build)?;
     let default = v["kernel"]["profile"].as_str().and_then(|p| p.rsplit('-').next());
     if default == Some(build) {
         return None;
@@ -1645,14 +1704,27 @@ fn stage_kernel(stage: &str, build: Option<&str>) -> Result<String, Fail> {
     }
 }
 
+/// The build of the runtime's default kernel (`runtime.json` "kernel" `profile`, `ios-27.2.1-24B156` ->
+/// `24B156`), which is also the build its pairing files are under when the request names no other: since
+/// v0.1.73 that is 24B156's, where it was 24A446's. `24A446` only for a record without a profile (a runtime
+/// older than the dual-kernel layout, whose default was 27.0.1's).
+fn default_kb_build(v: &Option<serde_json::Value>) -> String {
+    v.as_ref()
+        .and_then(|v| v["kernel"]["profile"].as_str())
+        .and_then(|p| p.rsplit('-').next())
+        .unwrap_or("24A446")
+        .to_string()
+}
+
 /// The pairing files for that kernel: first the staged runtime's own `lib/kb/<build>` (recorded in `runtime.json`
-/// `"kbs"` or present under `runtime/lib/kb/<build>/`, default `24A446`), falling back to legacy `<stage>/kb-<build>`
-/// or `<stage>/kb` for older runtimes that do not bundle `lib/kb/`.
+/// `"kbs"` or present under `runtime/lib/kb/<build>/`, the default kernel's build), falling back to legacy
+/// `<stage>/kb-<build>` or `<stage>/kb` for older runtimes that do not bundle `lib/kb/`.
 fn stage_kb(stage: &str, build: Option<&str>) -> String {
     let v = runtime_json(stage).ok();
     let other_build =
         v.as_ref().and_then(|v| kernels_entry(v, build)).and_then(|k| k["build"].as_str().map(str::to_string));
-    let kb_build = other_build.as_deref().unwrap_or("24A446");
+    let owned = other_build.clone().unwrap_or_else(|| default_kb_build(&v));
+    let kb_build = owned.as_str();
     if let Some(rel) = v
         .as_ref()
         .and_then(|v| v["kbs"][kb_build]["path"].as_str())
@@ -1872,6 +1944,36 @@ fn make_image(rq: &Rq) -> Result<Done, Fail> {
 #[cfg(test)]
 mod stage_profile_tests {
     use super::*;
+
+    #[test]
+    fn stage_kernel_and_pairings_follow_package_default_and_ios16_compatibility() {
+        let dir = std::env::temp_dir().join(format!("oneios-serve-kernel-order-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("runtime")).unwrap();
+        std::fs::create_dir_all(dir.join("runtime/lib/kb/24A446")).unwrap();
+        std::fs::create_dir_all(dir.join("runtime/lib/kb/24B156")).unwrap();
+        let stage = dir.to_str().unwrap();
+        for (default, other) in [("24B156", "24A446"), ("24A446", "24B156")] {
+            let manifest = serde_json::json!({
+                "kernel": {"profile": format!("ios-test-{default}"), "path": "kernel/xnu.macho"},
+                "kernels": [{"build": other, "path": format!("kernel/{other}/xnu.macho")}],
+                "kbs": {
+                    "24A446": {"path": "lib/kb/24A446"},
+                    "24B156": {"path": "lib/kb/24B156"}
+                }
+            });
+            std::fs::write(dir.join("runtime/runtime.json"), manifest.to_string()).unwrap();
+            assert_eq!(stage_kb(stage, None), format!("{stage}/runtime/lib/kb/{default}"));
+            for build in ["24A446", "24B156", "20F66"] {
+                let want = kernel_build(Some(build)).unwrap();
+                let path =
+                    if want == default { "kernel/xnu.macho".to_owned() } else { format!("kernel/{want}/xnu.macho") };
+                assert_eq!(stage_kernel(stage, Some(build)).unwrap(), format!("{stage}/runtime/{path}"));
+                assert_eq!(stage_kb(stage, Some(build)), format!("{stage}/runtime/lib/kb/{want}"));
+            }
+        }
+        assert_eq!(default_kb_build(&None), "24A446");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn stage_profile_prefers_24b156_on_multi_kernel_runtime() {

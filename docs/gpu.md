@@ -562,7 +562,16 @@ booted on a phone). xnuhost logs the copy every 10 s while frames
 come: `display: 10 s: flushes N, copy mean X us max Y us (Z MiB)`, together with `display-damage: mono_ms=M window_ms=W
 blob_full=F blob_partial=P blob_invalid_or_empty=I` reusing the copy's monotonic start/end timestamps (ported 2026-11-29
 from `YMGPwcca/OneiOS` `45e51953`; host-tested in `virtio_gpu::tests::flush_note_reuses_timestamps_and_logs_display_damage`,
-not yet booted). The fast lane's thread does the copy, so the render server's
+not yet booted). DRM damage tracking hashes 64x64 scanout tiles (`virtio_gpu::blob_tile_hashes`, row padding excluded)
+and splits eligible frames into tile-row bands across the four copy-pool threads. With a valid baseline, identical
+hashed frames skip both copy and flip; changed frames copy their damaged tiles (`display/damage.rs`), and each buffer
+takes the union of damage since its last write. If a valid diff marks at least half the frame dirty at a gap under
+40 ms, up to 24 subsequent frames bypass hashing and take the whole-frame copy path, even if identical. A gap of
+40 ms or more resumes hashing immediately. Bypassed frames invalidate the baseline; the first successful hashed frame
+afterward copies whole to rebuild it. A sync (console/2D/Camera) frame, or
+the fallback to `DIRTYFB`, invalidates the tile baseline so the repair is a whole frame; `DIRTYFB` copies the disjoint
+tiles, only synchronous writers keep one rectangle. The same line ends with `damage: N% copied, M frames skipped`.
+The fast lane's thread does the copy, so the render server's
 next commands wait behind it. The guest's `oneios-display-report` `done=` of a swap (128-211 ms on the phone,
 2026-11-12) runs from the swap's validation to its transfer: the frame's GPU work, then this flush, each behind
 whatever the device thread is doing (blob creations: 0.8 ms each, up to 45 ms in a storm).
@@ -1156,6 +1165,49 @@ including configuration precedence and counter deltas. Phone validation is pendi
 
 
 
+### Native DRM Takeover: experimental Vulkan damage copy
+
+`display-drm-gpu-blit=1` asks the Android build's dynamic `bin/oneios-drm-blit` worker to copy the
+damaged part of the scanout, without downscaling. The main `xnuhost` stays static. A private socket
+passes the guest DMA-BUF and KMS PRIME buffer once per import, then only slot IDs and geometry;
+pixels never traverse the socket. This only applies to native-size 32-bit atomic DRM Takeover
+on a Qualcomm Vulkan driver with DMA-BUF import support for both buffers.
+The worker uses the visible pixel span for the Vulkan buffer and the exported DMA-BUF length for
+its backing allocation. If Vulkan requires more bytes than the DMA-BUF provides, it reports the
+source or destination slot, span, actual allocation, required bytes and alignment, then falls back.
+
+An oversized 32-bit guest scanout (for example 1290×2796 on the Galaxy S26's
+1080×2340 panel) is fitted on the CPU into the unchanged native KMS mode
+instead of dropping frames. The guest size and panel refresh are unchanged.
+Fitted scanouts update one guest-sized shadow before redraw: a partial update
+therefore preserves pixels from the previous frame. The async copy thread and
+Vulkan worker remain available for non-fitted modes only.
+`display: DRM CPU fit` identifies this path; a transfer-only GPU copy cannot
+resize, so it should report zero GPU bytes here. `display: DRM fit:` reports
+successful panel writes, visible CPU bytes, and total fit/copy time separately
+from guest flush counts. This fallback does not claim
+hardware scaling or a performance improvement.
+
+xnuhost waits for transfer completion before queuing the buffer to KMS and answering the guest
+flush. If startup, import, or a safely completed copy fails, it uses the existing CPU path. If
+a transfer might still be writing, the session stops rather than letting the CPU or KMS reuse
+the buffer. GPU blit defaults to on only for Galaxy S24 Ultra (`SM-S928`) in DRM Takeover.
+That profile also defaults `gpu-kgsl-ui-rb=1`; both switches default to `0` elsewhere, and
+explicit config values (including `0`) take precedence. On a phone, verify a nonzero `GPU copied` count in the
+DRM damage log and measure presented frame gaps as well as copy time. The log separates CPU and GPU bytes;
+its damage percentage includes both. Host tests cover copy
+geometry and the wire format; actual phone support, FPS and temperature gains are unverified.
+
+Takeover keeps the old front and pending KMS buffers out of the copy pool
+until a matching flip event or a positive sync-file completion status proves
+they can be recycled. A readable fence that completed with an error is not proof. The 50 ms late count is diagnostic only; after 1 s without
+completion the runtime returns to Android. This is the same ownership
+rule motivated by [iDroid #149](https://github.com/tiann/iDroid/pull/149),
+applied to KMS rather than Android's image reader. Legacy single-buffer
+`DIRTYFB` remains an in-place fallback for drivers that reject flips and
+mode sets; a busy mode set is retried rather than switching to in-place
+writes. This does not change `display-ack` or the guest-to-host copy protocol.
+
 ## 3. Tests on the PC
 
 `cd runtime && cargo test -p xnuhost -p drm2kgsl-sys` (also part of `runtime/host-tests.sh` and `runtime/build.sh
@@ -1484,7 +1536,7 @@ the same seed and a Data store carried on from the #81 boots), and backboardd ab
 to build render pipeline`. xnuhost had a fallback to the runtime's `kernel/gpuaddon` (v0.1.39), but no release
 carried one. Now `scripts/release/release.sh` packs each plug-in it builds also as the runtime's boot addon
 (`runtime/package.sh` `METAL_BOOT_ADDON=1`: the default build's `NativeAdrenoMetal.gpuaddon` as `kernel/gpuaddon`,
-24B156's as `kernel/24B156/gpuaddon`, each with its `.cdhashes`; about 9.5 MB each), and xnuhost, when the image set
+24A446's as `kernel/24A446/gpuaddon`, each with its `.cdhashes`; about 9.5 MB each), and xnuhost, when the image set
 has no `kernel.kc.gpuaddon`, takes `kernel/<the set's build>/gpuaddon`, else `kernel/gpuaddon`, only when every
 `addons/*.bundle/oneios-target` in it names the set's build; its CDHashes join this boot's trust cache
 (`imageset.rs` `trustcaches_trusting`), so the image's `owner-trust.json` is not rewritten. The kernel writes the
@@ -2274,6 +2326,11 @@ Ported onto `NativeMetal b0d6a07` and `metal2vulkan-rt` from `YumikoHayamato/One
   before `confstr` cache/temp when the temp directory is emptied at boot (`/private/var/mobile/tmp/`, `/var/tmp/`, `/tmp/`)
   or empty/unwritable under a sandbox, leaving writable app-container temp directories untouched. Clients that open this
   persistent path report `oneios-gpu-text: <proc>[pid] cache Library/Caches/<folder>/m2v`.
+- **Vulkan pipeline cache checkpoint**: the RT reaper also checkpoints small observed Vulkan cache
+  growth after a size-scaled idle delay, so a guest process that exits without device teardown can
+  reuse more of its driver cache next time. Unchanged or read-only caches do not schedule writes;
+  driver keys, corruption fallback, and cache limits are unchanged. This is separate from the
+  translator's shader cache. See [RT checkpoints](../userland/metal/rt/README.md#vulkan-pipeline-cache-checkpoints).
 - **Non-arm64e `_MTLDevice` ABI size (`NoNameBuilder 6f875ea6`)**: `native_bridge_metal_open` accepts any non-null
   `_MTLDevice` class on non-`__arm64e__` builds as it already did on `__arm64e__`, unblocking iOS 16.5 (`20F66`,
   528-byte `_MTLDevice` vs iPadOS 17.7.11's 536 bytes) with zero effect on arm64e iOS 27.

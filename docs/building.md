@@ -125,14 +125,15 @@ and tweaks must be enabled. This seeds JPEG/H.264 only if Camera has no saved fo
 hardware encoder nor repairs preview. See [the userland tweak](userland.md#1-how-to-run-it).
 
 ```sh
-P='profiles/ios-27.0.1-iPhone18,2.toml'
+# The default hosted target; use ios-27.0.1-iPhone18,2.toml explicitly for 24A446.
+P='profiles/ios-27.2.1-iPhone18,2.toml'
 oneios-tool build fetch --list "$P"                  # optional: compare the profile with Apple's IPSW (about 1 MiB)
-scripts/bg.sh fetch oneios-tool build fetch "$P"     # 10.6 GiB of the IPSW's members from Apple, into inputs/24A446/
+scripts/bg.sh fetch oneios-tool build fetch "$P"     # 10.91 GiB of the IPSW's members from Apple, into inputs/24B156/
                                                     # (the OS and SystemOS images are decrypted by
                                                     # `oneios-tool image aea-decrypt`, the key from Apple's
                                                     # key service: no `ipsw` program since 2026-11-21)
-scripts/image/kernel-inputs.sh "$P"                 # Apple's kernelcache and device tree -> out/kernel-inputs/24A446/
-                                                    # (without inputs/24A446/ it fetches only those, 24 MB)
+scripts/image/kernel-inputs.sh "$P"                 # Apple's kernelcache and device tree -> out/kernel-inputs/24B156/
+                                                    # (without inputs/24B156/ it fetches only those members)
 ```
 
 `kernel-inputs.sh` decodes the two IM4P members (the kernelcache's payload is LZFSE) with `oneios-tool image im4p` (since
@@ -140,17 +141,17 @@ scripts/image/kernel-inputs.sh "$P"                 # Apple's kernelcache and de
 `lzfse` program is on `PATH`, and otherwise with `oneios-tool image im4p` (LZFSE by the `lzfse_rust` crate, no other
 program; build it with `cargo build --release --manifest-path tools/oneios-tool/Cargo.toml`, section 10).
 `IM4P_TOOL=PATH` names a `oneios-tool` binary and makes it the decoder in either case. Whichever ran, the script then
-checks `kernelcache.macho` against the SHA-256 the kernel profile pins (`kernel/unixnu/profiles/os/ios-27.0.1-24A446/
-profile.toml`, `kernelcache_sha256`) and stops when it differs. On the Linux PC on 2026-11-12, without `lzfse`:
+checks `kernelcache.macho` against the SHA-256 the kernel profile pins (`kernel/unixnu/profiles/os/ios-27.2.1-24B156/
+profile.toml`, `kernelcache_sha256`) and stops when it differs. On the Linux PC on 2026-11-12, for 24A446 without `lzfse`:
 78135296 bytes, sha256 `349c4692...0c57e3`, the pinned one (which was made with the `lzfse` program on the Mac), in
 0.7 s. Not compared: the two decoders run side by side on one host (no `lzfse` program on the PC).
 
 The set is built after `kernel.kc` exists (step 3), so that it carries the kernel:
 
 ```sh
-scripts/bg.sh image oneios-tool build image "$P" --repo . --no-fetch --pack --kernel-kc out/kernel/24A446/kernel.kc
-# -> out/image/24A446/ and out/image/OneiOS_iOS27.0.1_24A446_iPhone18-2.tar.zst (+ .sha256), about 11 GB
-oneios-tool image verify out/image/OneiOS_iOS27.0.1_24A446_iPhone18-2.tar.zst
+scripts/bg.sh image oneios-tool build image "$P" --repo . --no-fetch --pack --kernel-kc out/kernel/24B156/kernel.kc
+# -> out/image/24B156/ and out/image/OneiOS_iOS27.2.1_24B156_iPhone18-2.tar.zst (+ .sha256)
+oneios-tool image verify out/image/OneiOS_iOS27.2.1_24B156_iPhone18-2.tar.zst
 ```
 
 `--no-kernel` builds a set without one (for work on the images only). `--vm-backend xnuhost|auto|kvm|gunyah` (default
@@ -159,11 +160,13 @@ Android devices running the opt-in native-EL1 virtio XNU + Project Treble path (
 only — not yet booted on a phone**):
 
 ```sh
+# Native VM examples use the separate 24A446 native kernel and matching image profile.
+P_VM='profiles/ios-27.0.1-iPhone18,2.toml'
 # Primary unlocked generic path (/dev/kvm + Project Treble hw-backend=auto; no Gunyah needed)
-scripts/bg.sh image oneios-tool build image "$P" --repo . --no-fetch --vm-backend kvm --kernel-kc out/kernel-native-vm/24A446/kernel.kc
+scripts/bg.sh image oneios-tool build image "$P_VM" --repo . --no-fetch --vm-backend kvm --kernel-kc out/kernel-native-vm/24A446/kernel.kc
 # Or auto-detect (KVM, then Gunyah, else xnuhost) / Snapdragon unlocked Gunyah workaround:
-scripts/bg.sh image oneios-tool build image "$P" --repo . --no-fetch --vm-backend auto --kernel-kc out/kernel-native-vm/24A446/kernel.kc
-scripts/bg.sh image oneios-tool build image "$P" --repo . --no-fetch --vm-backend gunyah --kernel-kc out/kernel-native-vm/24A446/kernel.kc
+scripts/bg.sh image oneios-tool build image "$P_VM" --repo . --no-fetch --vm-backend auto --kernel-kc out/kernel-native-vm/24A446/kernel.kc
+scripts/bg.sh image oneios-tool build image "$P_VM" --repo . --no-fetch --vm-backend gunyah --kernel-kc out/kernel-native-vm/24A446/kernel.kc
 ```
 
 **The FairPlay kit (`--patch-fairplay`, 2026-12-03; default on in this branch).** Use `--no-fairplay` to leave
@@ -175,7 +178,7 @@ fairplay-patch`). The actual FairPlay piece is the kernel-side **FairPlayIOKit b
 series 0118, `oneios-tool kernel gen fairplay`, on by default in this branch — `oneios-fairplay=0` disables; build the kernel
 with the archive and pass it as `--kernel-kc`). What it is and its honest limits:
 [userland.md](userland.md) 4a. On an **already-built** set the same patch runs in place:
-`oneios-tool image fairplay-patch out/image/24A446 --kernel /path/kernel.kc` (section 10 "corefp").
+`oneios-tool image fairplay-patch out/image/24B156 --kernel /path/kernel.kc` (section 10 "corefp").
 
 **On the phone, from the installed Apple Music (2026-12-10).** A set already staged on the phone takes the same
 kit from the phone's own Apple Music, no PC and no download, through `oneios-tool image corefp-place --stage
@@ -189,6 +192,17 @@ BYTES; CoreFP SHA`; a readable package with no `libCoreFP.so` is `@@COREFP none:
 root's `corefp-place APK`, which checks every line and moves the files into `image/`, rewriting `image.sha256`,
 `image.ids` and `manifest.json` atomically. [corefp.md](corefp.md) has it, and what the boot must show. Host-tested
 (not phone-booted).
+
+**When Apple Music is not installed (2026-12-11).** `oneios-tool corefp fetch --out DIR` downloads Apple
+Music's APKs from APKPure into an empty DIR, for `corefp-place --apk` above: the newest build of
+`com.apple.android.music` (then `com.apple.android.music.india`) holding `lib/arm64-v8a/libCoreFP.so` (an
+`.apk`, or an `.xapk` bundle when APKPure splits the build; `corefp-place --apk` reads either). The protocol
+is EFF apkeep's APKPure backend (`external/Apkeep` at the pin in `scripts/setup/get-references.sh`, MIT),
+re-implemented with plain streaming GETs — APKPure's CDN answers HEAD with 405, so the resumable downloader
+cannot be used. It prints one `@@APKFET file: NAME SHA256 BYTES` line, then `@@APKFET fetched: ...`;
+`@@APKFET none:` (exit 0, DIR left empty) when no package has an arm64 build with the library. The fetched
+APKs are never installed or trusted: `corefp-place` only extracts the library, whose CDHash the set's
+`owner-trust.json` then pins. Host-tested (not phone-booted).
 
 For `auto`, `kvm`, or `gunyah`, the builder inspects the sibling kernel build record (`xnu.macho.build.json` /
 `${kernel%.kc}.build.json`) and refuses a hosted `oneios_hosted_defconfig` (`CONFIG_XNU_HOSTED=y`) kernel unless
@@ -207,7 +221,7 @@ the OneOS app's Make iOS image runs on the phone, `serve`'s `make-image`). It fe
 kernelcache (or takes `--kernel-kc FILE`), writes the manifest and checks the set:
 
 ```sh
-oneios-tool image build "$P" --indir inputs/24A446 --out out/image/24A446-rust \
+oneios-tool image build "$P" --indir inputs/24B156 --out out/image/24B156-rust \
   --xnu RUNTIME/kernel/xnu.macho --repo . --kernelcache -        # RUNTIME: an unpacked runtime package (v0.1.12 has the kernel)
 ```
 
@@ -236,7 +250,9 @@ archive (11.15 GB). The three images and the trust files are byte for byte the L
 
 The set is iOS 16.5's own (docs/devices/a56.md, docs/devices/a55.md): every file from Apple's iPhone X restore file, except `kernel.kc`,
 which is the 24A446 one (section 3; `HOSTED_OUT=a56` below is the same series as the release kernel). One profile and
-one built set serve both phones (the host phone does not enter the set). The commands as
+one built set serve both phones (the host phone does not enter the set). Selecting 20F66 in `serve`
+continues to select the 24A446 kernel and pairing files, even when 24B156 is the runtime archive
+default. The commands as
 run on the Linux PC (20 cores; the OS image is a UDIF disk image, which `image build` converts: docs/image-format.md):
 
 ```sh
@@ -330,7 +346,7 @@ built locally and never released (its record says `"releasable": false`).
 
 ```sh
 scripts/bg.sh kernel-release env HOSTED_OUT=release ONEIOS_CRYPTO=original kernel/build-hosted.sh
-scripts/bg.sh prelink-release env KERNEL=out/kernel/current-hosted-release/xnu.macho OUT=out/kernel/24A446-release kernel/prelink/build.sh
+scripts/bg.sh prelink-release env KERNEL=out/kernel/current-hosted-release/xnu.macho OUT=out/kernel/24B156-release kernel/prelink/build.sh
 kernel/publish.sh --hosted release      # the archive for a release and its line for kernel/release-kernel.txt
 ```
 
@@ -359,19 +375,19 @@ licences").
 
 ```sh
 scripts/bg.sh prelink env KERNEL=out/kernel/current-hosted-me/xnu.macho REFERENCE=out/kernel/current-hosted-me/reference.macho kernel/prelink/build.sh
-# -> out/kernel/24A446/kernel.kc (about 94 MB), kernel.kc.hashes, kernel.kc.build.json, kernel.kc.prelink.json,
+# -> out/kernel/24B156/kernel.kc, kernel.kc.hashes, kernel.kc.build.json, kernel.kc.prelink.json,
 #    kernel.kc.binds.json
 ```
 
 Linux and macOS. The steps are `oneios-tool prelink` (section 10); the script builds the binary when it is missing or
 older than its sources, so Rust is a prerequisite (section 0). No `python3` or `llvm-nm` is needed; LLVM's `llvm-mc`
-only with `X18=1` (on a Mac Homebrew's keg-only `llvm`, which the script puts on `PATH`). The input is `out/kernel-inputs/24A446/kernelcache.macho` (section 1:
+only with `X18=1` (on a Mac Homebrew's keg-only `llvm`, which the script puts on `PATH`). The default input is `out/kernel-inputs/24B156/kernelcache.macho` (section 1:
 `scripts/image/kernel-inputs.sh`). It also writes `kernel.kc.hashes` (the 1 MiB chunk list of
-[image-format.md](image-format.md)). On the M4: 46 s cold, 19 s with the pairing reused; 94,109,696 bytes, 92
+[image-format.md](image-format.md)). Historical 24A446 measurement on the M4: 46 s cold, 19 s with the pairing reused; 94,109,696 bytes, 92
 original functions on the stub and 9 data unpaired (with the reference).
 
 **The build fails** when the audit step (`oneios-tool prelink audit`) finds a kext import that is not bound as
-`kernel/prelink/pairs-24A446.json` says, or that is on the stub without a reason in `kernel/prelink/stubs-24A446.json`
+`kernel/prelink/pairs-24B156.json` says, or that is on the stub without a reason in `kernel/prelink/stubs-24B156.json`
 (it prints each one). A kernel that renames or drops a listed function, or a new root kext, needs its pairs reviewed
 into those lists first (kernel/prelink/README.md, "Known-good pairs").
 
@@ -833,7 +849,7 @@ sched_preemption_disable_debug_mode=0 wdt=-1 sheng-smp=1 oneios-data-wait=3000" 
   `display-capture` writes as sRGB, clamped to 0..1 (its `hello` line then says `(half floats)`). What iOS's render server swapped and what the display
   service publishes: the kernel's `oneios-display: the compositor swaps format ...` and `oneios-display: properties:`
   lines (`kernel/patches/oneios-hosted/display/README.md`, "Colour, depth and the panel"). `--set
-  identity=out/kernel-inputs/24A446/devicetree.bin` gives the guest the iPhone's own `/product` ([booter.md](booter.md) 1).
+  identity=out/kernel-inputs/24B156/devicetree.bin` gives the guest the iPhone's own `/product` ([booter.md](booter.md) 1).
 - Metal's kernel side: add `oneios-gpu-metal=1 oneios-adreno-selftest=1` to the boot arguments (the accelerator is
   not published on a host without 3D unless asked). About ten seconds in: `droidvm-gpu: Metal accelerator stage 5
   status 0` and two `oneios-adreno: selftest:` lines (IOKit's match, the plug-in's open and one call;
@@ -1038,8 +1054,9 @@ does not include standalone `sapd-ios`, the separate FairPlay userspace bridge, 
 [Guest build and troubleshooting details](sapd.md).
 
 1. **Check the artifact, not just the build output.** In the runtime archive's boot add-on CDHash list,
-   look for `addons/liboneios-appleid.dylib`. Use `kernel/gpuaddon.cdhashes` for 24A446 or
-   `kernel/24B156/gpuaddon.cdhashes` for 24B156. A prebuilt Metal directory may not contain the same shims.
+   look for `addons/liboneios-appleid.dylib`. For the 24B156-default release layout, use `kernel/gpuaddon.cdhashes` for 24B156 or
+   `kernel/24A446/gpuaddon.cdhashes` for 24A446; older releases used the reverse layout. Read `runtime.json`
+   to identify the default kernel profile. A prebuilt Metal directory may not contain the same shims.
 2. **Check what the phone actually booted.** Install the intended OneiOS runtime and use **Update the kernel**
    for that image's exact iOS build, then start a fresh guest session. `oneios-tool phone status` and
    `oneios-tool phone image-check` can check the staged versions and files. An image-specific
@@ -1081,10 +1098,12 @@ $S/runtime/bin/oneios-tool image sapd-place --stage $S --out DIR --kit KITDIR  #
   proves it ran; `@@PATCHES error: WHY` (exit 1) for an unreadable stage, exit 3 for a wrong command line. The `conf`
   item names the file each kill-switch came from, with xnuhost's precedence (the last file's line wins, `boot-args`
   beats `boot-args-add`).
-- **`image addon-merge --stage STAGE --out DIR`**: the staged runtime's boot add-on (`runtime/kernel/<build>/gpuaddon`,
+- **`image addon-merge --stage STAGE --out DIR [--replace]`**: the staged runtime's boot add-on (`runtime/kernel/<build>/gpuaddon`,
   else `runtime/kernel/gpuaddon`) reaches an image set that already has its own `kernel.kc.gpuaddon`. A member the
   sidecar lacks is added, the sidecar's own members are kept in their order, and a member both hold differently is
-  refused by name. It writes nothing outside `DIR`: `DIR/kernel.kc.gpuaddon`, `DIR/owner-trust.json` (the set's, with
+  refused by name -- unless `--replace`, which takes the runtime's members over the sidecar's stale ones (a runtime
+  update's newer plug-ins win; the sidecar's own members otherwise stay, and a set without owner-trust.json or its
+  manifest entry gets both created). It writes nothing outside `DIR`: `DIR/kernel.kc.gpuaddon`, `DIR/owner-trust.json` (the set's, with
   the merged add-on's CDHashes) and `DIR/manifest.json` (the set's, with that file's entry updated). The last line is
   `@@ADDON placed: kernel.kc.gpuaddon SHA BYTES; owner-trust.json SHA; manifest.json SHA`, which is what proves it
   worked; `@@ADDON none: WHY` (exit 0, `DIR` left empty); `@@ADDON error: WHY` (exit 1); exit 3 for a wrong command
@@ -1264,7 +1283,7 @@ over several Cloudflare quick tunnels at once, so a download manager fetches it 
 (the server, `oneios-tool rangeserve` (`scripts/serve/rangeserve.py` until 2026-11-13), binds 127.0.0.1 and answers byte ranges; Python's `http.server` does not):
 
 ```sh
-scripts/serve/serve-image.sh out/image/OneiOS_iOS27.0.1_24A446_iPhone18-2.tar.zst 4   # 4 tunnels; prints the URLs
+scripts/serve/serve-image.sh out/image/OneiOS_iOS27.2.1_24B156_iPhone18-2.tar.zst 4   # 4 tunnels; prints the URLs
 # on the phone (Termux, pkg install aria2): aria2c -x 16 -s 16 -k 8M -o <name> <url1> <url2> <url3> <url4>
 scripts/serve/serve-image.sh --stop                                                    # when done
 ```
@@ -1414,7 +1433,8 @@ toolchain) are those of an earlier build, and builds only what changed: a runtim
 The local release and GitHub Actions use the same read-only boot add-on verifier. It checks the
 archived companions against their CDHash lists and the kernel records against this checkout.
 Local kernel overrides must be supplied as a pair: `ONEIOS_RELEASE_KERNEL_24A446` and
-`ONEIOS_RELEASE_KERNEL_24B156` point to the two verified kernel output directories. Overrides do
+`ONEIOS_RELEASE_KERNEL_24B156` point to the two verified kernel output directories. The 24B156 kernel and
+plug-ins occupy `kernel/` and `lib/guest/`; 24A446 occupies their `24A446/` subdirectories. Overrides do
 not skip the package checks. The stricter local SAPD preflight rejects incomplete kits; see
 [the SAPD build notes](sapd.md) for which files are checked.
 
@@ -1456,8 +1476,8 @@ The same scripts on both hosts (`scripts/ios/env.sh` picks the parts by `uname -
 - **Linux**: the method of `macos_helios300` (its `CROSS-BUILD.md`): the host's clang against the SDK that xtool
   extracts from Xcode, linked by Apple's ld64 built here, signed ad hoc here.
 
-Either way every link goes against the **guest's own iOS 27 stubs** (`out/ios27-tbd`, made from 24A446's shared
-cache) before the SDK's, and every file is signed by `oneios-tool ios sign`. The toolchain's own steps are
+Either way every link goes against the **guest's own iOS 27 stubs** (`out/ios27-tbd`, made from 24B156's shared
+cache by default) before the SDK's, and every file is signed by `oneios-tool ios sign`. The toolchain's own steps are
 `oneios-tool ios` (crate `oneios-ios`, [tools/oneios-tool/README.md](../tools/oneios-tool/README.md) "ios"); they were
 Python scripts here until 2026-11-21 (`ios-sign.py`, `macho-check.py`, `make-tbds.py` over the `ipsw` program).
 
@@ -1471,9 +1491,13 @@ scripts/setup/ios-toolchain.sh --test   # builds, signs and checks out/ios-test/
 ```
 
 `--tbd` (`oneios-tool ios tbds`) reads the cache from `out/ios27-cache/`; when that copy is not there it first
-copies `/System/Library/Caches/com.apple.dyld` out of `out/image/24A446/systemos.img` into it with the tool's own APFS
+copies `/System/Library/Caches/com.apple.dyld` out of `out/image/24B156/systemos.img` into it with the tool's own APFS
 reader (about 7 GB; no mount, no root, no outside program). Before the image set exists, give it the decrypted SystemOS
-image of the fetch: `scripts/setup/ios-toolchain.sh --tbd --image inputs/24A446/043-70037-715.dmg`.
+image of the fetch: `scripts/setup/ios-toolchain.sh --tbd --image inputs/24B156/141-10617-235.dmg`.
+An existing cache takes precedence over `--image`, and existing stubs are kept. When changing guest builds,
+use a matching cache and a separate output directory, for example
+`oneios-tool ios tbds --cache out/dsc-24B156 --out out/ios272-tbd`, then set `IOS_TBD=out/ios272-tbd`
+for the build. Do not mix 24A446 and 24B156 stubs in one directory.
 
 | Part | What | macOS | Linux |
 |---|---|---|---|
@@ -1501,7 +1525,7 @@ oneios-tool ios tbd-diff A B                                               # two
 ```
 
 - `ios-clang`: `clang -target arm64e-apple-ios27.0 -isysroot $IOS_SDK`, with `ios-ld` as the linker.
-- `ios-ld`: the linker with the iOS 27 stubs as the first `-syslibroot` (so a symbol iOS 27.0.1 does not export
+- `ios-ld`: the linker with the iOS 27 stubs as the first `-syslibroot` (so a symbol the selected guest cache does not export
   fails the link) and `-fixup_chains` (Linux's ld64 writes the old `LC_DYLD_INFO` opcodes unless told; Xcode's ld
   writes chained fixups for iOS anyway and takes the flag).
 - `ios sign`: one SHA-256 code directory with 4 KiB pages (this guest's kernel runs 4 KiB pages), an empty
@@ -1589,7 +1613,7 @@ scripts/bg.sh metal272 env ONEIOS_METAL_TARGET="iPhone18,2 24B156" userland/meta
 rustup toolchain install nightly-2026-11-03 && rustup component add rust-src --toolchain nightly-2026-11-03
 scripts/bg.sh metal-rt env METAL_RUNTIME=rt userland/metal/build.sh    # bg.sh passes no METAL_RUNTIME of its own
 userland/metal/rt/build.sh check       # laptop tools: m2v-rt-check, abi_smoke (out/m2v-rt/target/release)
-userland/metal/rt/build.sh test        # rt's unit tests on the pin with userland/metal/rt/patches
+userland/metal/rt/build.sh test        # wrapper for the Metal RT test action in section 10
 ```
 
 Then rebuild the image set (section 1): the hook places the bundle and lists its CDHashes. For the S24 Ultra
@@ -1783,6 +1807,17 @@ cargo build --release --manifest-path tools/oneios-tool/Cargo.toml     # -> tool
 cargo test  --release --manifest-path tools/oneios-tool/Cargo.toml     # unit tests, no Apple file
 ```
 
+To test the patched Metal RT host runtime and the large shader-constant regression:
+
+```sh
+oneios-tool build guest metal-rt test
+```
+
+Use the Metal reference checkout and pinned nightly in section 9. Install `llvm-as` (LLVM with
+opaque-pointer IR support) and `spirv-val` (SPIRV-Tools with Vulkan 1.3 validation), and ensure
+both are available to the test runner. Missing tools fail the regression instead of skipping it.
+No iOS SDK or phone is needed for this test action.
+
 Since 2026-11-25 also `switches` and `conf`, which the OneOS app's Switches screen runs as root from the staged
 runtime's `bin/oneios-tool` (the app parses no conf file and keeps no switch list of its own). The catalog is one
 list, `runtime/switches` (crate `oneios-switches`), from which xnuhost's own `switches:` line is made; xnuhost's
@@ -1810,7 +1845,7 @@ Optional on Linux: **apfs-fuse** (github.com/sgan81/apfs-fuse, with `fusermount3
 `oneios-tool image apfs-ls`, `apfs-copy` and `ioslog` use with `--apfs fuse`, or by themselves when our own reader
 refuses an image (`--apfs auto`, the default); the comparison scripts check our reader against it. Nothing needs
 it: our reader reads the sealed volumes and their compressed files, so the dyld shared cache for `sym` comes out of
-the image with `oneios-tool image apfs-copy out/image/24A446/systemos.img System/Library/Caches/com.apple.dyld DIR`
+the image with `oneios-tool image apfs-copy out/image/24B156/systemos.img System/Library/Caches/com.apple.dyld DIR`
 (no mount, Linux and macOS).
 
 Rust 1.95 or newer (apk-info-zip 1.1.1 needs 1.95; built with 1.98.0 and 1.99.1); the first build downloads the crates and one git dependency
@@ -1957,7 +1992,7 @@ later calls take milliseconds:
 
 ```sh
 oneios-tool sym kernel xnuhost.log                                  # or: oneios-tool log panic xnuhost.log
-oneios-tool sym kernel --kc out/kernel/24A446/kernel.kc --kernel out/kernel/current-hosted/xnu.macho xnuhost.log
+oneios-tool sym kernel --kc out/kernel/24B156/kernel.kc --kernel out/kernel/current-hosted/xnu.macho xnuhost.log
 oneios-tool sym kernel --slide 0x2ff9000000 0x200454c094            # an address of the running kernel, by hand
 ```
 

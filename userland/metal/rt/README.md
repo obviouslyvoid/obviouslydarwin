@@ -27,6 +27,23 @@ What is here:
 | `bridge/src/census.rs` | A library's census: every kernel and the library's vertex/fragment pairs made into pipeline states |
 | `bridge/src/bin/m2v-rt-check.rs` | A lasting tool for the build laptop: the floor check, one compute dispatch, the census |
 
+## Large render constants (Flocon wallpapers)
+
+Patch 0010 routes large indexed tables to the constant blob. In identity render stages, however,
+the old backing was a shader-private array limited to 64 KiB. Flocon has tables around 192 KiB.
+Patch 0036 uses one immutable Vulkan buffer per affected vertex or fragment stage and retains
+it with the render pipeline until queued work retires. The shader checks offsets against the
+padded buffer size; the buffer is uploaded at pipeline creation, not per draw or per invocation.
+The 64 KiB private limit and existing compute behavior are unchanged. The separate render buffer
+path is capped at 1 MiB per stage. No wallpaper or watchdog settings are changed.
+
+`oneios-tool build guest metal-rt test` runs the runtime unit tests and the targeted translator
+regression. The latter requires `llvm-as` and `spirv-val` and fails if they are missing.
+It assembles Flocon-sized tables for both stages, verifies descriptor-free SPIR-V, and
+round-trips the pipeline cache. The runtime test checks allocation sizes and padding.
+On device, verify that Flocon compiles and draws through lock/wake before attributing any temperature or
+frame-rate improvement to the change.
+
 ## Milestone 2: no Vulkan loader on iOS (done, tested on the laptop)
 
 iOS has no Khronos loader. rt's `Instance::new` and `Instance::with_drivers` both load a loader
@@ -210,6 +227,21 @@ The owner, 2026-11-24: the two metal2vulkan efforts are one stack on rt; the 624
 | The frontend edit of NativeMetal 3c46b5e: a compute pipeline rebuilt with its unset constants zero keeps its function until the reflection is read (cameracaptured's crash), no switch | the frontend is the same in both add-ons (`ios metal-stage-edit` edits it with or without `--rt`) | shared |
 | The GPU memory row (`CommandPoolRow.inc`'s `GM` line, weak `m2v_memory_census`) | rt has the figures in its gauges | the bridge answers `m2v_memory_census` from rt's gauges (`abi/device.rs`; words in its comment); `s` (spares) is 0 on rt |
 | The render-pass split counters (the `RP` line) | rt counted no splits | **rt 0008**: `Metrics::render_pass_splits` and `render_pass_barrier_splits`; the bridge counts the render encoders |
+
+### Vulkan pipeline cache checkpoints
+
+The pinned runtime already stores validated, driver-specific pipeline cache blobs and writes on device
+drop. An iOS guest process can exit without that drop. Previously, growth below the normal one-eighth
+write threshold would stay unwritten indefinitely unless a later compilation made the blob large enough.
+Patch 0037 lets the existing reaper save observed small growth once it is quiet, at least five seconds
+later. The delay scales with the whole blob size (2 MiB/s budget for small-growth writes); substantial
+growth follows the existing policy. Unchanged, read-only, or unavailable caches do not schedule writes.
+This keeps the same cache directory, driver header, checksum, and atomic replacement. Drivers that do not
+report Vulkan pipeline cache growth are unaffected. This does not enable a new driver disk cache.
+
+The shutdown-loss case was highlighted by [iDroid #22](https://github.com/tiann/iDroid/pull/22);
+OneiOS checkpoints in its existing guest Vulkan runtime rather than using iDroid's Android GPU-host
+shutdown hook.
 
 Its findings that hold for rt too: the pipeline cache and preprocess-pool commits do not matter on Turnip (no
 `VK_EXT_device_generated_commands`, so rt refuses indirect command buffers there). The posters'

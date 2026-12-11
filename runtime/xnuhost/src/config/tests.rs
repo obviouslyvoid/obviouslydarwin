@@ -1527,6 +1527,15 @@ fn s25_plus_gpsd_workaround_is_scoped_and_reversible() {
         let mut cfg = rig.finish(Some(&other), Some("galaxy-s25-plus"), None).unwrap();
         assert!(!cfg.apply_s25_plus_gpsd_workaround(Some("24B156"), BOOT_ARGS_SIZE));
     }
+    // Matched S24 Ultra and S25 Ultra also suppress gpsd's 24B156 SIGABRT loop, reversible via oneios-enable-jobs.
+    for (name, model, soc) in [("s24u", "SM-S928B", "SM8650"), ("s25u", "SM-S938B", "SM8750")] {
+        let props = host_props(&dir, name, model, soc);
+        let mut cfg = rig.finish(Some(&props), None, None).unwrap();
+        assert!(cfg.apply_s25_plus_gpsd_workaround(Some("24B156"), BOOT_ARGS_SIZE));
+        assert!(cfg.boot_args.contains("com.apple.gpsd"));
+        let mut cfg_enabled = rig.finish(Some(&props), None, Some(rollback)).unwrap();
+        assert!(!cfg_enabled.apply_s25_plus_gpsd_workaround(Some("24B156"), BOOT_ARGS_SIZE));
+    }
     fs::remove_dir_all(dir).ok();
 }
 
@@ -1579,13 +1588,13 @@ fn host_device() {
     s24.cpu_ui_hold_ms = 250;
     s24.sensors_hz = 20;
     s24.ram_session_reserve = 2048 << 20;
-    s24.thermal_cap_uclamp_max = Some(448);
-    s24.thermal_cap_dwell_ms = 120_000;
+    s24.thermal_cap_uclamp_max = Some(640);
+    s24.thermal_cap_dwell_ms = 30_000;
     s24.boot_args = format!(
         "{} oneios-cpufreq-classes=0x3c8 oneios-malloc-reclaim=backboardd,SpringBoard oneios-icons-generation=8 \
          oneios-disable-jobs-add=com.apple.PerfPowerServices,com.apple.mediaanalysisd,com.apple.mediaanalysisd.service,\
          com.apple.intelligenceflowd,com.apple.intelligenceplatformd oneios-airfair-deadline=1 oneios-gpu-role=1 \
-         oneios-screenrec=1 oneios-prewarm=1 oneios-prewarm-archive=1 oneios-prox=1 oneios-baro=1",
+         oneios-screenrec=1 oneios-prewarm=1 oneios-prewarm-archive=1 oneios-prox=1 oneios-baro=1 oneios-fault-around=8",
         off.boot_args
     );
     let props = host_props(&dir, "s24u", "SM-S928B", "SM8650");
@@ -1600,7 +1609,7 @@ fn host_device() {
         c.host_line.contains(
             "; defaults: pen=auto, encoder=auto, session-mode=takeover, display-ack=send, gpu-level=hold, \
              gpu-anim-hold-ms=1200, cpu-ui-hold-ms=250, sensors-hz=20, ram-session-reserve=2048M, \
-             thermal-cap-uclamp-max=448, thermal-cap-dwell-ms=120000, boot-args-add=oneios-cpufreq-classes=0x3c8"
+             thermal-cap-uclamp-max=640, thermal-cap-dwell-ms=30000, boot-args-add=oneios-cpufreq-classes=0x3c8"
         ),
         "{}",
         c.host_line
@@ -1616,12 +1625,13 @@ fn host_device() {
     let c = rig.finish(Some(&props), None, Some("thermal-cap-uclamp-max=512")).unwrap();
     assert_eq!(c.thermal_cap_uclamp_max, Some(512));
     assert!(
-        c.host_line.contains("thermal-cap-uclamp-max=448 not taken (the command line or the image set gives it)"),
+        c.host_line.contains("thermal-cap-uclamp-max=640 not taken (the command line or the image set gives it)"),
         "{}",
         c.host_line
     );
     let c = rig.finish(Some(&props), None, Some("session-mode=hosted")).unwrap();
     assert!(c.session_mode == SessionMode::Hosted && !c.touch_exclusive, "{}", c.host_line);
+    assert_eq!((c.gpu_level, c.gpu_anim_hold_ms, c.cpu_ui_hold_ms), (GpuLevel::Hold, 1200, 250));
     assert!(
         c.host_line.contains("session-mode=takeover not taken (the command line or the image set gives it)"),
         "{}",
@@ -2320,7 +2330,7 @@ fn session_mode() {
     // --host-info: one line, no image needed.
     assert_eq!(
         host_info_line(&rig, &s24, None),
-        "host-info: device=galaxy-s24-ultra takeover=yes (matched by ro.product.model=SM-S928B)"
+        "host-info: device=galaxy-s24-ultra takeover=yes takeover-display=drm (matched by ro.product.model=SM-S928B)"
     );
     assert_eq!(
         host_info_line(&rig, &s26, None),
@@ -3780,7 +3790,7 @@ fn wifi_and_gpu_level_device_defaults() {
     assert_eq!(c.wifi, Wifi::Off);
     assert_eq!(c.gpu_level, GpuLevel::Deadline);
 
-    // 4. Galaxy S24 Ultra host row keeps Wifi::Auto and defaults to GpuLevel::Hold (Boot 15k/15l); CLI still overrides.
+    // 4. Galaxy S24 Ultra Takeover keeps Wifi::Auto and defaults to Hold; CLI can override to Deadline.
     let dir = testdir("wifi-gpu-level-s24u");
     let img = image_set(&dir, "image");
     let root = dir.join("root");
@@ -3794,6 +3804,51 @@ fn wifi_and_gpu_level_device_defaults() {
     assert_eq!(s24.gpu_level, GpuLevel::Hold);
     let s24_deadline = rig.finish(Some(&props), None, Some("gpu-level=deadline")).unwrap();
     assert_eq!(s24_deadline.gpu_level, GpuLevel::Deadline);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn s24_takeover_drm_performance_defaults_are_scoped_and_overridable() {
+    let dir = testdir("s24-performance");
+    let image = image_set(&dir, "image");
+    let root = dir.join("root");
+    fs::create_dir_all(&root).unwrap();
+    let meminfo = dir.join("meminfo");
+    write(&meminfo, "MemTotal: 11746000 kB\nMemAvailable: 9000000 kB\n");
+    let rig = HostRig {
+        image: image.clone(),
+        meminfo: meminfo.to_str().unwrap().into(),
+        root: root.to_str().unwrap().into(),
+    };
+    for model in ["SM-S928B", "SM-S928U1"] {
+        let props = host_props(&dir, model, model, "SM8650");
+        let drm = rig.finish(Some(&props), None, Some("display=drm")).unwrap();
+        assert!(drm.display_drm_gpu_blit && drm.gpu_kgsl_ui_rb);
+        assert_eq!((drm.gpu_level, drm.gpu_anim_hold_ms, drm.cpu_ui_hold_ms), (GpuLevel::Hold, 1200, 250));
+        let old_switch = rig.finish(Some(&props), None, None).unwrap();
+        assert_eq!(old_switch.display, DisplayBackend::Shm);
+        assert!(!old_switch.display_drm_gpu_blit && !old_switch.gpu_kgsl_ui_rb);
+        let overrides = rig
+            .finish_sets(
+                Some(&props),
+                None,
+                &["display=drm", "gpu-kgsl-ui-rb=0", "display-drm-gpu-blit=0", "display-hz=60", "gpu-level=deadline"],
+            )
+            .unwrap();
+        assert!(!overrides.display_drm_gpu_blit && !overrides.gpu_kgsl_ui_rb);
+        assert_eq!((overrides.hz, overrides.gpu_level), (60, GpuLevel::Deadline));
+        write(
+            PathBuf::from(&image).join("xnuhost.conf"),
+            "display=drm\ndisplay-drm-gpu-blit=0\ngpu-kgsl-ui-rb=0\ncpu-ui-hold-ms=175\n",
+        );
+        let image_override = rig.finish(Some(&props), None, None).unwrap();
+        assert!(!image_override.display_drm_gpu_blit && !image_override.gpu_kgsl_ui_rb);
+        assert_eq!(image_override.cpu_ui_hold_ms, 175);
+        fs::remove_file(PathBuf::from(&image).join("xnuhost.conf")).unwrap();
+    }
+    let s25 = host_props(&dir, "s25", "SM-S938B", "SM8750");
+    let other = rig.finish(Some(&s25), None, Some("display=drm")).unwrap();
+    assert!(!other.display_drm_gpu_blit && !other.gpu_kgsl_ui_rb);
     let _ = fs::remove_dir_all(&dir);
 }
 
