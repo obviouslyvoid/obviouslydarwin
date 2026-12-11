@@ -372,10 +372,9 @@ works whatever xnuhost is doing, as long as xnuhost does not grab that device.
 
 ## 6a. USB and adb during a session
 
-**The rule: adb over USB works for the whole session, across unplug and replug (including switching unplugged and
-plugging into a PC later during iOS), and the return leaves the USB gadget and a fresh `adbd` ready in One UI (both
-plugged and unplugged).** It is the session scripts' to keep (`runtime/scripts/oneios_switch.sh`,
-`runtime/scripts/oneios_return.sh`); xnuhost only reads and logs it (`docs/booter.md` 2.9a).
+The session scripts watch the USB gadget and try to restore adb after a reconnect. On return they re-arm `adbd`
+with the cable connected or disconnected. The host fixture covers these cases. Testing the updated scripts on the
+S25 FE still needs a switch and return in both cable states. `xnuhost` only reads and logs USB state.
 
 **USB repairs are on by default** (recorded as `repair=1` in `control/base/usb`). To opt out for diagnostics or
 rollback (log-only dry-run mode, writing nothing), create `/data/local/tmp/oneios/usb-repair.off` or set

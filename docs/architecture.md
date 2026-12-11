@@ -109,8 +109,8 @@ back. xnuhost's part: [booter.md](booter.md) 2.9d.
    manifests and staged as root under `/data/local/tmp/oneios/{runtime,image,data,session,control}`.
 2. **Arm the way back:** the watcher, the Volume Up + Volume Down readers and a wakelock start before anything stops.
 3. **Stop One UI's framework:** zygote (and so system_server). The kernel, vendor HALs, surfaceflinger and the
-   composer keep running. With UsbDeviceManager gone, the session's USB watcher keeps adb on the USB gadget across
-   unplug and replug ([oneos/interface.md](../oneos/interface.md) 6a; repairs are on by default, opt out with
+   composer keep running. With UsbDeviceManager gone, the session's USB watcher tries to restore adb when the
+   cable is reconnected ([oneos/interface.md](../oneos/interface.md) 6a; repairs are on by default, opt out with
    `usb-repair.off` in the stage or `ONEIOS_USB_REPAIR=0`).
 4. **Start xnuhost** in a mount namespace with the stage over `/data`, in its own cgroup, then `oneios-display`. xnuhost
    sizes the guest's RAM from the host's MemAvailable less what the session needs beside it at its peak (the iOS
