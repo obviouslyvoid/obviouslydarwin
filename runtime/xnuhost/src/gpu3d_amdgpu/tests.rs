@@ -512,21 +512,50 @@ fn heap_mode_imports_the_ram_dma_buf_once_per_context() {
         (AMDGPU_CHUNK_ID_FENCE, fence),
         (AMDGPU_CHUNK_ID_IB, body::ib(va + 2 * PAGE, 32, AMDGPU_HW_IP_GFX, 0)),
     ];
+    // The user fence lies in the RAM's import, of many pages, which the kernel refuses as a user fence BO (the
+    // stand-in, like the S25 FE's sgpu): the host's one-page BO stands for the guest's page, at the same offset in it.
     assert_eq!(cs(&mut guest, actx, 1, &chunks), Ok(0));
     let s = rig.stand.st().submissions[0].clone();
-    assert_eq!(s.bo_list.len(), 1, "one handle, named once");
+    assert_eq!(s.bo_list.len(), 2, "the RAM's one import, named once, and the host's fence page");
     assert_eq!(s.bo_list[0].bo_priority, 3);
     let f = s.fence.unwrap();
-    assert_eq!(f.handle, s.bo_list[0].bo_handle);
-    assert_eq!(f.offset, (502 * PAGE + 16) as u32, "the second run's offset in the RAM dma-buf");
-    // A refused submission says what the kernel was given: a compute IB (ip_type 1) on ring 5 with its user fence in
-    // the shared RAM import (the S25 FE's sgpu refused these: "Failed to initialize parser -22").
+    assert_eq!(f.handle, s.bo_list[1].bo_handle, "the user fence is in the host's page");
+    assert_eq!(f.offset, 16, "the guest's offset in its page (the RAM's page 502)");
+    assert!(said("the guest's user fence page (RAM chunk 0 +0x1f6000) is served by a one-page host BO"));
+    // The GPU writes the finished submission's sequence number in the host's page; the guest's page gets it at the
+    // next copy (here the next submission's), never before.
+    // SAFETY: an aligned u64 of the test's RAM mapping.
+    let guest_fence = || unsafe { std::ptr::read_volatile(rig.ram.add(502 * PAGE as usize + 16).cast::<u64>()) };
+    assert_eq!(guest_fence(), 0);
+    rig.stand.complete(0);
+    assert_eq!(guest_fence(), 0, "not copied yet");
+    assert_eq!(cs(&mut guest, actx, 1, &chunks), Ok(0));
+    assert_eq!(guest_fence(), 1, "submission 1's sequence number, copied");
+    assert_eq!(rig.stand.st().submissions[1].fence.unwrap().handle, f.handle, "one host page per guest page");
+    // ...or when the kernel answers a CS_QUERY_FENCE_STATUS done,
+    rig.stand.complete(1);
+    let mut q = vec![0u8; 40];
+    le::put_u32(&mut q, 0, actx);
+    le::put_u64(&mut q, 16, 2);
+    let r = guest.one(ccmd::CS_QUERY_FENCE_STATUS, &q, QF_RSP_SIZE).unwrap();
+    assert_eq!(le::u32(&r, RSP), 1, "done");
+    assert_eq!(guest_fence(), 2, "copied when the kernel says the fence is done");
+    // ...or in the fence thread, before the guest's virtio fence on the ring retires.
+    assert_eq!(cs(&mut guest, actx, 1, &chunks), Ok(0));
+    rig.stand.complete(2);
+    assert_eq!(guest_fence(), 2);
+    let before = rig.retired.got().len();
+    g.submit_fence(1, 1, 7).unwrap();
+    assert_eq!(rig.retired.wait(before + 1).last(), Some(&(1, 1, 7)));
+    assert_eq!(guest_fence(), 3, "copied before the virtio fence retired");
+    // A refused submission says what the kernel was given: a compute IB (ip_type 1) on ring 5, its user fence in the
+    // host's page (an unmapped IB: the stand-in's EFAULT).
     let refused = [chunks[1].clone(), (AMDGPU_CHUNK_ID_IB, body::ib(va, 32, 1, 0))];
     assert_eq!(cs(&mut guest, actx, 5, &refused), Err(Errno(libc::EFAULT)));
     assert!(said(&format!(
-        "the submission failed: Bad address (ring 5, 3 chunks, 0 BOs): user fence handle {} offset {:#x} in a GEM \
-         object of the shared RAM import, at most",
-        f.handle, f.offset
+        "the submission failed: Bad address (ring 5, 3 chunks, 0 BOs): user fence handle {} offset 0x10 in the host's \
+         one-page fence BO (the guest's lies in the shared RAM import, at most",
+        f.handle
     )));
     assert!(said(&format!("; IB ip_type 1 ip_instance 0 ring 0 flags 0x0 32 bytes at {va:#x}; syncobj out")));
     // A surface in two contexts: each imports the RAM once, and unref keeps the shared handle for the context.

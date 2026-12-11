@@ -36,6 +36,8 @@ pub struct Submission {
     pub seq: u64,
     work: Arc<OwnedFd>,
     done: bool,
+    /// the user fence BO's inode, when it is one of the stand-in's pages: done writes `seq` there, as the GPU does
+    fence_ino: Option<u64>,
 }
 
 #[derive(Default)]
@@ -68,6 +70,18 @@ pub struct State {
     /// submissions are done the moment they are made (the self-test's GPU)
     pub instant: bool,
     pub exports: usize,
+    /// the one-page buffers `page` gave the renderer, by inode (a dup each: the GPU's view of a user fence page)
+    pub pages: HashMap<u64, OwnedFd>,
+}
+
+/// The GPU's write of a finished submission's sequence number into its user fence, when the fence is in a page.
+fn signal_fence(pages: &HashMap<u64, OwnedFd>, sub: &Submission) {
+    let (Some(ino), Some(fe)) = (sub.fence_ino, sub.fence) else { return };
+    if let Some(fd) = pages.get(&ino) {
+        let v = sub.seq.to_le_bytes();
+        // SAFETY: 8 bytes of our array into our page file, inside its 4096 bytes (the CS checked the offset).
+        unsafe { libc::pwrite(fd.as_raw_fd(), v.as_ptr().cast(), 8, fe.offset as libc::off_t) };
+    }
 }
 
 pub struct Stand {
@@ -182,8 +196,10 @@ impl Stand {
     /// The GPU finishes submission `k`.
     pub fn complete(&self, k: usize) {
         let mut s = self.st();
+        let s = &mut *s;
         let sub = &mut s.submissions[k];
         sub.done = true;
+        signal_fence(&s.pages, sub);
         let one = 1u64;
         // SAFETY: 8 bytes from our u64 into our eventfd.
         unsafe { libc::write(sub.work.as_raw_fd(), (&one as *const u64).cast(), 8) };
@@ -290,6 +306,7 @@ impl Dev for Stand {
             *next
         };
         let subs = &mut s.submissions;
+        let pages = &s.pages;
         let Some(f) = s.files.get_mut(&fd) else { return Err(Errno(libc::EBADF)) };
         let einval = Err(Errno(libc::EINVAL));
         // SAFETY: in each arm, the renderer passes the structure the request encodes.
@@ -482,6 +499,7 @@ impl Dev for Stand {
                         seq: 0,
                         work: Arc::new(eventfd()),
                         done: false,
+                        fence_ino: None,
                     };
                     for &p in ptrs {
                         let ch = *(p as *const CsChunk);
@@ -506,6 +524,15 @@ impl Dev for Stand {
                             _ => return einval,
                         }
                     }
+                    // The user fence first, as the kernel's parser takes it (amdgpu_cs_p1_user_fence): a GEM object
+                    // of exactly one page, as the S25 FE's sgpu requires (else "Failed to initialize parser -22").
+                    if let Some(fe) = sub.fence {
+                        let Some(&(ino, size)) = f.handles.get(&fe.handle) else { return Err(Errno(libc::ENOENT)) };
+                        if size != 4096 || fe.offset as u64 + 8 > size {
+                            return einval;
+                        }
+                        sub.fence_ino = Some(ino);
+                    }
                     let in_list: Vec<u32> = if sub.list_handle != 0 {
                         f.lists.get(&sub.list_handle).cloned().unwrap_or_default()
                     } else {
@@ -524,11 +551,6 @@ impl Dev for Stand {
                             return Err(Errno(libc::EFAULT));
                         }
                     }
-                    if let Some(fe) = sub.fence {
-                        if !f.handles.contains_key(&fe.handle) {
-                            return Err(Errno(libc::ENOENT));
-                        }
-                    }
                     let k = subs.len();
                     sub.seq = k as u64 + 1;
                     if sub.syncobj_out != 0 {
@@ -539,6 +561,7 @@ impl Dev for Stand {
                     cs.bo_list_handle = (sub.seq >> 32) as u32;
                     if instant {
                         sub.done = true;
+                        signal_fence(pages, &sub);
                         let one = 1u64;
                         libc::write(sub.work.as_raw_fd(), (&one as *const u64).cast(), 8);
                     }
@@ -556,6 +579,18 @@ impl Dev for Stand {
                 _ => Err(Errno(libc::ENOTTY)),
             }
         }
+    }
+
+    /// A memfd page (the system's is a dma-heap one), kept by inode: completing a submission whose user fence is in
+    /// it writes the submission's sequence number there.
+    fn page(&self) -> Result<OwnedFd, Errno> {
+        let fd = xh_core::fd::memfd(c"stand-in-fence-page", libc::MFD_CLOEXEC).map_err(|_| Errno(libc::ENOMEM))?;
+        let file = std::fs::File::from(fd);
+        file.set_len(4096).map_err(|_| Errno(libc::ENOMEM))?;
+        let fd: OwnedFd = file.into();
+        let (ino, _) = dmabuf_id(fd.as_raw_fd()).ok_or(Errno(libc::EINVAL))?;
+        self.st().pages.insert(ino, fd.try_clone().map_err(|_| Errno(libc::EMFILE))?);
+        Ok(fd)
     }
 
     fn chunks(&self, ram_fd: RawFd, ram_phys: u64, ram_size: u64, entries: &[Entry]) -> Result<Vec<Chunk>, Errno> {

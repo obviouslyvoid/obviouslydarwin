@@ -142,8 +142,14 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     radeonsi only reads the user fence as a fast path (`amdgpu_fence_wait`: a value below the fence's sequence
     falls back to its syncobj wait), so a host-owned one-page fence BO whose values xnuhost copies into the guest's
     fence page is enough for correctness; until a copy lands, zero-timeout checks report "busy".
+  - Fix, built and host-tested, not yet booted: xnuhost serves each guest fence page that lies in a multi-page
+    shared import with a one-page dma-heap BO of its own (`runtime/xnuhost/src/gpu3d_amdgpu/userfence.rs`), names
+    it in the submission at the guest's offset in the page and in the BO list, and copies each used slot's sequence
+    number into the guest's page, never backwards: after each CS_SUBMIT, after a CS_QUERY_FENCE_STATUS the kernel
+    answered done, and in the fence thread before a virtio fence retires. The log says
+    `the guest's user fence page (RAM chunk N +0x...) is served by a one-page host BO` once per page.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
-  - `[U]` Whether backboardd's frames reach the panel once the compute submissions go through.
+  - `[U]` Whether backboardd's frames reach the panel once the submissions go through.
 
 ## Open questions
 

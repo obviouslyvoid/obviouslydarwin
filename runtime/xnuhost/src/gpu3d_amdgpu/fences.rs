@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use xh_core::thread::lock;
 
+use super::userfence::Pages;
 use crate::gpu3d::Retire;
 
 struct Fence {
@@ -40,6 +41,8 @@ pub struct Figures {
 struct Shared {
     rings: Mutex<Rings>,
     retire: Mutex<Option<Retire>>,
+    /// each context's host user fence pages, mirrored into the guest's before its fence retires (userfence.rs)
+    mirrors: Mutex<HashMap<u32, Arc<Pages>>>,
     wake: OwnedFd,
     figures: Figures,
 }
@@ -56,6 +59,11 @@ impl Shared {
         f.retired.fetch_add(1, Ordering::Relaxed);
         f.sum_us.fetch_add(took_us, Ordering::Relaxed);
         f.max_us.fetch_max(took_us, Ordering::Relaxed);
+        // The guest learns its work is done from this retirement: its user fences say so first.
+        let pages = lock(&self.mirrors).get(&ctx).cloned();
+        if let Some(p) = pages {
+            p.mirror();
+        }
         let r = lock(&self.retire).clone();
         if let Some(r) = r {
             r(ctx, ring, fence);
@@ -83,6 +91,7 @@ impl Waiter {
         let shared = Arc::new(Shared {
             rings: Mutex::new(Rings::default()),
             retire: Mutex::new(None),
+            mirrors: Mutex::new(HashMap::new()),
             // SAFETY: as above.
             wake: unsafe { OwnedFd::from_raw_fd(fd) },
             figures: Figures::default(),
@@ -95,6 +104,11 @@ impl Waiter {
 
     pub fn set_retire(&self, retire: Retire) {
         *lock(&self.shared.retire) = Some(retire);
+    }
+
+    /// `ctx`'s host user fence pages: mirrored into the guest's before each of its fences retires.
+    pub fn mirror(&self, ctx: u32, pages: Arc<Pages>) {
+        lock(&self.shared.mirrors).insert(ctx, pages);
     }
 
     pub fn figures(&self) -> &Figures {
@@ -119,6 +133,7 @@ impl Waiter {
 
     /// The fences of `ctx` that have not retired: they never will (the context is gone; the device drops them).
     pub fn forget(&self, ctx: u32) {
+        lock(&self.shared.mirrors).remove(&ctx);
         lock(&self.shared.rings).queues.retain(|&(c, _), _| c != ctx);
         self.shared.kick();
     }

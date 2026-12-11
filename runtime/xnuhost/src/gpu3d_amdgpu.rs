@@ -37,6 +37,9 @@
 //!   - A fence with no GPU work since the ring's previous fence retires after that one (upstream: at once, even with
 //!     earlier fences of the ring still running).
 //!   - No in-fence (upstream takes virgl's): the device has none to give.
+//!   - User fences in a host page (ram-heap): the kernel takes a user fence only in a one-page BO, and the guest's
+//!     fence page lies in a RAM chunk's import of many pages, so a one-page BO of the host's stands for it and
+//!     xnuhost copies the sequence numbers into the guest's page (userfence.rs). Upstream passes the guest's BO.
 //!
 //! Every context opens the render node again (its own DRM file and GPU VM, as upstream: one guest process's work is
 //! kept apart from another's, and the kernel's implicit sync covers what they share).
@@ -44,6 +47,7 @@ mod addon;
 mod fences;
 pub mod selftest;
 pub mod uapi;
+mod userfence;
 
 pub use addon::{bundle_targets, gl_in_addon, kernel_knows_gl, plugin_in_addon, Plugin, GL_PLUGIN, PLUGIN};
 
@@ -84,6 +88,12 @@ pub trait Dev: Send + Sync {
     /// The guest's pages of a blob as dma-bufs (gpu3d::udmabufs).
     fn chunks(&self, ram_fd: RawFd, ram_phys: u64, ram_size: u64, entries: &[Entry]) -> Result<Vec<Chunk>, Errno> {
         gpu3d::udmabufs(ram_fd, ram_phys, ram_size, entries)
+    }
+    /// One page of DMA-able memory the renderer owns, as a dma-buf: a host user fence page (userfence.rs).
+    fn page(&self) -> Result<OwnedFd, Errno> {
+        let fd = crate::mem::dma_heap_buffer(userfence::PAGE_BYTES).map_err(|_| Errno(libc::ENOMEM))?;
+        // SAFETY: the dma-heap's new descriptor, ours.
+        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 }
 
@@ -321,7 +331,18 @@ pub fn probe(dev: &dyn Dev, fd: RawFd) -> Result<Probe, String> {
 /// The chunks of a submission the kernel refused, as the kernel was given them: each IB's engine, ring and flags,
 /// the user fence's GEM handle and offset and what it lies in, the BO list and syncobj chunks by name. Only built for
 /// the error line (the kernel's own message, "Failed to initialize parser", does not say which chunk it refused).
-fn describe_chunks(chunks: &[CsChunk], fence: &CsChunkFence, fence_in: Option<(bool, u64)>) -> String {
+/// Where a submission's user fence lies, with the size of the guest's GEM object that holds it.
+#[derive(Clone, Copy)]
+enum FenceAt {
+    /// in a udmabuf piece of its own
+    Piece(u64),
+    /// in the shared RAM import (a one-page one: the kernel takes it as it is)
+    Shared(u64),
+    /// in the shared RAM import, served by the host's one-page BO (userfence.rs)
+    Host(u64),
+}
+
+fn describe_chunks(chunks: &[CsChunk], fence: &CsChunkFence, fence_in: Option<FenceAt>) -> String {
     let mut out = Vec::with_capacity(chunks.len());
     for ch in chunks {
         out.push(match ch.chunk_id {
@@ -333,15 +354,22 @@ fn describe_chunks(chunks: &[CsChunk], fence: &CsChunkFence, fence_in: Option<(b
                     ib.ip_type, ib.ip_instance, ib.ring, ib.flags, ib.ib_bytes, ib.va_start
                 )
             }
-            AMDGPU_CHUNK_ID_FENCE => match fence_in {
-                Some((shared, gem)) => format!(
-                    "user fence handle {} offset {:#x} in a GEM object of {} {gem} bytes",
-                    fence.handle,
-                    fence.offset,
-                    if shared { "the shared RAM import, at most" } else { "a udmabuf piece," }
-                ),
-                None => "user fence (unresolved)".into(),
-            },
+            AMDGPU_CHUNK_ID_FENCE => {
+                let (h, o) = (fence.handle, fence.offset);
+                match fence_in {
+                    Some(FenceAt::Piece(gem)) => {
+                        format!("user fence handle {h} offset {o:#x} in a GEM object of a udmabuf piece, {gem} bytes")
+                    }
+                    Some(FenceAt::Shared(gem)) => format!(
+                        "user fence handle {h} offset {o:#x} in a GEM object of the shared RAM import, at most {gem} bytes"
+                    ),
+                    Some(FenceAt::Host(gem)) => format!(
+                        "user fence handle {h} offset {o:#x} in the host's one-page fence BO (the guest's lies in the \
+                         shared RAM import, at most {gem} bytes)"
+                    ),
+                    None => "user fence (unresolved)".into(),
+                }
+            }
             AMDGPU_CHUNK_ID_BO_HANDLES => "BO list".into(),
             AMDGPU_CHUNK_ID_DEPENDENCIES => format!("dependencies ({} words)", ch.length_dw),
             AMDGPU_CHUNK_ID_SYNCOBJ_OUT => "syncobj out".into(),
@@ -448,6 +476,8 @@ struct Context {
     rings: Vec<Ring>,
     /// ram-heap: this context's imports of the RAM's dma-bufs, by chunk (each imported once, on first use)
     ram: HashMap<u32, u32>,
+    /// the host pages that stand for the guest's user fence pages (userfence.rs), shared with the fence thread
+    user_fences: Arc<userfence::Pages>,
 }
 
 #[derive(Default)]
@@ -942,7 +972,9 @@ impl Amdgpu {
         let mut fence = CsChunkFence::default();
         // Where the user fence lives, for the log of a refused submission: the shared RAM import, or a piece of its size.
         // (shared, the size of the GEM object it lies in)
-        let mut fence_in: Option<(bool, u64)> = None;
+        let mut fence_in: Option<FenceAt> = None;
+        // the host user fence page the submission names instead of the guest's (userfence.rs), for the BO list
+        let mut fence_page: Option<u32> = None;
         let words = |b: &[u8]| -> Vec<u64> {
             let mut w = vec![0u64; b.len().div_ceil(8)];
             // SAFETY: copies b's bytes into the words' bytes, which are at least as many.
@@ -998,17 +1030,28 @@ impl Amdgpu {
                         return bad(format!("user fence: no resource {res} or offset {offset} outside it"));
                     };
                     let at = p.base + (offset - p.offset);
-                    if at > u32::MAX as u64 {
-                        return bad(format!("user fence offset {at} over 32 bits"));
-                    }
-                    fence = CsChunkFence { handle: p.handle, offset: at as u32 };
                     // The GEM object's size: a udmabuf piece is one; a shared piece lies in a RAM chunk's import.
                     let gem = match (p.shared, self.chunk_shift) {
                         (false, _) => p.size,
                         (true, 0) => self.ram_size,
                         (true, s) => (1u64 << s.min(63)).min(self.ram_size),
                     };
-                    fence_in = Some((p.shared, gem));
+                    if p.shared && gem != userfence::PAGE_BYTES {
+                        // The kernel takes a user fence only in a one-page BO: the host's page stands for the guest's.
+                        let (handle, slot) = match self.user_fence_page(c, p.handle, at) {
+                            Ok(h) => h,
+                            Err(e) => return bad(format!("user fence: the host page: {e}")),
+                        };
+                        fence = CsChunkFence { handle, offset: slot };
+                        fence_page = Some(handle);
+                        fence_in = Some(FenceAt::Host(gem));
+                    } else {
+                        if at > u32::MAX as u64 {
+                            return bad(format!("user fence offset {at} over 32 bits"));
+                        }
+                        fence = CsChunkFence { handle: p.handle, offset: at as u32 };
+                        fence_in = Some(if p.shared { FenceAt::Shared(gem) } else { FenceAt::Piece(gem) });
+                    }
                     chunks.push(CsChunk { chunk_id: id, length_dw: 2, chunk_data: 0 });
                     continue;
                 }
@@ -1032,6 +1075,11 @@ impl Amdgpu {
                 chunk_data: datas.last().unwrap().as_ptr() as u64,
             });
         }
+        if let (Some(list), Some(h)) = (bo_list.as_mut(), fence_page) {
+            if !list.iter().any(|e| e.bo_handle == h) {
+                list.push(BoListEntry { bo_handle: h, bo_priority: 0 });
+            }
+        }
         if let Some(list) = &bo_list {
             list_in = BoListIn {
                 operation: !0,
@@ -1053,6 +1101,7 @@ impl Amdgpu {
         }
         // The ring's syncobj takes the submission's fence (SYNCOBJ_OUT); submit_fence exports it.
         let fd = Self::fd(c);
+        let user_fences = c.user_fences.clone();
         let ring = &mut c.rings[ring_idx as usize - 1];
         if ring.syncobj == 0 {
             let mut s = DrmSyncobj::default();
@@ -1073,6 +1122,8 @@ impl Amdgpu {
             Ok(()) => {
                 ring.fresh = true;
                 self.submits.fetch_add(1, Ordering::Relaxed);
+                // Work the GPU finished since the last copy: its sequence numbers into the guest's fence pages.
+                user_fences.mirror();
                 Ok(())
             }
             Err(e) => {
@@ -1236,6 +1287,32 @@ impl Amdgpu {
         Ok(Some(rsp))
     }
 
+    /// The host page that stands for the guest's user fence page holding offset `at` of the RAM chunk import
+    /// `handle` (userfence.rs): its GEM handle in `c`'s DRM file and the fence's offset in the page. The first time
+    /// for a guest page, a one-page dma-buf of the host's is imported into the context and the guest's page mapped.
+    fn user_fence_page(&self, c: &Context, handle: u32, at: u64) -> Result<(u32, u32), Errno> {
+        let chunk = c.ram.iter().find(|&(_, &h)| h == handle).map(|(&k, _)| k).ok_or(Errno(libc::EINVAL))?;
+        let guest_fd = *self.ram_chunks.get(chunk as usize).ok_or(Errno(libc::EINVAL))?;
+        let page = at & !(userfence::PAGE_BYTES - 1);
+        let slot = (at - page) as u32;
+        let (h, made) = c.user_fences.get((u64::from(chunk) << 48) | page, slot, || {
+            let buf = self.dev.page()?;
+            let h = prime_import(&*self.dev, Self::fd(c), buf.as_raw_fd())?;
+            Ok((buf, guest_fd, page, h))
+        })?;
+        if made {
+            (self.log)(
+                1,
+                &format!(
+                    "gpu: amdgpu: context {}: the guest's user fence page (RAM chunk {chunk} +{page:#x}) is served by a \
+                     one-page host BO (handle {h}): the kernel takes a user fence only in a one-page BO",
+                    c.name
+                ),
+            );
+        }
+        Ok((h, slot))
+    }
+
     fn query_fence(&self, c: &Context, req: &[u8]) -> Result<Option<Rsp>, Errno> {
         let mut rsp = self.rsp(c, req, QF_RSP_SIZE)?;
         let id = le::u32(req, QF_CTX_ID);
@@ -1266,6 +1343,7 @@ impl Amdgpu {
         rsp.set_ret(neg(r));
         if r.is_ok() && w.handle == 0 {
             le::put_u32(&mut rsp.0, RSP, 1); // out.status 0: done
+            c.user_fences.mirror(); // and its user fence says so too
         }
         Ok(Some(rsp))
     }
@@ -1516,6 +1594,11 @@ impl Gpu3d for Amdgpu {
                 amd: HashSet::new(),
                 rings: vec![Ring::default(); self.probe.timelines as usize],
                 ram: HashMap::new(),
+                user_fences: {
+                    let pages = Arc::new(userfence::Pages::default());
+                    self.fences.mirror(id, pages.clone());
+                    pages
+                },
             },
         );
         Ok(())
