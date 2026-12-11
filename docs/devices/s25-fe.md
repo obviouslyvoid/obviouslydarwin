@@ -125,8 +125,13 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     from backboardd in one boot, each `4 chunks` with about 100-420 BOs), with `the submission failed: Invalid
     argument`; GFX submissions retire. The kernel logs `[drm:amdgpu_cs_ioctl [sgpu]] *ERROR* Failed to initialize
     parser -22!`, so `sgpu` rejects the command stream while parsing its chunks (`amdgpu_cs_pass1`: the IB's
-    entity, the user fence, a syncobj), before anything reaches the GPU. Which chunk it rejects is `[U]`: xnuhost
-    does not log a failed submission's chunk IDs or the IB's `ip_type`, `ip_instance`, `ring` and flags yet.
+    entity, the user fence, a syncobj), before anything reaches the GPU. Which chunk it rejects is `[U]`. Since
+    2026-12-11 xnuhost's failure line lists the chunks as the kernel got them: each IB's `ip_type`, `ip_instance`,
+    `ring` and flags, and the user fence's GEM handle, offset and the size of the GEM object it lies in (with
+    `ram-heap=1` a chunk of the shared RAM import). `[I]` A suspect to check against that line: mainline amdgpu's
+    `amdgpu_cs_p1_user_fence` returns `-EINVAL` unless the user fence's BO is exactly one page, and with
+    `ram-heap=1` it lies in a RAM chunk import of many pages. Whether the GFX submissions that pass carry a user
+    fence too is `[U]`.
   - `[F]` In that boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once the compute submissions go through.
 

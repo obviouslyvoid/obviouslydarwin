@@ -318,6 +318,39 @@ pub fn probe(dev: &dyn Dev, fd: RawFd) -> Result<Probe, String> {
     Ok(Probe { driver, version, dev: d, rings, timelines, capset: c, gb_addr_config: gb[0], gfx_ver, marketing })
 }
 
+/// The chunks of a submission the kernel refused, as the kernel was given them: each IB's engine, ring and flags,
+/// the user fence's GEM handle and offset and what it lies in, the BO list and syncobj chunks by name. Only built for
+/// the error line (the kernel's own message, "Failed to initialize parser", does not say which chunk it refused).
+fn describe_chunks(chunks: &[CsChunk], fence: &CsChunkFence, fence_in: Option<(bool, u64)>) -> String {
+    let mut out = Vec::with_capacity(chunks.len());
+    for ch in chunks {
+        out.push(match ch.chunk_id {
+            AMDGPU_CHUNK_ID_IB if ch.length_dw as usize == std::mem::size_of::<CsChunkIb>() / 4 => {
+                // SAFETY: an IB chunk's data is the request's 32 bytes, copied into words that outlive `chunks`.
+                let ib = unsafe { std::ptr::read_unaligned(ch.chunk_data as *const CsChunkIb) };
+                format!(
+                    "IB ip_type {} ip_instance {} ring {} flags {:#x} {} bytes at {:#x}",
+                    ib.ip_type, ib.ip_instance, ib.ring, ib.flags, ib.ib_bytes, ib.va_start
+                )
+            }
+            AMDGPU_CHUNK_ID_FENCE => match fence_in {
+                Some((shared, gem)) => format!(
+                    "user fence handle {} offset {:#x} in a GEM object of {} {gem} bytes",
+                    fence.handle,
+                    fence.offset,
+                    if shared { "the shared RAM import, at most" } else { "a udmabuf piece," }
+                ),
+                None => "user fence (unresolved)".into(),
+            },
+            AMDGPU_CHUNK_ID_BO_HANDLES => "BO list".into(),
+            AMDGPU_CHUNK_ID_DEPENDENCIES => format!("dependencies ({} words)", ch.length_dw),
+            AMDGPU_CHUNK_ID_SYNCOBJ_OUT => "syncobj out".into(),
+            id => format!("chunk id {id}"),
+        });
+    }
+    out.join("; ")
+}
+
 fn marketing_name(driver: &str, d: &InfoDevice) -> String {
     match (d.family, d.device_id, d.external_rev) {
         (AMDGPU_FAMILY_XCLIPSE, 0x73a0, 0) => "Samsung Xclipse 540 (73a0)".into(),
@@ -907,6 +940,9 @@ impl Amdgpu {
         let mut bo_list: Option<Vec<BoListEntry>> = None;
         let mut list_in = BoListIn::default();
         let mut fence = CsChunkFence::default();
+        // Where the user fence lives, for the log of a refused submission: the shared RAM import, or a piece of its size.
+        // (shared, the size of the GEM object it lies in)
+        let mut fence_in: Option<(bool, u64)> = None;
         let words = |b: &[u8]| -> Vec<u64> {
             let mut w = vec![0u64; b.len().div_ceil(8)];
             // SAFETY: copies b's bytes into the words' bytes, which are at least as many.
@@ -966,6 +1002,13 @@ impl Amdgpu {
                         return bad(format!("user fence offset {at} over 32 bits"));
                     }
                     fence = CsChunkFence { handle: p.handle, offset: at as u32 };
+                    // The GEM object's size: a udmabuf piece is one; a shared piece lies in a RAM chunk's import.
+                    let gem = match (p.shared, self.chunk_shift) {
+                        (false, _) => p.size,
+                        (true, 0) => self.ram_size,
+                        (true, s) => (1u64 << s.min(63)).min(self.ram_size),
+                    };
+                    fence_in = Some((p.shared, gem));
                     chunks.push(CsChunk { chunk_id: id, length_dw: 2, chunk_data: 0 });
                     continue;
                 }
@@ -1035,10 +1078,11 @@ impl Amdgpu {
             Err(e) => {
                 err!(
                     self,
-                    "gpu: amdgpu: context {}: the submission failed: {e} (ring {ring_idx}, {} chunks, {} BOs)",
+                    "gpu: amdgpu: context {}: the submission failed: {e} (ring {ring_idx}, {} chunks, {} BOs): {}",
                     c.name,
                     ptrs.len(),
-                    bo_list.as_ref().map_or(0, Vec::len)
+                    bo_list.as_ref().map_or(0, Vec::len),
+                    describe_chunks(&chunks, &fence, fence_in)
                 );
                 Err(e)
             }

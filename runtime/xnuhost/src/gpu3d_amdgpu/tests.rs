@@ -519,6 +519,16 @@ fn heap_mode_imports_the_ram_dma_buf_once_per_context() {
     let f = s.fence.unwrap();
     assert_eq!(f.handle, s.bo_list[0].bo_handle);
     assert_eq!(f.offset, (502 * PAGE + 16) as u32, "the second run's offset in the RAM dma-buf");
+    // A refused submission says what the kernel was given: a compute IB (ip_type 1) on ring 5 with its user fence in
+    // the shared RAM import (the S25 FE's sgpu refused these: "Failed to initialize parser -22").
+    let refused = [chunks[1].clone(), (AMDGPU_CHUNK_ID_IB, body::ib(va, 32, 1, 0))];
+    assert_eq!(cs(&mut guest, actx, 5, &refused), Err(Errno(libc::EFAULT)));
+    assert!(said(&format!(
+        "the submission failed: Bad address (ring 5, 3 chunks, 0 BOs): user fence handle {} offset {:#x} in a GEM \
+         object of the shared RAM import, at most",
+        f.handle, f.offset
+    )));
+    assert!(said(&format!("; IB ip_type 1 ip_instance 0 ring 0 flags 0x0 32 bytes at {va:#x}; syncobj out")));
     // A surface in two contexts: each imports the RAM once, and unref keeps the shared handle for the context.
     let e = [Entry::new(RAM_PHYS + 400 * PAGE, PAGE as u32)];
     g.create_blob(0, 7, gpu3d::BLOB_GUEST, gpu3d::BLOB_FLAG_GUEST_HANDLE, 0, PAGE, &e).unwrap();
@@ -681,6 +691,13 @@ fn a_submission_expands_the_bo_list_and_passes_its_chunks() {
     assert_eq!(cs(&mut guest, actx, 1, &[(AMDGPU_CHUNK_ID_IB, body::ib(va, 32, 0, 0))]), Err(Errno(libc::EFAULT)));
     assert_eq!(guest.shmem_u32(SHMEM_ASYNC_ERROR), 1);
     assert!(said("gpu: amdgpu: context xnu:cs: the submission failed:"));
+    // With udmabufs the user fence's GEM object is its own piece.
+    let refused = [chunks[1].clone(), (AMDGPU_CHUNK_ID_IB, body::ib(va, 32, 1, 0))];
+    assert_eq!(cs(&mut guest, actx, 5, &refused), Err(Errno(libc::EFAULT)));
+    assert!(said(&format!(
+        "(ring 5, 3 chunks, 0 BOs): user fence handle {} offset 0x10 in a GEM object of a udmabuf piece,",
+        fence.handle
+    )));
 }
 
 #[test]
