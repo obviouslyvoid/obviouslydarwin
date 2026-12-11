@@ -549,6 +549,7 @@ const SRC_MEM: u32 = 1;
 ///      first as they are, then after an invalidate (START|READ): GPU -> CPU visibility, with and without maintenance;
 ///   2. the CPU writes a new S and new sentinels with no clean, the same IB runs, and after an invalidate the CPU reads
 ///      D: the old S means the GPU read memory the CPU had not written back yet (CPU -> GPU needs a clean).
+///
 /// Returns the verdict lines; Err(the FAIL line).
 pub fn coherence(dev: &dyn Dev, node: &str, heap: bool, log: LogFn) -> Result<Vec<String>, String> {
     const A: u64 = 1024;
