@@ -430,6 +430,60 @@ fn kms_flip_event_is_found() {
     assert!(!kms::flip_completed(&event(0x01, 0))); // a zero length ends the walk instead of looping
 }
 
+/// Damage tracking: the first frame of a geometry has no baseline (copy it all); the next compares tile by tile, so an
+/// unchanged frame is empty (skipped), a changed tile is its 64x64 rectangle, a commit makes the frame the baseline,
+/// and a resolution/stride change starts over.
+#[test]
+fn damage_track_skips_unchanged_and_marks_changed_tiles() {
+    let mut t = DamageTrack::new();
+    assert!(!t.prepare(720, 1560, 2880), "the first frame of a geometry has no baseline");
+    t.scratch.fill(0);
+    t.scratch[0] = 0x1234;
+    assert!(t.prepare(720, 1560, 2880), "same geometry on the next frame");
+    assert!(!t.valid);
+    t.commit(3);
+    assert!(t.valid);
+    assert_eq!(t.epoch, 3);
+    assert!(t.diff().is_empty(), "an unchanged frame is skipped");
+    // The second tile of the first row changes: its rectangle only.
+    t.scratch[1] = 0x5678;
+    assert_eq!(t.diff().rects(), &[(64, 0, 64, 64)]);
+    // Two adjacent tiles on one row merge into one rectangle.
+    t.scratch[2] = 0x9abc;
+    t.scratch[0] = 0xdead;
+    assert_eq!(t.diff().rects(), &[(0, 0, 192, 64)]);
+    // A tile of the next row (12 tiles a row at 720 px) merges into the strip above it.
+    t.scratch[12] = 0xbeef;
+    let merged = t.diff();
+    assert_eq!(merged.rects(), &[(0, 0, 192, 128)]);
+    t.commit(3);
+    assert!(t.diff().is_empty(), "after a commit the frame is the baseline");
+    // A resolution (and stride) change: no baseline can be compared with, the grid is rebuilt.
+    assert!(!t.prepare(1080, 2340, 4320));
+    assert!(!t.valid);
+    assert_eq!((t.w, t.h, t.stride), (1080, 2340, 4320));
+    assert_eq!(t.baseline.len(), t.scratch.len());
+    assert!(t.baseline.iter().all(|&h| h == 0));
+    // A stride that cannot hold the rows is not a frame the tile grid describes.
+    assert!(!t.prepare(720, 1560, 720 * 4 - 4));
+}
+
+#[test]
+fn damage_track_rejects_tiles_after_fallback_during_hash() {
+    let mut track = DamageTrack::new();
+    assert!(!track.prepare(128, 64, 512));
+    track.commit(4);
+    let full = DamageSet::full(128, 64);
+    let identical = track.diff();
+    assert!(track.damage_at_epoch(4, identical, full).is_empty());
+    assert_eq!(track.damage_at_epoch(5, identical, full).rects(), full.rects());
+
+    track.scratch[1] = 1;
+    let partial = track.diff();
+    assert_eq!(track.damage_at_epoch(4, partial, full).rects(), &[(64, 0, 64, 64)]);
+    assert_eq!(track.damage_at_epoch(5, partial, full).rects(), full.rects());
+}
+
 /// The KMS buffers (2026-11-28): a frame is written into a buffer neither on the panel nor the target of the flip in
 /// flight, flipped at once when no flip is in flight, else kept as ready for the flip thread, and a newer frame
 /// written while one is ready replaces it; the first copy into each buffer is the whole frame, then each copies its
@@ -442,7 +496,7 @@ fn kms_chain_never_waits_with_three_buffers() {
     c.damage(full);
     let (b1, r) = c.begin().unwrap();
     assert_ne!(b1, 0);
-    assert_eq!(r.bounds(), full);
+    assert_eq!(r.bbox(), full);
     assert_eq!(c.written(b1), Some(b1));
     let s1 = c.next_flip_seq();
     c.flipped(b1, s1, 0);
@@ -450,7 +504,7 @@ fn kms_chain_never_waits_with_three_buffers() {
     c.damage((0, 100, 1440, 50));
     let (b2, r) = c.begin().unwrap();
     assert!(b2 != 0 && b2 != b1);
-    assert_eq!(r.bounds(), full); // never written: all of it
+    assert_eq!(r.bbox(), full); // never written: all of it
     assert_eq!(c.written(b2), None);
     assert_eq!(c.ready, Some(b2));
     // frame 3, the flip still in flight: the ready frame is written over (never shown), not waited for
@@ -470,7 +524,7 @@ fn kms_chain_never_waits_with_three_buffers() {
     c.damage((10, 10, 20, 20));
     let (b4, r) = c.begin().unwrap();
     assert_eq!(b4, 0);
-    assert_eq!(r.bounds(), full);
+    assert_eq!(r.bbox(), full);
     // b1 (now the panel's) missed frames 2-4's damage: written next once free
     assert_eq!(c.stale[b1].rects(), &[(0, 100, 1440, 50), (0, 200, 1440, 10), (10, 10, 20, 20)]);
 }
@@ -494,7 +548,7 @@ fn kms_chain_two_buffers_and_busy() {
     assert_eq!(c.flip_done(), None);
     assert_eq!(c.front, 1);
     let (b, r) = c.begin().unwrap();
-    assert_eq!((b, r.bounds()), (0, (0, 0, 100, 100)));
+    assert_eq!((b, r.bbox()), (0, (0, 0, 100, 100)));
     // EBUSY: the panel keeps 1, 0 waits as ready, retries at BUSY_RETRY_MS (4 ms, not 50 ms)
     c.busy(0, 5_000);
     assert_eq!(c.front, 1);
@@ -536,8 +590,9 @@ fn kms_flip_event_seq_ignores_stale_completion() {
     let (b1, _) = c.begin().unwrap();
     let s1 = c.next_flip_seq();
     c.flipped(b1, s1, 0);
-    // Flip 1 times out and is taken as done; Flip 2 is queued with s2 > s1
-    assert!(c.overdue(FLIP_WAIT_MS as i64 * 1000));
+    // Flip 1 is late, but is not taken as done until its own event arrives.
+    assert_eq!(c.note_late(FLIP_WAIT_MS as i64 * 1000), 1);
+    assert!(c.accept_flip_event(s1));
     assert_eq!(c.flip_done(), None);
     let (b2, _) = c.begin().unwrap();
     let s2 = c.next_flip_seq();
@@ -546,6 +601,7 @@ fn kms_flip_event_seq_ignores_stale_completion() {
     // Stale event from Flip 1 arrives: MUST be ignored so Flip 2 stays pending and front (b1) is not overwritten
     assert!(!c.accept_flip_event(s1));
     assert!(!c.accept_flip_event(0));
+    assert!(!c.accept_flip_event(s2 + 1));
     // Matching event for Flip 2 completes it
     assert!(c.accept_flip_event(s2));
     assert_eq!(c.flip_done(), None);
@@ -563,7 +619,7 @@ fn drm_queue_supersedes_stale_bgra_job_on_sync_frame() {
         offset: 0,
         stride: 1440 * 4,
         size: (1440, 3120),
-        damage: rect.into(),
+        damage: DamageSet::from_rect(rect),
         seq,
         posted_us: 1_000,
         acked: false,
@@ -577,7 +633,7 @@ fn drm_queue_supersedes_stale_bgra_job_on_sync_frame() {
     assert!(q.is_current(g1));
     let old = q.supersede().expect("untaken job returned");
     assert_eq!(old.seq, 10);
-    assert_eq!(old.damage.bounds(), (0, 0, 100, 100));
+    assert_eq!(old.damage.bbox(), (0, 0, 100, 100));
     assert!(!old.acked);
     assert!(q.take().is_none());
     assert!(!q.is_current(g1));
@@ -590,26 +646,28 @@ fn drm_queue_supersedes_stale_bgra_job_on_sync_frame() {
     assert!(q.supersede().is_none()); // queue already empty, but generation bumped
     assert!(!q.is_current(popped_gen)); // xh-drm-copy sees stale gen and skips drawing old pixels
 
-    // Case C: two rapid async posts preserve disjoint damage but only notify once.
+    // Case C: two rapid async posts preserve disjoint damage but only notify once. The rectangles are far apart on
+    // purpose: DamageSet merges rectangles that touch (even at a corner), so a touching pair would come back as one.
     let (g3, _, wake3) = q.post(make_job(12, (0, 0, 50, 50)), false).unwrap();
-    let (g4, _, wake4) = q.post(make_job(13, (50, 50, 50, 50)), false).unwrap();
+    let (g4, _, wake4) = q.post(make_job(13, (200, 200, 50, 50)), false).unwrap();
     assert!(wake3 && !wake4);
     assert!(!q.is_current(g3) && q.is_current(g4));
     let (_, merged) = q.take().unwrap();
     assert_eq!(merged.seq, 13);
-    assert_eq!(merged.damage.rects(), &[(50, 50, 50, 50), (0, 0, 50, 50)]);
+    assert_eq!(merged.damage.rects(), &[(200, 200, 50, 50), (0, 0, 50, 50)]);
 
     // Case D: display-ack=send on DRM path: empty mailbox acks at enqueue, a second unpopped frame falls back to done
     // backpressure while preserving merged damage, and once popped the next frame acks at enqueue again.
     let (g_send1, ack_send1, wake_send1) = q.post(make_job(20, (0, 0, 40, 40)), true).unwrap();
     assert!(ack_send1, "empty DRM mailbox answers at enqueue under display-ack=send");
-    let (g_send2, ack_send2, wake_send2) = q.post(make_job(21, (40, 40, 40, 40)), true).unwrap();
+    // Disjoint again: a corner-touching pair would be merged into one rectangle by DamageSet.
+    let (g_send2, ack_send2, wake_send2) = q.post(make_job(21, (200, 200, 40, 40)), true).unwrap();
     assert!(!ack_send2, "second unpopped frame falls back to done backpressure");
     assert!(wake_send1 && !wake_send2);
     assert!(!q.is_current(g_send1) && q.is_current(g_send2));
     let (_, j_merged) = q.take().unwrap();
     assert_eq!((j_merged.seq, j_merged.acked), (21, false));
-    assert_eq!(j_merged.damage.rects(), &[(40, 40, 40, 40), (0, 0, 40, 40)]);
+    assert_eq!(j_merged.damage.rects(), &[(200, 200, 40, 40), (0, 0, 40, 40)]);
     let (_, ack_send3, wake_send3) = q.post(make_job(22, (0, 0, 10, 10)), true).unwrap();
     assert!(ack_send3, "once copy thread popped prior job, next frame acks at enqueue again");
     assert!(wake_send3, "draining the mailbox rearms its next wake");
@@ -627,20 +685,26 @@ fn drm_queue_supersedes_stale_bgra_job_on_sync_frame() {
 
 #[test]
 fn drm_damage_avoids_copying_the_gap_and_bounds_fragmentation() {
-    let mut damage = Damage::default();
+    let mut damage = DamageSet::EMPTY;
     damage.add((0, 0, 64, 64));
     damage.add((1376, 3056, 64, 64));
     assert_eq!(damage.rects(), &[(0, 0, 64, 64), (1376, 3056, 64, 64)]);
-    assert_eq!(damage.bounds(), (0, 0, 1440, 3120));
+    assert_eq!(damage.bbox(), (0, 0, 1440, 3120));
+    // A tile touching the first one extends it (damage.rs merges rectangles that overlap or touch).
     damage.add((64, 0, 64, 64));
     assert_eq!(damage.rects(), &[(1376, 3056, 64, 64), (0, 0, 128, 64)]);
-    damage.add((256, 0, 64, 64));
-    damage.add((512, 0, 64, 64));
-    assert_eq!(damage.rects().len(), 4);
-    damage.add((768, 0, 64, 64));
-    assert_eq!(damage.rects(), &[(0, 0, 1440, 3120)], "overflow covers every old and new rectangle");
-    damage.add((10, 20, 30, 40));
-    assert_eq!(damage.rects(), &[(0, 0, 1440, 3120)], "a full write absorbs subsequent partial damage");
+    // Up to MAX_DAMAGE_RECTS separate regions are kept; the next folds them into the box of them all.
+    let mut many = DamageSet::EMPTY;
+    for i in 0..damage::MAX_DAMAGE_RECTS as u32 {
+        many.add((i * 16, 0, 8, 8));
+    }
+    assert_eq!(many.rects().len(), damage::MAX_DAMAGE_RECTS);
+    many.add((900, 900, 10, 10));
+    assert_eq!(many.rects(), &[(0, 0, 910, 910)], "the ninth becomes the box of them all");
+    // A whole-frame write absorbs later partial damage.
+    let mut full = DamageSet::full(1440, 3120);
+    full.add((10, 20, 30, 40));
+    assert_eq!(full.rects(), &[(0, 0, 1440, 3120)]);
 }
 
 #[test]
@@ -649,7 +713,7 @@ fn drm_damage_copy_clips_and_stops_at_the_first_error() {
     let base = NonNull::new(buf.as_mut_ptr()).unwrap();
     // SAFETY: buf is live for the duration of the calls below.
     let frame = unsafe { Frame::new(base, buf.len(), 16, 16, 16 * 4, pixels::BGRX8) };
-    let mut damage = Damage::from((0, 0, 2, 2));
+    let mut damage = DamageSet::from_rect((0, 0, 2, 2));
     damage.add((14, 14, 4, 4));
     damage.add((18, 0, 2, 2));
     let mut calls = Vec::new();
@@ -670,7 +734,7 @@ fn drm_damage_copy_clips_and_stops_at_the_first_error() {
         true
     }));
     assert_eq!(calls, [(0, 0, 16, 16)], "synchronous copy still gets one clipped rectangle");
-    assert!(copy_damage(&frame, Damage::default(), true, |rect| rect == (0, 0, 0, 0)));
+    assert!(copy_damage(&frame, DamageSet::EMPTY, true, |rect| rect == (0, 0, 0, 0)));
 }
 
 /// Samsung LTPO panel VRR / LFD sysfs helper: silent no-op on non-Samsung devices, read-only when already
@@ -874,7 +938,7 @@ fn kms_chain_pipelined_atomic_retire_fence_four_buffers() {
     // Frame 1 -> buf 1, submitted immediately (1 in flight).
     c.damage(full);
     let (b1, r1) = c.begin().unwrap();
-    assert_eq!((b1, r1.bounds()), (1, full));
+    assert_eq!((b1, r1.bbox()), (1, full));
     assert!(c.queue_ready(b1));
     assert_eq!(c.begin_submit(), Some(1));
     let s1 = c.next_flip_seq();
@@ -884,7 +948,7 @@ fn kms_chain_pipelined_atomic_retire_fence_four_buffers() {
     // Frame 2 while Commit 1 is in flight -> buf 2, ALSO immediately submittable (2 in flight, pipelined ahead of TE!).
     c.damage((0, 10, 1440, 20));
     let (b2, r2) = c.begin().unwrap();
-    assert_eq!((b2, r2.bounds()), (2, full));
+    assert_eq!((b2, r2.bbox()), (2, full));
     assert!(c.queue_ready(b2), "max_inflight=2 must pipeline 2nd commit while 1st transfers");
     assert_eq!(c.begin_submit(), Some(2));
     let s2 = c.next_flip_seq();
@@ -894,7 +958,7 @@ fn kms_chain_pipelined_atomic_retire_fence_four_buffers() {
     // Frame 3 while 2 commits are in flight -> picks 4th buffer (buf 3) with ZERO wait and parks in `ready`.
     c.damage((0, 30, 1440, 20));
     let (b3, r3) = c.begin().unwrap();
-    assert_eq!((b3, r3.bounds()), (3, full));
+    assert_eq!((b3, r3.bbox()), (3, full));
     assert!(!c.queue_ready(b3));
     assert_eq!(c.ready, Some(3));
     assert_eq!(c.replaced, 0);
@@ -938,7 +1002,7 @@ fn kms_chain_atomic_four_buffers_single_inflight_mailbox() {
     // Frame 1 -> buf 1, submitted immediately (1 in flight).
     c.damage(full);
     let (b1, r1) = c.begin().unwrap();
-    assert_eq!((b1, r1.bounds()), (1, full));
+    assert_eq!((b1, r1.bbox()), (1, full));
     assert!(c.queue_ready(b1));
     assert_eq!(c.begin_submit(), Some(1));
     let s1 = c.next_flip_seq();
@@ -948,7 +1012,7 @@ fn kms_chain_atomic_four_buffers_single_inflight_mailbox() {
     // Frame 2 while Commit 1 is in flight -> buf 2, parked in `ready` (MUST NOT submit a 2nd commit while 1 is active).
     c.damage((0, 10, 1440, 20));
     let (b2, r2) = c.begin().unwrap();
-    assert_eq!((b2, r2.bounds()), (2, full));
+    assert_eq!((b2, r2.bbox()), (2, full));
     assert!(!c.queue_ready(b2), "must not submit 2nd commit while 1st is in flight");
     assert!(!c.can_submit());
     assert_eq!(c.ready, Some(2));
@@ -957,7 +1021,7 @@ fn kms_chain_atomic_four_buffers_single_inflight_mailbox() {
     // Frame 3 while Commit 1 is STILL in flight -> picks free buffer 3 WITHOUT clearing `ready = Some(2)` mid-copy!
     c.damage((0, 30, 1440, 20));
     let (b3, r3) = c.begin().unwrap();
-    assert_eq!((b3, r3.bounds()), (3, full));
+    assert_eq!((b3, r3.bbox()), (3, full));
     assert_eq!(c.ready, Some(2), "4th buffer keeps ready intact while xh-drm-copy runs");
     assert_eq!(c.replaced, 0);
     // When Frame 3 finishes copying, `queue_ready(3)` atomically swaps the mailbox to buffer 3.
@@ -1567,29 +1631,112 @@ fn queued_frames_do_not_become_completed_frames() {
     assert!(c.retire_oldest_confirmed().is_some());
     assert_eq!(c.completed, 1);
 
-    // An overdue retirement frees the buffer but is not a completion.
+    // An overdue commit remains outstanding and does not count as a completion.
     c.damage(full);
     let b = c.begin().expect("a free buffer").0;
     let _ = c.written(b);
     let seq = c.next_flip_seq();
     c.flipped_commit(b, seq, 0, None);
-    assert!(c.retire_oldest().is_some());
+    assert_eq!(c.note_late(i64::from(FLIP_WAIT_MS) * 1000), 1);
+    assert!(c.is_busy(b));
     assert_eq!(c.completed, 1);
 
-    // A completion event older than the oldest in-flight commit is stale and must not retire it.
-    c.flipped_commit(0, 10, 0, None);
-    assert!(!c.accept_flip_event(9));
+    // An event for another sequence is stale, even when newer.
+    assert!(!c.accept_flip_event(seq - 1));
+    assert!(!c.accept_flip_event(seq + 1));
 }
 
 #[test]
-fn an_error_or_hangup_releases_a_fence_without_confirming_presentation() {
-    let mut c = Chain::new(3, 64, 64);
+fn kms_timeout_keeps_both_buffers_owned_until_actual_completion() {
+    let mut c = Chain::new(2, 64, 64);
     c.flipped_commit(1, 1, 0, None);
-    assert!(c.retire_up_to_seq(1, &[]).is_some());
-    assert_eq!(c.completed, 0);
-    c.flipped_commit(2, 2, 0, None);
-    assert!(c.retire_up_to_seq(2, &[2]).is_some());
+    let late_at = i64::from(FLIP_WAIT_MS) * 1000;
+    let lost_at = i64::from(FLIP_LOST_MS) * 1000;
+    assert_eq!(c.note_late(late_at), 1);
+    assert_eq!(c.note_late(late_at + 1), 0);
+    assert_eq!(c.next_deadline_us(late_at), Some(lost_at - late_at));
+    assert!(c.begin().is_none());
+    assert!(!c.completion_lost(lost_at - 1));
+    assert!(c.completion_lost(lost_at));
+    assert!(c.begin().is_none());
+    assert_eq!(c.front, 0);
+    assert!(c.accept_flip_event(1));
+    assert_eq!(c.retire_oldest_confirmed().unwrap().buf, 1);
+    assert_eq!(c.begin().unwrap().0, 0);
     assert_eq!(c.completed, 1);
+}
+
+#[test]
+fn kms_fence_completion_requires_successful_sync_file_status() {
+    for (statuses, expected) in [
+        (&[Ok(1)][..], true),
+        (&[Ok(0)][..], false),
+        (&[Ok(-libc::ECANCELED)][..], false),
+        (&[Err(libc::EIO)][..], false),
+        (&[Err(libc::EINTR), Ok(1)][..], true),
+        (&[Err(libc::EINTR), Err(libc::EIO)][..], false),
+    ] {
+        let mut results = statuses.iter().copied();
+        assert_eq!(
+            kms::fence_completed_by(|| results
+                .next()
+                .expect("unexpected retry")
+                .map_err(std::io::Error::from_raw_os_error)),
+            expected,
+            "{statuses:?}",
+        );
+        assert!(results.next().is_none(), "missed retry: {statuses:?}");
+    }
+}
+
+#[test]
+fn readable_non_sync_file_cannot_confirm_a_kms_fence() {
+    let readable = dsys::memfd("not-a-kms-fence", 1).unwrap();
+    assert!(!kms::fence_completed(readable.as_raw_fd()));
+}
+
+#[test]
+fn fence_error_cannot_free_a_buffer_but_later_confirmed_commit_can() {
+    let mut c = Chain::new(3, 64, 64);
+    c.set_max_inflight(2);
+    c.flipped_commit(1, 1, 0, None);
+    assert!(c.retire_up_to_seq(1, &[]).is_none());
+    assert!(c.retire_up_to_seq(3, &[3]).is_none());
+    assert_eq!(c.front, 0);
+    assert!(c.is_busy(1));
+    assert_eq!(c.completed, 0);
+    c.flipped_commit(2, 2, 1, None);
+    assert!(c.begin().is_none());
+    assert_eq!(c.retire_up_to_seq(2, &[2]).unwrap().buf, 1);
+    assert_eq!(c.completed, 0);
+    assert_eq!(c.retire_up_to_seq(2, &[2]).unwrap().buf, 2);
+    assert_eq!(c.completed, 1);
+    assert_eq!(c.begin().unwrap().0, 0);
+}
+
+#[test]
+fn atomic_fallback_waits_for_prior_commit_then_legacy_busy_keeps_ownership() {
+    let mut c = Chain::new(3, 64, 64);
+    c.set_max_inflight(2);
+    c.flipped_commit(1, 1, 0, None);
+    let back = c.begin().unwrap().0;
+    assert_eq!(back, 2);
+    assert!(c.queue_ready(back));
+    assert_eq!(c.begin_submit(), Some(back));
+    c.finish_submit_atomic_failed(back);
+    assert!(!c.take_atomic_fallback());
+    assert!(!c.can_submit());
+    assert!(c.is_busy(0) && c.is_busy(1));
+    assert!(c.retire_up_to_seq(1, &[1]).is_some());
+    assert!(c.take_atomic_fallback());
+    assert_eq!(c.front, 1);
+    assert_eq!(c.begin_submit(), Some(back));
+    c.finish_submit_busy(back, 12_000);
+    assert!(!c.can_submit());
+    assert_eq!(c.ready, Some(back));
+    assert!(c.is_busy(1));
+    assert!(!c.take_atomic_fallback());
+    assert!(c.busy_overdue(12_000 + i64::from(BUSY_RETRY_MS) * 1000));
 }
 
 #[test]
@@ -1668,7 +1815,7 @@ fn drm_copy_centers_1080x2340_guest_on_1440x3120_panel() {
         crtc: 0,
         connector: 0,
         mode: kms::ModeInfo { hdisplay: PANEL_W as u16, vdisplay: PANEL_H as u16, ..Default::default() },
-        bufs: vec![DrmBuf { fb: 1, map: panel.as_mut_ptr() }],
+        bufs: vec![DrmBuf { fb: 1, map: panel.as_mut_ptr(), handle: 0, len: panel.len() as u64 }],
         chain: Chain::new(1, PANEL_W, PANEL_H),
         // Model the legacy fallback specifically: SETCRTC scans out a panel-sized buffer, while the guest copy stays
         // at 1080x2340 and must be centered inside that buffer.
@@ -1687,6 +1834,7 @@ fn drm_copy_centers_1080x2340_guest_on_1440x3120_panel() {
         interval_hist: crate::perf::Hist::default(),
         last_retire_us: 0,
         last_note_us: 0,
+        damage_epoch: 0,
     };
     let panel_view = drm.view(&guest, 0).expect("the guest frame fits the panel");
 
@@ -1719,4 +1867,137 @@ fn drm_src_leaves_default_and_mismatched_geometry_alone() {
     assert_eq!(drm_src(true, (720, 1280), panel), panel);
     assert_eq!(drm_src(true, (1440, 3120), panel), panel);
     assert_eq!(drm_src(true, (0, 0), panel), panel);
+}
+
+#[test]
+fn drm_blit_requires_a_complete_native_linear_frame() {
+    let native = (1440, 3120);
+    let pitch = 5888;
+    let offset = 4096;
+    let end = offset + (native.1 - 1) * pitch + native.0 * 4;
+    assert_eq!(
+        drm_blit_layout(native, native, offset.into(), pitch, [4096, end - 4096]),
+        Some((offset, u64::from(end)))
+    );
+    assert_eq!(drm_blit_layout(native, native, offset.into(), pitch, [end - 1]), None);
+    assert_eq!(drm_blit_layout(native, (1080, 2340), 0, pitch, [end]), None);
+    assert_eq!(drm_blit_layout(native, native, 1, pitch, [end]), None);
+    assert_eq!(drm_blit_layout(native, native, 0, 5756, [end]), None);
+    assert_eq!(drm_blit_layout(native, native, 1u64 << 32, pitch, [end]), None);
+    assert_eq!(drm_blit_layout(native, native, 0, pitch, [65 << 20]), None);
+}
+
+#[test]
+fn drm_cpu_fit_downscales_all_rows_without_touching_padding() {
+    let mut dst = [0xa5; 32];
+    // SAFETY: `dst` remains live and this test is the only writer.
+    let frame = unsafe { Frame::new(NonNull::new(dst.as_mut_ptr()).unwrap(), dst.len(), 3, 2, 16, pixels::BGRX8) };
+    let mut read_rows = Vec::new();
+    assert!(fit_bgrx((6, 4), &frame, &mut FitScratch::default(), |y, row| {
+        read_rows.push(y);
+        for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *pixel = [x as u8, y as u8, 7, 9];
+        }
+        true
+    }));
+    assert_eq!(read_rows, [0, 2]);
+    assert_eq!(&dst[..16], &[0, 0, 7, 9, 2, 0, 7, 9, 4, 0, 7, 9, 0xa5, 0xa5, 0xa5, 0xa5]);
+    assert_eq!(&dst[16..], &[0, 2, 7, 9, 2, 2, 7, 9, 4, 2, 7, 9, 0xa5, 0xa5, 0xa5, 0xa5]);
+}
+
+#[test]
+fn drm_cpu_fit_clears_letterbox_and_rejects_short_slots() {
+    let mut dst = [0xa5; 72];
+    let mut make = |len| {
+        // SAFETY: the test owns the live backing bytes until their last use.
+        unsafe { Frame::new(NonNull::new(dst.as_mut_ptr()).unwrap(), len, 4, 4, 18, pixels::BGRX8) }
+    };
+    assert!(!fit_bgrx((8, 4), &make(69), &mut FitScratch::default(), |_, _| panic!("do not read source")));
+    assert!(fit_bgrx((8, 4), &make(72), &mut FitScratch::default(), |_, row| {
+        row.fill(0xff);
+        true
+    }));
+    for y in 0..4 {
+        let r = &dst[y * 18..(y + 1) * 18];
+        assert_eq!(&r[..16], &[if y == 0 || y == 3 { 0 } else { 0xff }; 16]);
+        assert_eq!(&r[16..], &[0xa5; 2]);
+    }
+}
+
+#[test]
+fn drm_cpu_fit_keeps_unmodified_pixels_after_partial_shadow_update() {
+    let mut shadow = [0u8; 6 * 4 * 4];
+    let mut first = [0u8; 3 * 2 * 4];
+    let mut next = [0u8; 3 * 2 * 4];
+    for (i, pixel) in shadow.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        *pixel = [i as u8, 0x75, 0x9b, 0xff];
+    }
+    // SAFETY: these arrays remain live; the synthetic guest and fitted writer are serialized.
+    let source =
+        unsafe { Frame::new(NonNull::new(shadow.as_mut_ptr()).unwrap(), shadow.len(), 6, 4, 24, pixels::BGRX8) };
+    // SAFETY: each output has a separate, live buffer owned only by this test.
+    let before = unsafe { Frame::new(NonNull::new(first.as_mut_ptr()).unwrap(), first.len(), 3, 2, 12, pixels::BGRX8) };
+    // SAFETY: each output has a separate, live buffer owned only by this test.
+    let after = unsafe { Frame::new(NonNull::new(next.as_mut_ptr()).unwrap(), next.len(), 3, 2, 12, pixels::BGRX8) };
+    let mut scratch = FitScratch::default();
+    assert!(copy_fitted_shadow(&source, &before, &mut scratch));
+    // Emulate one damaged scanout pixel, then present into a different KMS slot.
+    let replacement = [0xdf, 0xaa, 0xc6, 0xff];
+    // SAFETY: the test is the only reader/writer of the shadow and the fitting call returned.
+    unsafe { source.bytes_mut()[8..12].copy_from_slice(&replacement) };
+    assert!(copy_fitted_shadow(&source, &after, &mut scratch));
+    assert_ne!(&first[4..8], &replacement);
+    first[4..8].copy_from_slice(&replacement);
+    assert_eq!(next, first);
+}
+
+#[test]
+fn drm_fit_stats_count_panel_bytes_and_only_the_fitted_write_time() {
+    let mut stats = FitStats::default();
+    let size = (1080, 2340);
+    let bytes = 1080 * 2340 * 4;
+    assert!(stats.record(100, 300, size).is_none());
+    assert!(stats.record(1_000, 1_100, size).is_none());
+    let first = stats.record(10_000_100, 10_000_500, size).unwrap();
+    assert_eq!((first.writes, first.bytes, first.copy_us), (2, 2 * bytes, 300));
+    assert_eq!((stats.writes, stats.bytes, stats.copy_us), (1, bytes, 400));
+}
+
+#[test]
+fn packed_visible_span_excludes_padding_after_last_row() {
+    assert_eq!(drm_frame_span((1080, 2340), 0, 4352, 10186752), Some(10183648));
+    assert!(drm_frame_span((1080, 2340), 0, 4352, 10183647).is_none());
+    assert_eq!(drm_frame_span((2, 2), 64, 16, 4096), Some(88));
+}
+
+#[test]
+fn damage_track_bypasses_hashing_during_active_full_motion_and_resumes_at_idle() {
+    let mut track = DamageTrack::new();
+    assert!(!track.prepare(1440, 3120, 1440 * 4));
+    // First frame always hashes to build baseline.
+    let (do_hash, _) = track.begin_frame(1_000_000);
+    assert!(do_hash);
+    track.commit(0);
+
+    // 120 Hz active full-frame motion (8.3 ms later, >= 50% changed) arms motion bypass.
+    let (do_hash, gap) = track.begin_frame(1_008_333);
+    assert!(do_hash);
+    assert!(gap < MOTION_GAP_US);
+    track.note_diff(gap, &DamageSet::full(1440, 3120));
+    for i in 1..=u64::from(MOTION_BYPASS_FRAMES) {
+        let (do_hash, _) = track.begin_frame(1_008_333 + (i as i64) * 8_333);
+        assert!(!do_hash, "active motion frame {i} should bypass tile hashing");
+    }
+    // After MOTION_BYPASS_FRAMES frames, the periodic probe hashes once.
+    let probe_t = 1_008_333 + (i64::from(MOTION_BYPASS_FRAMES) + 1) * 8_333;
+    let (do_hash, _) = track.begin_frame(probe_t);
+    assert!(do_hash, "periodic probe must re-enable hashing");
+
+    // Re-arm motion bypass, then simulate motion pausing (>= MOTION_GAP_US): bypass clears immediately.
+    track.note_diff(8_333, &DamageSet::full(1440, 3120));
+    let (do_hash, gap) = track.begin_frame(probe_t + MOTION_GAP_US + 1_000);
+    assert!(do_hash, "pause >= MOTION_GAP_US must resume tile hashing immediately");
+    track.note_diff(gap, &DamageSet::from_rect((0, 0, 64, 64)));
+    let (do_hash, _) = track.begin_frame(probe_t + MOTION_GAP_US + 9_333);
+    assert!(do_hash, "small partial damage must stay in tile-diff mode");
 }

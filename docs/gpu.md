@@ -16,6 +16,10 @@ On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-compo
 visible. The Metal compositor boot reached SpringBoard without showing a frame on the panel. See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
+The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
+and copy damaged regions from the guest frame. The S25 FE host profile still defaults to hosted mode with
+SurfaceFlinger presentation. See [the S25 FE display notes](devices/s25-fe.md#display-the-5-second-surfaceflinger-stall-fixed).
+
 ## Inherited Qualcomm renderer reference
 
 The following sections document the Turnip, drm2kgsl, and KGSL path retained from OneiOS for Adreno devices.
