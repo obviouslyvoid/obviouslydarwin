@@ -170,10 +170,24 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       name one memory resource at different byte offsets (a pointer stepped through a loop) now carries the
       offset in a register like a value phi; each back-edge operand is checked to name the same resource once
       it is translated. Textures, samplers, function constants and argument buffers stay refused.
-      `air/tests/ptrloop.ll` covers it in `host-test.sh` (needs `llvm-as`; 9 of 9 checks pass, 2026-12-11).
+      `air/tests/ptrloop.ll` covers it in `host-test.sh` (needs `llvm-as`, Fedora's `llvm`).
+  - `[F]` Booted 2026-12-11 with those two (runtime `0.1.74-uf1`, add-on rebuilt): SpringBoard's sampler and
+    loop-edge refusals are gone; 4 of its 10 pipelines compiled (`plane_color`, `filter_blur`), and the next
+    refusals in the same shaders showed: RenderBox's `uber` (CoreAnimation's main shader, 4 pipelines) "a phi of
+    a struct", and `path_distance` "a phi of pointers one of whose operands is itself a pointer chosen at run
+    time". Still step 10. The plug-in writes a refused pipeline's AIR to `/var/mobile/tmp/redwood-glir-PID-*.bin`;
+    the runtime's own `oneios-tool image apfs-copy --newest STAGE/data/data.img /mobile/tmp/... OUT`, run on the
+    phone as root, copies one out of the live Data store without pulling it.
+  - Fixed on the host from that AIR, `[U]` not yet booted: `uber_vertex` and `uber_fragment` both translate
+    (4530 and 15782 NIR instructions). What it took, in order: a phi of a struct or array (a register per
+    member); a struct or array argument passed by value to a function of the module (a parameter per member);
+    `select` between two places in one memory buffer (the offset is selected, so the pointer stays resolved --
+    RenderBox's gradient-stop search, and the same shape as `path_distance`'s); `air.fmax3`/`fmin3` (and
+    `max3`/`min3`/`median3`); `nir_lower_returns` before inlining a callee that returns from several places;
+    insertvalue into a member of a poison nested array. `air/tests/aggphi.ll` covers them (`host-test.sh`:
+    10 of 10). QuartzCore: 183 of 249, none worse.
     - QuartzCore's remaining refusals: `input air.imageblock` (46), `air.get_read_sampler` (16), and a few
-      single ones (`llvm.umax.i32`, `air.get_null_texture_2d`, an array where a number belongs, an aggregate
-      index out of its value).
+      single ones (`llvm.umax.i32`, `air.get_null_texture_2d`).
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 

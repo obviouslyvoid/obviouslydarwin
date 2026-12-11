@@ -447,6 +447,23 @@ math_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *n, 
    } else if (!strcmp(op, "fast_fmax") || !strcmp(op, "fmax") || !strcmp(op, "max")) {
       r = is_float ? nir_fmax(&c->b, a[0], a[1])
                    : (is_signed ? nir_imax(&c->b, a[0], a[1]) : nir_umax(&c->b, a[0], a[1]));
+   } else if (!strcmp(op, "fast_fmin3") || !strcmp(op, "fmin3") || !strcmp(op, "min3") ||
+              !strcmp(op, "fast_fmax3") || !strcmp(op, "fmax3") || !strcmp(op, "max3") ||
+              !strcmp(op, "fast_fmedian3") || !strcmp(op, "fmedian3") ||
+              !strcmp(op, "median3")) {
+      /* Metal's three-operand forms (RenderBox's `uber` shader on iOS 27 uses
+       * fmax3/fmin3): two of the two-operand ops, and the median as
+       * max(min(x, y), min(max(x, y), z)) */
+      nir_def *(*lo)(nir_builder *, nir_def *, nir_def *) =
+         is_float ? nir_fmin : is_signed ? nir_imin : nir_umin;
+      nir_def *(*hi)(nir_builder *, nir_def *, nir_def *) =
+         is_float ? nir_fmax : is_signed ? nir_imax : nir_umax;
+      if (strstr(op, "min3"))
+         r = lo(&c->b, lo(&c->b, a[0], a[1]), a[2]);
+      else if (strstr(op, "max3"))
+         r = hi(&c->b, hi(&c->b, a[0], a[1]), a[2]);
+      else
+         r = hi(&c->b, lo(&c->b, a[0], a[1]), lo(&c->b, hi(&c->b, a[0], a[1]), a[2]));
    } else if (!strcmp(op, "fast_clamp") || !strcmp(op, "clamp")) {
       if (is_float)
          r = nir_fmin(&c->b, nir_fmax(&c->b, a[0], a[1]), a[2]);

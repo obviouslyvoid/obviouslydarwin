@@ -116,6 +116,23 @@ same_ptr(const struct air_ptr *a, const struct air_ptr *b)
           nir_src_as_uint(nir_src_for_ssa(b->offset));
 }
 
+/* A memory pointer, whose loads and stores take a byte offset computed at run
+ * time -- so two of them into one resource can be chosen between, or carried
+ * round a loop, by their offsets alone. A texture, a sampler, a function
+ * constant or an argument buffer resolves through a constant offset. */
+static bool
+ptr_offset_carriable(enum air_ptr_class k)
+{
+   return k == AIR_PTR_UBO || k == AIR_PTR_SSBO || k == AIR_PTR_SHARED ||
+          k == AIR_PTR_SCRATCH || k == AIR_PTR_CONSTANT_DATA;
+}
+
+static bool
+same_resource(const struct air_ptr *a, const struct air_ptr *b)
+{
+   return a->class == b->class && a->binding == b->binding && a->is_image == b->is_image;
+}
+
 static struct air_val *
 air_val_agg(struct air_ctx *c, unsigned n)
 {
@@ -2373,9 +2390,19 @@ translate_cmp(struct air_ctx *c, const struct air_inst *in)
    return true;
 }
 
+static bool type_is_agg(const struct air_type *t);
+static unsigned agg_num(const struct air_type *t);
+static const struct air_type *agg_member(const struct air_type *t, unsigned i);
+
 /* an aggregate value's field, by the index path of extract/insertvalue */
+/* `t`, the aggregate's type, is given by insertvalue alone: a member of an
+ * undef or poison aggregate is left empty (air_constant_val), and inserting
+ * into a member of it -- `insertvalue [3 x [2 x float]] poison, float %x, 0, 0`,
+ * RenderBox's uber_vertex on iOS 27 -- makes that member an empty aggregate of
+ * its own type on the way down rather than finding nothing there. */
 static struct air_val **
-agg_slot(struct air_ctx *c, struct air_val *agg, const uint32_t *idx, unsigned n)
+agg_slot(struct air_ctx *c, struct air_val *agg, const uint32_t *idx, unsigned n,
+         const struct air_type *t)
 {
    /* extractvalue and insertvalue always carry at least one index. Without this
     * the loop below never runs and the function returns the address of its own
@@ -2388,11 +2415,15 @@ agg_slot(struct air_ctx *c, struct air_val *agg, const uint32_t *idx, unsigned n
    }
    struct air_val **slot = &agg;
    for (unsigned i = 0; i < n; i++) {
+      if (t && (!*slot || (*slot)->kind == AIR_VAL_NONE) && type_is_agg(t))
+         *slot = air_val_agg(c, agg_num(t));
       if (!*slot || (*slot)->kind != AIR_VAL_AGG || idx[i] >= (*slot)->num_elems) {
          air_error(c, "instruction: an aggregate index out of its value");
          return NULL;
       }
       slot = &(*slot)->elems[idx[i]];
+      if (t)
+         t = type_is_agg(t) ? agg_member(t, idx[i]) : NULL;
    }
    return slot;
 }
@@ -2501,6 +2532,23 @@ translate_instruction(struct air_ctx *c, const struct air_inst *in)
             return false;
          if (pc->num_components != 1)
             return air_error(c, "instruction: a vector select between pointers");
+         /* Two places in ONE memory resource -- a binary search's `select %lt,
+          * %mid, %lo` over one buffer (RenderBox's gradient stops, iOS 27) --
+          * are no choice of resource at all: the offset is selected and the
+          * pointer stays resolved, so a phi or a loop can carry it too. */
+         if (pa->kind == AIR_VAL_PTR && pb->kind == AIR_VAL_PTR &&
+             same_resource(&pa->ptr, &pb->ptr)) {
+            if (same_ptr(&pa->ptr, &pb->ptr)) {
+               air_set(c, &in->base, pa);
+               return true;
+            }
+            if (ptr_offset_carriable(pa->ptr.class)) {
+               struct air_ptr p = pa->ptr;
+               p.offset = nir_bcsel(&c->b, pc, ptr_offset(c, pa->ptr), ptr_offset(c, pb->ptr));
+               air_set(c, &in->base, air_val_ptr(c, p));
+               return true;
+            }
+         }
          air_set(c, &in->base, air_val_ptr_select(c, pc, pa, pb));
          return true;
       }
@@ -2602,7 +2650,7 @@ translate_instruction(struct air_ctx *c, const struct air_inst *in)
       struct air_val *agg = air_get(c, in->operands[0]);
       if (!agg)
          return false;
-      struct air_val **slot = agg_slot(c, agg, in->indices, in->num_indices);
+      struct air_val **slot = agg_slot(c, agg, in->indices, in->num_indices, NULL);
       if (!slot)
          return false;
       if (!*slot) {
@@ -2621,7 +2669,8 @@ translate_instruction(struct air_ctx *c, const struct air_inst *in)
       if (!agg || !val)
          return false;
       struct air_val *copy = clone_val(c, agg);
-      struct air_val **slot = agg_slot(c, copy, in->indices, in->num_indices);
+      struct air_val **slot = agg_slot(c, copy, in->indices, in->num_indices,
+                                        in->operands[0]->type);
       if (!slot)
          return false;
       *slot = val;
@@ -2890,6 +2939,95 @@ val_holds_ptr(const struct air_val *v)
  * phis are all keyed on this function's own objects, and leaving the caller's
  * entries in place would let a callee resolve a value it cannot see.
  */
+/* A struct or array ARGUMENT (with no pointer in it) passed by value: one
+ * parameter per leaf member, in the type's own order, and the tree rebuilt in
+ * the callee from its load_params. RenderBox's `uber` fragment shader (iOS 27,
+ * SpringBoard) passes `RB::Shader::ShaderState`'s `{ i32 }` and two `[4 x half]`
+ * colours to Gradient::color by value.
+ */
+static bool
+type_is_agg(const struct air_type *t)
+{
+   return t && (t->kind == AIR_TYPE_STRUCT || t->kind == AIR_TYPE_ARRAY);
+}
+
+static unsigned
+agg_num(const struct air_type *t)
+{
+   return t->kind == AIR_TYPE_STRUCT ? t->num_members : (unsigned)t->count;
+}
+
+static const struct air_type *
+agg_member(const struct air_type *t, unsigned i)
+{
+   return t->kind == AIR_TYPE_STRUCT ? t->members[i] : t->elem;
+}
+
+/* the leaves of an aggregate type, or 0 when it has a pointer or over 64 */
+static unsigned
+agg_leaves(const struct air_type *t)
+{
+   if (!type_is_agg(t))
+      return t->kind == AIR_TYPE_POINTER ? 0 : 1;
+   unsigned n = 0;
+   for (unsigned i = 0; i < agg_num(t); i++) {
+      unsigned m = agg_leaves(agg_member(t, i));
+      if (!m || (n += m) > 64)
+         return 0;
+   }
+   return n ? n : 0;
+}
+
+static void
+agg_param_decl(struct air_ctx *c, const struct air_type *t, nir_function *fn, unsigned *idx)
+{
+   if (type_is_agg(t)) {
+      for (unsigned i = 0; i < agg_num(t); i++)
+         agg_param_decl(c, agg_member(t, i), fn, idx);
+      return;
+   }
+   fn->params[(*idx)++] = (nir_parameter){
+      .num_components = (uint8_t)air_nir_components(t),
+      .bit_size = (uint8_t)air_nir_bit_size(c, t),
+   };
+}
+
+static struct air_val *
+agg_param_load(struct air_ctx *c, const struct air_type *t, unsigned *pidx)
+{
+   if (!type_is_agg(t))
+      return air_val_ssa(c, nir_load_param(&c->b, (*pidx)++));
+   struct air_val *v = air_val_agg(c, agg_num(t));
+   for (unsigned i = 0; i < agg_num(t); i++)
+      v->elems[i] = agg_param_load(c, agg_member(t, i), pidx);
+   return v;
+}
+
+static bool
+agg_param_pass(struct air_ctx *c, const struct air_type *t, const struct air_val *v,
+               nir_call_instr *call, unsigned *idx)
+{
+   if (type_is_agg(t)) {
+      if (v && v->kind != AIR_VAL_NONE &&
+          (v->kind != AIR_VAL_AGG || v->num_elems != agg_num(t)))
+         return air_error(c, "intrinsic: an aggregate argument whose value has another shape");
+      for (unsigned i = 0; i < agg_num(t); i++)
+         if (!agg_param_pass(c, agg_member(t, i),
+                             v && v->kind == AIR_VAL_AGG ? v->elems[i] : NULL, call, idx))
+            return false;
+      return true;
+   }
+   nir_def *d;
+   if (!v || v->kind == AIR_VAL_NONE)
+      d = nir_undef(&c->b, air_nir_components(t), air_nir_bit_size(c, t)); /* an undef field */
+   else if (v->kind == AIR_VAL_SSA)
+      d = v->def;
+   else
+      return air_error(c, "intrinsic: an aggregate argument with a pointer in it");
+   call->params[(*idx)++] = nir_src_for_ssa(d);
+   return true;
+}
+
 static nir_function *
 translate_callee(struct air_ctx *c, const struct air_function *f,
                  struct air_val **argv, bool *is_param, bool *offset_param)
@@ -2964,6 +3102,17 @@ translate_callee(struct air_ctx *c, const struct air_function *f,
       nret = 1;
    }
    unsigned nparams = f->num_args + nret;
+   for (unsigned i = 0; i < f->num_args; i++) {
+      if (!is_param[i] || !type_is_agg(f->args[i].type))
+         continue;
+      unsigned leaves = agg_leaves(f->args[i].type);
+      if (!leaves) {
+         air_error(c, "intrinsic: a call passing an aggregate with a pointer in it, or of "
+                      "more than 64 members, as argument %u", i);
+         return NULL;
+      }
+      nparams += leaves - 1;
+   }
    nir_function *fn = nir_function_create(c->nir, f->base.name ? f->base.name : "callee");
    fn->num_params = nparams;
    fn->params = rzalloc_array(c->nir, nir_parameter, MAX2(nparams, 1));
@@ -2999,6 +3148,10 @@ translate_callee(struct air_ctx *c, const struct air_function *f,
       if (!is_param[i])
          continue;
       const struct air_type *at = f->args[i].type;
+      if (type_is_agg(at)) {
+         agg_param_decl(c, at, fn, &idx);
+         continue;
+      }
       fn->params[idx++] = (nir_parameter){
          .num_components = (uint8_t)air_nir_components(at),
          .bit_size = (uint8_t)air_nir_bit_size(c, at),
@@ -3079,6 +3232,10 @@ translate_callee(struct air_ctx *c, const struct air_function *f,
       }
       if (!is_param[i]) {
          air_set(c, &f->args[i], argv[i]);   /* the caller's own resolution */
+         continue;
+      }
+      if (type_is_agg(f->args[i].type)) {
+         air_set(c, &f->args[i], agg_param_load(c, f->args[i].type, &pidx));
          continue;
       }
       air_set(c, &f->args[i], air_val_ssa(c, nir_load_param(&c->b, pidx++)));
@@ -3179,6 +3336,11 @@ air_call_in_module(struct air_ctx *c, const struct air_inst *in, const char *nam
       }
       if (!is_param[i])
          continue;
+      if (type_is_agg(f->args[i].type)) {
+         if (!agg_param_pass(c, f->args[i].type, argv[i], call, &idx))
+            return false;
+         continue;
+      }
       nir_def *a = air_get_ssa(c, in->operands[i + 1]);
       if (!a)
          return air_error(c, "intrinsic: argument %u of %s is not a value this can pass",
@@ -3422,19 +3584,6 @@ wrap_library_function(struct air_ctx *c, const struct air_md *out_md,
  * the entry cannot reach is passed over.
  */
 static bool
-ptr_offset_carriable(enum air_ptr_class k)
-{
-   return k == AIR_PTR_UBO || k == AIR_PTR_SSBO || k == AIR_PTR_SHARED ||
-          k == AIR_PTR_SCRATCH || k == AIR_PTR_CONSTANT_DATA;
-}
-
-static bool
-same_resource(const struct air_ptr *a, const struct air_ptr *b)
-{
-   return a->class == b->class && a->binding == b->binding && a->is_image == b->is_image;
-}
-
-static bool
 resolve_pointer_phi(struct air_ctx *c, const struct air_inst *in, const bool *reachable)
 {
    struct air_val *first = NULL;
@@ -3488,6 +3637,69 @@ resolve_pointer_phi(struct air_ctx *c, const struct air_inst *in, const bool *re
    return true;
 }
 
+/* A phi of an AGGREGATE: a struct or array is a tree of values here and never
+ * one NIR value, so it gets a tree of registers shaped like its type, one at
+ * each leaf, loaded where the phi is and stored member by member at the end of
+ * each predecessor -- one phi per member, which is what LLVM's own SROA would
+ * have made of it. iOS 27's CoreAnimation `uber` fragment shader (RenderBox,
+ * SpringBoard) phis `{ <4 x half>, i8 }`, a sample_texture result, across an
+ * if. A pointer member stays a refusal: it has no bits for a register.
+ */
+static struct air_val *
+agg_phi_regs(struct air_ctx *c, nir_builder *entry, const struct air_type *t, unsigned *leaves)
+{
+   if (t->kind == AIR_TYPE_STRUCT || t->kind == AIR_TYPE_ARRAY) {
+      unsigned n = t->kind == AIR_TYPE_STRUCT ? t->num_members : (unsigned)t->count;
+      struct air_val *v = air_val_agg(c, n);
+      for (unsigned i = 0; i < n; i++) {
+         const struct air_type *et = t->kind == AIR_TYPE_STRUCT ? t->members[i] : t->elem;
+         if (!(v->elems[i] = agg_phi_regs(c, entry, et, leaves)))
+            return NULL;
+      }
+      return v;
+   }
+   if (t->kind == AIR_TYPE_POINTER)
+      return air_error(c, "instruction: a phi of an aggregate with a pointer in it, which NIR "
+                          "has no register for"), NULL;
+   if (++*leaves > 64)
+      return air_error(c, "instruction: a phi of an aggregate of more than 64 members"), NULL;
+   return air_val_ssa(c, nir_decl_reg(entry, air_nir_components(t), air_nir_bit_size(c, t), 0));
+}
+
+static struct air_val *
+agg_phi_load(struct air_ctx *c, const struct air_val *regs)
+{
+   if (regs->kind == AIR_VAL_SSA)
+      return air_val_ssa(c, nir_load_reg(&c->b, regs->def));
+   struct air_val *v = air_val_agg(c, regs->num_elems);
+   for (unsigned i = 0; i < regs->num_elems; i++)
+      v->elems[i] = agg_phi_load(c, regs->elems[i]);
+   return v;
+}
+
+static bool
+agg_phi_store(struct air_ctx *c, const struct air_val *regs, const struct air_val *val)
+{
+   /* a member that is undef on this edge (an undef aggregate's fields stay
+    * NONE until insertvalue fills them): nothing to store */
+   if (!val || val->kind == AIR_VAL_NONE)
+      return true;
+   if (regs->kind == AIR_VAL_SSA) {
+      if (val->kind != AIR_VAL_SSA)
+         return air_error(c, "instruction: a phi of an aggregate whose operand has %s where "
+                             "a number belongs", val->kind == AIR_VAL_AGG ? "an aggregate"
+                                                                          : "a pointer");
+      nir_store_reg(&c->b, val->def, regs->def);
+      return true;
+   }
+   if (val->kind != AIR_VAL_AGG || val->num_elems != regs->num_elems)
+      return air_error(c, "instruction: a phi of an aggregate whose operand has another shape");
+   for (unsigned i = 0; i < regs->num_elems; i++)
+      if (!agg_phi_store(c, regs->elems[i], val->elems[i]))
+         return false;
+   return true;
+}
+
 static bool
 translate_body(struct air_ctx *c)
 {
@@ -3508,20 +3720,16 @@ translate_body(struct air_ctx *c)
          const struct air_inst *in = blk->insts[i];
          if (in->op != AIR_OP_PHI || in->base.type->kind == AIR_TYPE_POINTER)
             continue;
-         /* A phi of an AGGREGATE, named here rather than by whatever notices
-          * the consequence further down. A struct is a tree of values in this
-          * translator and never a NIR value, so there is no register to carry
-          * one across an edge; the honest form would be one phi per member,
-          * which this does not build. Until it was named, a register of ZERO
-          * bits was declared for it and the module failed later with
-          * "a returned struct that was never built" -- true of the module, and
-          * not what is wrong with it.
-          */
+         /* a phi of an AGGREGATE: a register per member (agg_phi_regs) */
          if (in->base.type->kind == AIR_TYPE_STRUCT ||
-             in->base.type->kind == AIR_TYPE_ARRAY)
-            return air_error(c, "instruction: a phi of %s, which NIR has no register for",
-                             in->base.type->kind == AIR_TYPE_STRUCT ? "a struct"
-                                                                    : "an array");
+             in->base.type->kind == AIR_TYPE_ARRAY) {
+            unsigned leaves = 0;
+            struct air_val *regs = agg_phi_regs(c, &entry, in->base.type, &leaves);
+            if (!regs)
+               return false;
+            _mesa_hash_table_insert(c->phi_regs, in, regs);
+            continue;
+         }
          nir_def *reg = nir_decl_reg(&entry, air_nir_components(in->base.type),
                                      air_nir_bit_size(c, in->base.type), 0);
          _mesa_hash_table_insert(c->phi_regs, in, reg);
@@ -3556,8 +3764,10 @@ translate_body(struct air_ctx *c)
             continue;
          }
          struct hash_entry *e = _mesa_hash_table_search(c->phi_regs, in);
-         air_set(c, &in->base,
-                 air_val_ssa(c, nir_load_reg(&c->b, e->data)));
+         if (in->base.type->kind == AIR_TYPE_STRUCT || in->base.type->kind == AIR_TYPE_ARRAY)
+            air_set(c, &in->base, agg_phi_load(c, e->data));
+         else
+            air_set(c, &in->base, air_val_ssa(c, nir_load_reg(&c->b, e->data)));
       }
 
       for (unsigned i = 0; i < blk->num_insts; i++) {
@@ -3681,6 +3891,14 @@ translate_body(struct air_ctx *c)
             if (!ce)
                continue; /* an edge from a block the entry cannot reach */
             c->b.cursor = *(nir_cursor *)ce->data;
+            if (in->base.type->kind == AIR_TYPE_STRUCT ||
+                in->base.type->kind == AIR_TYPE_ARRAY) {
+               const struct air_val *v = air_get(c, in->operands[k]);
+               if (!v || !agg_phi_store(c, re->data, v))
+                  return false;
+               *(nir_cursor *)ce->data = c->b.cursor;
+               continue;
+            }
             nir_def *val;
             if (in->base.type->kind == AIR_TYPE_POINTER) {
                /* a pointer phi that carries its offset (resolve_pointer_phi):
@@ -4202,6 +4420,10 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
     * point, which every consumer of this NIR assumes.
     */
    if (_mesa_hash_table_num_entries(c.fns)) {
+      /* a callee that returns from more than one place comes out of
+       * nir_lower_goto_ifs with return jumps, which the inliner asserts on
+       * (RenderBox's Gradient::color, iOS 27); spirv_to_nir's order */
+      NIR_PASS(_, c.nir, nir_lower_returns);
       NIR_PASS(_, c.nir, nir_inline_functions);
       NIR_PASS(_, c.nir, nir_opt_deref);
       nir_remove_non_entrypoints(c.nir);
