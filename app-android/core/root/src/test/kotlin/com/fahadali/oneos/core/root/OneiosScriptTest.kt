@@ -627,6 +627,58 @@ class OneiosScriptTest {
         assertEquals(before, f.file("data/local/tmp/oneios/image.sha256").readText())
         assertSetHolds(f)
 
+        // Android 11+ Play Store split install under /data/app/~~<b64>=/com.apple.android.music-<b64>=/:
+        // path validation allows `~` and `=`, multiple APKs are forwarded as `--apk ...`, and symlinks /
+        // group- or world-writable APKs are refused.
+        val splitDir = File(f.root, "data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==").apply { mkdirs() }
+        val baseApk = File(splitDir, "base.apk").apply { writeBytes(ByteArray(64) { 4 }) }
+        val arm64Split = File(splitDir, "split_config.arm64_v8a.apk").apply { writeBytes(ByteArray(64) { 5 }) }
+        f.file("corefp/mode").writeText("placed\n")
+        val fromSplit = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(arm64Split.path, baseApk.path))
+        assertOk(fromSplit)
+        assertTrue(fromSplit.text, fromSplit.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            "image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${arm64Split.path} --apk ${baseApk.path}",
+            f.lines("corefp/calls").last(),
+        )
+        assertSetHolds(f)
+
+        val linkApk = File(splitDir, "link.apk")
+        Files.createSymbolicLink(linkApk.toPath(), arm64Split.toPath())
+        val symRefused = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(linkApk.path))
+        assertEquals(2, symRefused.exit)
+        assertTrue(symRefused.text, symRefused.reply.refused!!.contains("no installed Apple Music package"))
+
+        val writableApk = File(splitDir, "writable.apk").apply { writeBytes(ByteArray(64) { 6 }) }
+        ProcessBuilder("chmod", "0666", writableApk.path).start().waitFor()
+        val writableRefused = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(writableApk.path))
+        assertEquals(2, writableRefused.exit)
+        assertTrue(writableRefused.text, writableRefused.reply.refused!!.contains("no installed Apple Music package"))
+
+        // A fetched folder of the stage (from `corefetch`): `corefp-place` extracts from every .apk/.xapk inside
+        // and removes the fetched folder once placed (never leaving the ~80 MB APK behind).
+        val fetched = File(f.stage, "corefp-fetch").apply { mkdirs() }
+        val fetchedXapk = File(fetched, "com.apple.android.music.xapk").apply { writeBytes("fake xapk".toByteArray()) }
+        f.file("corefp/mode").writeText("placed\n")
+        val fromDir = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(fetched.path))
+        assertOk(fromDir)
+        assertTrue(fromDir.text, fromDir.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            "image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${fetchedXapk.path}",
+            f.lines("corefp/calls").last(),
+        )
+        assertFalse("fetched folder removed after placing", fetched.exists())
+        assertSetHolds(f)
+
+        // A fetched folder that yields `none` is also cleaned up.
+        fetched.mkdirs()
+        fetchedXapk.writeBytes("fake xapk".toByteArray())
+        f.file("corefp/mode").writeText("none\n")
+        val dirNone = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(fetched.path))
+        assertOk(dirNone)
+        assertFalse("fetched folder removed after none", fetched.exists())
+        assertSetHolds(f)
+
         // A stray file, a wrong SHA-256, an older tool, a failing tool: refused, the set as it was.
         for (mode in listOf("stray", "wrongsum", "old", "error")) {
             f.file("corefp/mode").writeText("$mode\n")
@@ -700,7 +752,7 @@ class OneiosScriptTest {
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
         f.scripts()
         assertSetHolds(f)
-        for (name in listOf("patches", "addon", "sapd", "kit")) f.file(name).mkdirs()
+        for (name in listOf("patches", "addon", "sapd", "kit", "corefetch")) f.file(name).mkdirs()
     }
 
     /** The stand-in tool's mode for one of the four commands. */
@@ -808,6 +860,24 @@ class OneiosScriptTest {
     }
 
     /**
+     * Root's `addon-merge --replace`: the flag reaches the tool (`image addon-merge --replace --stage STAGE
+     * --out DIR`), for the app's retry when the set's sidecar holds stale members. Anything else is refused.
+     */
+    @Test
+    fun addonMergeReplaceReachesTheTool() = each { f ->
+        patchesStage(f)
+        patchesMode(f, "addon", "placed")
+        val o = f.verb(OneiosRoot.Verb.ADDON_MERGE, listOf("replace"))
+        assertOk(o)
+        assertEquals(
+            listOf("image addon-merge --replace --stage ${f.stage.path} --out ${f.stage.path}/addon/out"),
+            f.lines("addon/calls"),
+        )
+        assertEquals("addon-merge", o.reply.ok)
+        assertSetHolds(f)
+    }
+
+    /**
      * Root's `sapd-kit <dir>` and `sapd-place <kitdir>` (docs/oneios.md, "Patches"): the staged runtime's
      * `oneios-tool sapd kit-fetch --out DIR` writes the kit into a folder of the stage and root checks every
      * `@@KIT file:` line against what the tool wrote; `sapd-place` then puts the same three files into the
@@ -878,6 +948,83 @@ class OneiosScriptTest {
             assertSetHolds(f)
         }
         assertTrue(before != placed)
+    }
+
+    /**
+     * Root's `corefetch <dir>` (the Apple Music fetch): the staged runtime's `oneios-tool corefp fetch
+     * --out DIR` writes the APKs into a folder of the stage and root checks every `@@APKFET file:` line
+     * against what the tool wrote. `none` says so and leaves no folder; a stray file, a wrong sum, an older
+     * tool and a failing tool are refused and leave no half-fetched folder behind. Never during a session.
+     */
+    @Test
+    fun corefetchIsFetchedCheckedIntoItsFolder() = each { f ->
+        patchesStage(f)
+        val dir = File(f.stage, "music-kit")
+        patchesMode(f, "corefetch", "placed")
+        // The fetch: every file line checked against the file.
+        val o = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
+        assertOk(o)
+        assertEquals(listOf("corefp fetch --out ${dir.path}"), f.lines("corefetch/calls"))
+        assertEquals(listOf("corefetch fetched 2 files in music-kit"), o.reply.results)
+        assertEquals("corefetch", o.reply.ok)
+        assertEquals(
+            setOf("apks/apple-music.apk", "apks/apple-music-config.apk"),
+            dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }.toSet(),
+        )
+        assertFalse(File(f.stage, "corefetch").exists())
+        // A folder that already holds a fetch is not fetched into again.
+        assertRefused(f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path)), "is not empty")
+        // The fetch's own refusals leave no half-fetched folder behind.
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            dir.deleteRecursively()
+            patchesMode(f, "corefetch", mode)
+            val r = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
+            assertFalse(mode, dir.exists())
+            assertFalse(mode, File(f.stage, "corefetch").exists())
+        }
+        // Nothing to fetch: `none`, nothing written, no folder kept.
+        patchesMode(f, "corefetch", "none")
+        val none = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
+        assertOk(none)
+        assertEquals(listOf("corefetch none no Apple Music package on this phone holds an APK to fetch"), none.reply.results)
+        assertEquals("corefetch", none.reply.ok)
+        assertFalse(dir.exists())
+        assertFalse(File(f.stage, "corefetch").exists())
+        // Refused while an iOS session is open, and nothing is made.
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertRefused(f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path)), "session is running")
+        assertFalse(dir.exists())
+        assertFalse(File(f.stage, "corefetch").exists())
+    }
+
+    /**
+     * `corefp-place <dir>` on a fetched folder of the stage (carrying an .xapk or .apk from `corefetch`):
+     * passes `--apk` for every .apk/.xapk file inside, places the FairPlay kit into the set, and removes the
+     * fetched folder afterwards so no APK stays on disk.
+     */
+    @Test
+    fun corefpPlaceAcceptsFetchedFolderAndCleansItUp() = each { f ->
+        corefpStage(f)
+        val dir = File(f.stage, "corefp-fetch").apply { mkdirs() }
+        val xapk = File(dir, "com.apple.android.music.xapk").apply { writeBytes(ByteArray(32) { 1 }) }
+        f.file("corefp").mkdirs()
+        for (name in listOf("libCore-first.so", "libCore-second.so")) {
+            f.file("corefp/$name").writeBytes(ByteArray(200 + name.length) { (it * 7).toByte() })
+        }
+        f.file("corefp/mode").writeText("placed\n")
+        val o = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(dir.path))
+        assertOk(o)
+        assertTrue(o.text, o.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            listOf("image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${xapk.path}"),
+            f.lines("corefp/calls"),
+        )
+        assertFalse("fetched folder is removed after placing", dir.exists())
+        assertSetHolds(f)
     }
 
     /** All four verbs refuse while an iOS session is open, and change nothing. */
@@ -1043,6 +1190,14 @@ class OneiosScriptTest {
         val text = File(f.stage, "logs/$receipt").readText()
         assertTrue(text, text.contains("xnu: ${Hashes.sha256(xnu2)} (the staged runtime's kernel/24B156/xnu.macho)"))
         assertTrue(text, text.contains("kernelcache: $kcInSha (the staged Apple kernelcache, kb-24B156)"))
+        // When 24B156 is the runtime's default kernel at `kernel/xnu.macho` (OneiOS v0.1.75+), `finish kernel`
+        // accepts `kb-24B156 kernel/xnu.macho` too.
+        val kc3 = ByteArray(6016) { (it % 233).toByte() }
+        val kc3Sha = Hashes.sha256(kc3)
+        val defaultXnuSha = Hashes.sha256(File(f.stage, "runtime/kernel/xnu.macho").readBytes())
+        makeKernelOut(f, kc3, defaultXnuSha, kcInSha)
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc3Sha, bid2, "kb-24B156", "kernel/xnu.macho")))
+        assertEquals(kc3Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
         // The 24A446 inputs are untouched by all of it.
         assertEquals(OneiosStatus.Kb(null, 0), f.verb(OneiosRoot.Verb.STATUS).status.kb)
     }
@@ -1792,10 +1947,12 @@ class OneiosScriptTest {
         good(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-24B156")
         bad(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-../x")
         good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/24B156/xnu.macho")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/xnu.macho")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb", "kernel/24A446/xnu.macho")
         bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156")
-        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "other/xnu.macho")
         bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/../xnu.macho")
-        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb", "kernel/24B156/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "bad", "kernel/24B156/xnu.macho")
         good(OneiosRoot.Verb.KBCLEAN)
         bad(OneiosRoot.Verb.KBCLEAN, "make-kernel")
         good(OneiosRoot.Verb.FINISH, "image", "3", "1", "27.0.1", "24A446")
@@ -1822,9 +1979,19 @@ class OneiosScriptTest {
         good(OneiosRoot.Verb.PATCHES)
         bad(OneiosRoot.Verb.PATCHES, "x")
         good(OneiosRoot.Verb.ADDON_MERGE)
+        good(OneiosRoot.Verb.ADDON_MERGE, "replace")
         bad(OneiosRoot.Verb.ADDON_MERGE, "x")
+        bad(OneiosRoot.Verb.ADDON_MERGE, "--replace")
         good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit")
         good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
+        good(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch")
+        good(OneiosRoot.Verb.COREFP_PLACE, "/data/app/com.apple.android.music/base.apk")
+        good(
+            OneiosRoot.Verb.COREFP_PLACE,
+            "/data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==/split_config.arm64_v8a.apk",
+            "/data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==/base.apk",
+        )
+        good(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch")
         bad(OneiosRoot.Verb.SAPD_KIT)
         bad(OneiosRoot.Verb.SAPD_KIT, "sapd-kit")
         bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/../x")
@@ -1832,6 +1999,35 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit", "x")
         bad(OneiosRoot.Verb.SAPD_PLACE, "sapd-kit")
         bad(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit;reboot")
+        bad(OneiosRoot.Verb.COREFETCH)
+        bad(OneiosRoot.Verb.COREFETCH, "corefp-fetch")
+        bad(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/../x")
+        bad(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch;reboot")
+        bad(OneiosRoot.Verb.COREFP_PLACE)
+        bad(OneiosRoot.Verb.COREFP_PLACE, "base.apk")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "~/base.apk")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/../x")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch", "/data/app/com.apple.android.music/base.apk")
+        // OneiosCorefp split APK ordering puts arm64 splits ahead of base.apk and other splits.
+        val inst = OneiosCorefp.Installed(
+            packageName = "com.apple.android.music",
+            versionName = "4.9.0",
+            base = "/data/app/~~a==/com.apple.android.music-b==/base.apk",
+            splits = listOf(
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.xxhdpi.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.arm64_v8a.apk",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.arm64_v8a.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/base.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.xxhdpi.apk",
+            ),
+            inst.apks,
+        )
+        assertEquals(null, OneiosCorefp.problem(inst))
+        assertTrue(rootScript.readText().contains("\"0 \"*|\"1000 \"*|\"\$OWNER \"*"))
         assertTrue(runCatching { OneiosRoot.launcher(OneiosRoot.Verb.BEGIN, listOf("image; reboot"), h, 10) }.isFailure)
         val text = OneiosRoot.launcher(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "12", h, "0644"), h, 10)
         assertTrue(text.contains("set -- receive image os.img 12 $h 0644\n"))

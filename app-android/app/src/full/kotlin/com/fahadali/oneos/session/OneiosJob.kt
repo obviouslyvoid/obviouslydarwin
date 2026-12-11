@@ -348,9 +348,13 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     fun stagedKernel(ctx: Context, st: OneiosStatus, kernelBuild: String): OneiosStaged.Kernel? {
         val runtimeKernel = st.runtimeKernel ?: return null
         val rec = OneiosStaged.decode(ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(OneiosKind.RUNTIME.word, null))
-        if (kernelBuild == OneiosImageChoice.IOS_27.build) return OneiosStaged.Kernel(kernelBuild, rec?.kernelPath ?: "kernel/xnu.macho", runtimeKernel.buildId)
-        if (rec == null || !rec.matches(st.runtime?.version) || rec.kernelBuildId != runtimeKernel.buildId) return null
-        return rec.kernelFor(kernelBuild)
+        if (rec != null && rec.matches(st.runtime?.version) && rec.kernelBuildId == runtimeKernel.buildId) {
+            rec.kernelFor(kernelBuild)?.let { return it }
+        }
+        if (kernelBuild in runtimeKernel.buildId || (kernelBuild == OneiosImageChoice.IOS_27.build && rec?.kernels.isNullOrEmpty())) {
+            return OneiosStaged.Kernel(kernelBuild, rec?.kernelPath ?: "kernel/xnu.macho", runtimeKernel.buildId)
+        }
+        return null
     }
 
     private fun remember(app: Context, m: OneiosManifest) =
@@ -448,7 +452,10 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     /** The runtime package of OneiOS's latest release, or of [tag]. */
     fun downloadRuntime(ctx: Context, tag: String?) = job(ctx, Phase.DOWNLOADING, OneiosFlow.Job.DOWNLOAD_RUNTIME, "Looking for the obviouslydarwin runtime…") { app ->
-        stageRelease(app, tag, unless = null).second
+        val (_, line) = stageRelease(app, tag, unless = null)
+        if (line == null) return@job null
+        val healed = healAddonsAfterUpdate(app)
+        if (healed == null) line else "$line; $healed"
     }
 
     /**
@@ -471,7 +478,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         val (release, line) = result.getOrNull() ?: (null to null)
         update(
             State(
-                Phase.IDLE, status, offered, why ?: line ?: "obviouslydarwin runtime ${release?.version} is the newest; it is staged already.", failed = why != null,
+                Phase.IDLE, status, offered, why ?: line ?: "OneiOS runtime ${release?.version} is the newest; it is staged already.", failed = why != null,
                 last = OneiosFlow.Job.DOWNLOAD_RUNTIME, failure = why,
                 runtimeRecord = record(app, OneiosKind.RUNTIME), imageRecord = record(app, OneiosKind.IMAGE),
             ),
@@ -501,7 +508,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (tag == null) {
             return OneiosAppReleases.recent(body)
                 .getOrElse { throw Failed(it.message ?: "could not read the releases") }
-                .runtime ?: throw Failed("No recent obviouslydarwin release has a runtime package.")
+                .runtime ?: throw Failed("No recent OneiOS release has a runtime package.")
         }
         return OneiosReleases.parse(body).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
     }
@@ -542,7 +549,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         }
         remember(app, m)
         when (kind) {
-            OneiosKind.RUNTIME -> runtimeLine(m)
+            OneiosKind.RUNTIME -> {
+                val line = runtimeLine(m)
+                val healed = healAddonsAfterUpdate(app)
+                if (healed == null) line else "$line; $healed"
+            }
             OneiosKind.IMAGE -> "iOS ${m.version}${m.build?.let { " ($it)" }.orEmpty()} image set is staged: ${m.files.size} files, ${Units.bytes(m.bytes)}."
         }
     }
@@ -567,7 +578,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** The words for a runtime without `lib/kb/<BUILD>/`. */
     internal fun noKbFor(kernelBuild: String): String {
         val name = OneiosImageChoice.ofBuild(kernelBuild)?.title ?: kernelBuild
-        return "the staged obviouslydarwin runtime carries no pairing files for $name (lib/kb/$kernelBuild): get the latest obviouslydarwin runtime first"
+        return "the staged OneiOS runtime carries no pairing files for $name (lib/kb/$kernelBuild): get the latest OneiOS runtime first"
     }
 
     /**
@@ -576,7 +587,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      * (no staging), compares its kernel for the staged set's build (`kernel`,
      * or its `kernels[]` entry for iOS 27.2.1) with the staged one.
      */
-    fun checkKernel(ctx: Context) = job(ctx, Phase.CHECKING, OneiosFlow.Job.CHECK, "Looking for a newer obviouslydarwin kernel…") { app ->
+    fun checkKernel(ctx: Context) = job(ctx, Phase.CHECKING, OneiosFlow.Job.CHECK, "Looking for a newer OneiOS kernel…") { app ->
         val line = try {
             checkKernelNow(app)
         } catch (e: Failed) {
@@ -608,7 +619,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // The staged set's kernel build: 24A446 as before (and with no set), 24B156 for an iOS 27.2.1 set.
             val build = OneiosImageChoice.kernelBuildOf(staged.image?.build ?: OneiosImageChoice.IOS_27.build)
             val latest = manifest.kernelFor(build)
-            val have = if (build == OneiosImageChoice.IOS_27.build) staged.runtimeKernel?.buildId else stagedKernel(app, staged, build)?.buildId
+            val have = stagedKernel(app, staged, build)?.buildId
             if (latest == null && build != OneiosImageChoice.IOS_27.build) {
                 "The release's runtime carries no kernel for ${OneiosImageChoice.ofBuild(build)?.title ?: build} (release ${release.tag})."
             } else {
@@ -686,7 +697,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val kernel = stagedKernel(app, st, build)
             OneiosManifests.kernelProblem(st.image?.build, kb, st.kbOf(build).kernelcacheSha256, kernel != null)?.let { throw Failed(it) }
             val bid = kernel?.buildId ?: throw Failed("the staged runtime carries no kernel")
-            val more = if (build == OneiosImageChoice.IOS_27.build) emptyList() else listOf(OneiosImageChoice.kbDirOf(build), kernel.path)
+            val more = if (build == OneiosImageChoice.IOS_27.build && kernel.path == "kernel/xnu.macho") emptyList() else listOf(OneiosImageChoice.kbDirOf(build), kernel.path)
             val done = must(root(app, OneiosRoot.Verb.FINISH, listOf("kernel", kcSha256.lowercase(java.util.Locale.ROOT), bid) + more))
             // An iOS 16.5 set: what root did with the A56's GPU addon too (its a56-gpu line).
             OneiosKernelUpdate.activatedText(bid, done.reply.results)
@@ -711,18 +722,56 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun placeCorefp(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.COREFP_PLACE, "Putting Apple Music's FairPlay kit into the image…") { app ->
-            val installed = OneiosCorefp.installed(app.packageManager)
-            OneiosCorefp.problem(installed)?.let { throw Failed(it) }
-            val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(installed!!.base)))
-            when {
-                done.reply.results.any { it.startsWith("corefp placed ") } ->
-                    "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
-                done.reply.results.any { it.startsWith("corefp none ") } ->
-                    "Apple Music's APK holds no libCoreFP.so for this phone: " +
-                        done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
-                else -> "The FairPlay kit was placed: the set passes its checks."
-            }
+            placeCorefpRun(app)
         }
+
+    /**
+     * Fetch Apple Music's APK from APKPure into the stage (root's `corefetch`, `oneios-tool corefp fetch`),
+     * extract only `libCoreFP.so` into `overlay/userland/corefp/` of the staged image set (root's
+     * `corefp-place`), and remove the fetched APK (never installed). Always called after explicit one-tap
+     * user consent; never run silently during auto-heal.
+     */
+    fun fetchAndPlaceCorefp(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.COREFP_FETCH, "Fetching Apple Music's APK and extracting the FairPlay kit…") { app ->
+            fetchAndPlaceCorefpRun(app)
+        }
+
+    private fun placeCorefpRun(app: Context): String {
+        val installed = OneiosCorefp.installed(app.packageManager)
+        OneiosCorefp.problem(installed)?.let { throw Failed(it) }
+        return placeCorefpFrom(app, installed!!.apks)
+    }
+
+    private fun fetchAndPlaceCorefpRun(app: Context): String {
+        val fetched = try {
+            val r = must(root(app, OneiosRoot.Verb.COREFETCH, listOf(OneiosRoot.COREFP_FETCH_DIR)))
+            val line = r.reply.results.lastOrNull { it.startsWith("corefetch ") }
+            if (line != null && !line.startsWith("corefetch fetched ")) {
+                runCatching { readPatches(app) }.getOrNull()?.let { patchesRead = it }
+                return line
+            }
+            line
+        } catch (e: Failed) {
+            if (e.message?.contains("is not empty") != true) throw e
+            // Left over from an earlier interrupted run: place from the fetched folder directly (which removes it).
+            null
+        }
+        val placed = placeCorefpFrom(app, listOf(OneiosRoot.COREFP_FETCH_DIR))
+        return listOfNotNull(fetched, placed).joinToString("; ")
+    }
+
+    private fun placeCorefpFrom(app: Context, targets: List<String>): String {
+        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, targets))
+        runCatching { readPatches(app) }.getOrNull()?.let { patchesRead = it }
+        return when {
+            done.reply.results.any { it.startsWith("corefp placed ") } ->
+                "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
+            done.reply.results.any { it.startsWith("corefp none ") } ->
+                "Apple Music's APK holds no libCoreFP.so for this phone: " +
+                    done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
+            else -> "The FairPlay kit was placed: the set passes its checks."
+        }
+    }
 
     // --- The FairPlay, Apple ID shim and SAPD pieces (docs/oneios.md, "Patches") -------------------
 
@@ -749,15 +798,75 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /**
      * The staged runtime's add-on into the image set (root's `addon-merge`): `kernel.kc.gpuaddon`,
      * `overlay/userland/owner-trust.json` and the set's `manifest.json`, with image.sha256 and image.ids rewritten.
-     * A refusal leaves the set exactly as it was; the list is read again afterwards.
+     * A refusal leaves the set exactly as it was; the list is read again afterwards. When the set's sidecar holds
+     * stale members a runtime update replaced ([--replace]), the first attempt names them and the merge is tried
+     * once more with `--replace`, so a stale sidecar never blocks the update's features.
      */
     fun mergeAddon(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.ADDON_MERGE, "Merging the runtime's add-on into the image…") { app ->
-            val done = must(root(app, OneiosRoot.Verb.ADDON_MERGE))
-            val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
-            patchesRead = readPatches(app)
-            line
+            mergeAddonRun(app, replace = false)
         }
+
+    /**
+     * One merge, retrying once with `replace` when the sidecar's stale members conflict with the runtime's.
+     * Shared by the tap and the after-update check, so both heal a stale sidecar the same way.
+     */
+    private fun mergeAddonRun(app: Context, replace: Boolean): String {
+        val done = try {
+            must(root(app, OneiosRoot.Verb.ADDON_MERGE, if (replace) listOf("replace") else emptyList()))
+        } catch (e: Failed) {
+            if (!replace && e.message?.contains("neither was chosen") == true) {
+                val retried = must(root(app, OneiosRoot.Verb.ADDON_MERGE, listOf("replace")))
+                val line =
+                    retried.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
+                patchesRead = readPatches(app)
+                return "$line (the set's stale plug-ins were refreshed from the runtime)"
+            }
+            throw e
+        }
+        val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
+        patchesRead = readPatches(app)
+        return line
+    }
+
+    /**
+     * After a runtime was staged: put in every FairPlay, Apple ID shim and SAPD piece the patches list misses,
+     * so the update's features work out of the box. The add-on first (retrying once with `--replace` on a stale
+     * sidecar), then Apple Music's FairPlay kit when it is installed, then the SAPD kit (fetched and placed).
+     * Nothing missing returns null. Never throws: a refusal is reported in the returned lines, leaving the
+     * staging result intact.
+     */
+    private fun healAddonsAfterUpdate(app: Context): String? {
+        if (record(app, OneiosKind.IMAGE) == null) return null
+        val notes = mutableListOf<String>()
+        var report = runCatching { readPatches(app) }.getOrElse {
+            return "add-on check unavailable: ${it.message ?: it.javaClass.simpleName}"
+        }
+        if (OneiosPatches.Action.ADDON_MERGE in report.actions()) {
+            runCatching { mergeAddonRun(app, replace = false) }.onSuccess { notes += it }.onFailure {
+                return "add-on merge refused: ${it.message ?: it.javaClass.simpleName}"
+            }
+            report = patchesRead ?: report
+        }
+        if (OneiosPatches.Action.COREFP in report.actions()) {
+            val installed = OneiosCorefp.installed(app.packageManager)
+            if (OneiosCorefp.problem(installed) == null) {
+                runCatching { placeCorefpRun(app) }.onSuccess { notes += it }.onFailure {
+                    notes += "FairPlay kit refused: ${it.message ?: it.javaClass.simpleName}"
+                }
+                report = patchesRead ?: report
+            } else {
+                // Never download from a third-party mirror without explicit user consent.
+                notes += "FairPlay kit: open Patches to fetch Apple Music's libCoreFP.so"
+            }
+        }
+        if (OneiosPatches.Action.SAPD in report.actions()) {
+            runCatching { placeSapdRun(app) }.onSuccess { notes += it }.onFailure {
+                notes += "SAPD kit refused: ${it.message ?: it.javaClass.simpleName}"
+            }
+        }
+        return notes.ifEmpty { null }?.joinToString("; ")
+    }
 
     /**
      * The SAPD kit into a folder of the stage (root's `sapd-kit`, the staged runtime's `oneios-tool sapd
@@ -776,17 +885,21 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun placeSapd(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.SAPD_PLACE, "Fetching the SAPD kit and putting it into the image…") { app ->
-            val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
-            val fetched = kit.reply.results.lastOrNull { it.startsWith("kit ") }
-            if (fetched != null && !fetched.startsWith("kit placed ")) {
-                patchesRead = readPatches(app)
-                return@job fetched
-            }
-            val done = must(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))
-            val placed = done.reply.results.lastOrNull { it.startsWith("sapd ") } ?: "The SAPD kit was placed."
-            patchesRead = readPatches(app)
-            listOfNotNull(fetched, placed).joinToString("; ")
+            placeSapdRun(app)
         }
+
+    private fun placeSapdRun(app: Context): String {
+        val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+        val fetched = kit.reply.results.lastOrNull { it.startsWith("kit ") }
+        if (fetched != null && !fetched.startsWith("kit placed ")) {
+            patchesRead = readPatches(app)
+            return fetched
+        }
+        val done = must(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))
+        val placed = done.reply.results.lastOrNull { it.startsWith("sapd ") } ?: "The SAPD kit was placed."
+        patchesRead = readPatches(app)
+        return listOfNotNull(fetched, placed).joinToString("; ")
+    }
 
     /**
      * [takeover]: the Android takeover's toggle (docs/oneios.md, "Android takeover"), off by default; only on a phone
@@ -856,8 +969,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     private fun runtimeLine(m: OneiosManifest): String =
-        if (m.placeholder) "obviouslydarwin runtime ${m.version} is staged. It carries a placeholder instead of xnuhost, so it cannot start iOS yet."
-        else "obviouslydarwin runtime ${m.version} is staged."
+        if (m.placeholder) "OneiOS runtime ${m.version} is staged. It carries a placeholder instead of xnuhost, so it cannot start iOS yet."
+        else "OneiOS runtime ${m.version} is staged."
 
     // --- Staging ----------------------------------------------------------------------
 

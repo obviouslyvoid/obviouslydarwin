@@ -137,29 +137,34 @@
 #                               load, show and check only read; the others
 #                               never during a session. A tool without conf:
 #                               the plain file, no checks
-#   corefp-place <apk>          the FairPlay kit onto the staged image set,
-#                               from one of the installed Apple Music
-#                               package's APKs (the app lists them with
-#                               `pm path`): the staged runtime's oneios-tool
-#                               writes overlay/userland/corefp/... and a
+#   corefp-place <apk...|dir>   the FairPlay kit onto the staged image set,
+#                               from the installed Apple Music package's APKs
+#                               (base.apk plus any Play Store split APKs under
+#                               /data/app/~~.../, owned by system 1000 or root 0)
+#                               or a fetched folder of the stage
+#                               (`corefetch`, removed once placed or `none`):
+#                               the staged runtime's oneios-tool writes
+#                               overlay/userland/corefp/... and a
 #                               manifest.json into root's scratch folder,
 #                               root checks every line (`@@COREFP file:`) and
 #                               moves the files into image/, rewriting
 #                               image.sha256, image.ids and manifest.json
 #                               atomically. Never during a session. The
-#                               package and the set's build are read only;
-#                               a package with no libCoreFP.so is `none`.
+#                               installed package and the set's build are read
+#                               only; a package with no libCoreFP.so is `none`.
 #   patches                     read only: what the staged set and its runtime
 #                               carry of the FairPlay, Apple ID shim and SAPD
 #                               pieces (`image patches --stage STAGE`), one
 #                               `@@RESULT patch <id> <state> <detail>` line per
 #                               item and `@@RESULT patches <applied> <missing>
 #                               <unknown>`. Writes nothing.
-#   addon-merge                 the staged runtime's add-on into the image set
-#                               (`image addon-merge --stage STAGE --out DIR`):
+#   addon-merge [replace]         the staged runtime's add-on into the image set
+#                               (`image addon-merge --stage STAGE --out DIR [--replace]`):
 #                               kernel.kc.gpuaddon, overlay/userland/
 #                               owner-trust.json and the set's manifest.json,
 #                               checked and moved in as corefp-place does.
+#                               `replace` takes the runtime's members over the
+#                               sidecar's stale ones (a runtime update).
 #   sapd-place <kitdir>         the SAPD kit of <kitdir> into the image set
 #                               (`image sapd-place --stage STAGE --out DIR
 #                               --kit KITDIR`): the same three files.
@@ -168,6 +173,11 @@
 #                               `@@KIT file:` line and what the tool wrote.
 #                               All four refuse during a session, and a refusal
 #                               leaves the staged set exactly as it was.
+#   corefetch <dir>             the Apple Music packages into a folder of the
+#                               stage (`corefp fetch --out DIR`): root checks
+#                               every `@@APKFET file:` line against what the
+#                               tool wrote. Never during a session; a refusal
+#                               leaves no half-fetched folder behind.
 #
 # Writes: only under $STAGE (/data/local/tmp/oneios), which is root's, mode
 # 0700, and separate from OneOS's Android stage. Nothing of One UI's data, no
@@ -1026,9 +1036,25 @@ is_corefp_path() {
     [ ${#1} -le 200 ]
 }
 
+# An installed Android package APK (/data/app/~~.../com.apple.android.music-.../*.apk):
+# regular file, not a link, not group/world-writable, owned by system (1000) or root (0)
+# (or $OWNER in ONEIOS_TEST_ROOT tests).
+installed_apk_ok() {
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    case "$1" in
+        *..*|*[!A-Za-z0-9._/~=-]*) return 1 ;;
+        /*.apk) ;;
+        *) return 1 ;;
+    esac
+    case "$(stat -c '%u %A' "$1" 2>/dev/null)" in
+        *" "?????w*|*" "????????w*) return 1 ;;
+        "0 "*|"1000 "*|"$OWNER "*) return 0 ;;
+    esac
+    return 1
+}
+
 do_corefp_place() {
-    [ $# -eq 1 ] || usage "corefp-place <apk>"
-    apk=$1
+    [ $# -ge 1 ] && [ $# -le 64 ] || usage "corefp-place <apk...|dir>"
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
     [ -f "$STAGE/runtime.conf" ] && mine "$STAGE/runtime.conf" && [ -d "$STAGE/runtime" ] ||
@@ -1041,14 +1067,36 @@ do_corefp_place() {
     [ -f "$STAGE/image/manifest.json" ] && mine "$STAGE/image/manifest.json" &&
         [ -f "$STAGE/image.sha256" ] && mine "$STAGE/image.sha256" && [ -f "$STAGE/image.ids" ] && mine "$STAGE/image.ids" ||
         refuse "no image set is staged: make or import one first"
-    [ -f "$apk" ] && mine "$apk" || refuse "no installed Apple Music package at $apk"
+    c_from_kit=0
+    c_kit_dir=""
+    if [ $# -eq 1 ] && [ -d "$1" ]; then
+        c_kit_dir=$1
+        kit_ok "$c_kit_dir" || refuse "the FairPlay kit: $c_kit_dir is not a fetched folder of this stage"
+        c_from_kit=1
+        set --
+        for c_f in $(find "$c_kit_dir" -type f \( -name '*.apk' -o -name '*.xapk' \) 2>/dev/null | LC_ALL=C sort); do
+            [ ! -L "$c_f" ] || refuse "the FairPlay kit: $c_f is a link"
+            is_path "${c_f#$STAGE/}" || refuse "the FairPlay kit: odd path in $c_kit_dir: $c_f"
+            set -- "$@" --apk "$c_f"
+        done
+        [ $# -ge 2 ] || refuse "the FairPlay kit: $c_kit_dir holds no APK or XAPK file"
+    else
+        c_n=$#
+        while [ "$c_n" -gt 0 ]; do
+            c_apk=$1
+            shift
+            installed_apk_ok "$c_apk" || refuse "no installed Apple Music package at $c_apk"
+            set -- "$@" --apk "$c_apk"
+            c_n=$((c_n - 1))
+        done
+    fi
     # Root's own scratch folder: --out (empty, 0700), its TMPDIR, and the tool's output and error.
     X="$STAGE/cp"
     W="$X/out"
     [ ! -L "$X" ] || refuse "$X is a link"
     rm -rf "$X" "$W.tmp" && mkdir "$X" "$W" "$W.tmp" && own "$X" 0700 && own "$W" 0700 && own "$W.tmp" 0700 ||
         die "could not make $X"
-    TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image corefp-place --stage "$STAGE" --out "$W" --apk "$apk" \
+    TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image corefp-place --stage "$STAGE" --out "$W" "$@" \
         </dev/null >"$X/tool.out" 2>"$X/tool.err"
     c_rc=$?
     # Every line of the run that is a file or the placed one, before the case reads its last line.
@@ -1060,6 +1108,7 @@ do_corefp_place() {
         "@@COREFP none: "*)
             [ $c_rc = 0 ] || refuse "the FairPlay kit: oneios-tool meant to place it and ended with status $c_rc"
             rm -rf "$X"
+            [ "$c_from_kit" = 1 ] && rm -rf "$c_kit_dir"
             say "@@RESULT corefp none ${c_last#@@COREFP none: }"
             say "@@OK corefp-place"
             return 0 ;;
@@ -1143,6 +1192,7 @@ EOF2
     chmod 0600 "$STAGE/image.sha256" "$STAGE/image.ids"
     [ -n "$T" ] || sync
     rm -rf "$X"
+    [ "$c_from_kit" = 1 ] && rm -rf "$c_kit_dir"
     say "@@RESULT corefp placed $c_files files under overlay/userland/corefp (CoreFP $c_corefp)"
     say "@@OK corefp-place"
 }
@@ -1256,9 +1306,10 @@ EOF
 # Root's scratch folder of a placing verb goes before every refusal and at its end.
 trio_clean() { rm -rf "$X" "$W.tmp"; }
 
-# <verb> <tag> <word> <kit dir or -> <what a refusal calls it>: the tool's three files into the image set.
+# <verb> <tag> <word> <kit dir or -> <what a refusal calls it> [replace flag]: the tool's three files into the image set.
 trio_place() {
-    tp_verb=$1 tp_tag=$2 tp_word=$3 tp_kit=$4 tp_what=$5
+    tp_verb=$1 tp_tag=$2 tp_word=$3 tp_kit=$4 tp_what=$5 tp_replace=${6:-0}
+    case "$tp_replace" in 0 | replace) ;; *) die "trio_place: '$tp_replace' is not 0 or replace" ;; esac
     X="$STAGE/$tp_word"
     W="$X/out"
     [ ! -L "$X" ] || refuse "$X is a link"
@@ -1267,8 +1318,13 @@ trio_place() {
     [ -z "$(ls -A "$W")" ] || die "$W is not empty"
     if [ "$tp_kit" = - ]; then
         tp_cmd="image addon-merge"
-        TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --stage "$STAGE" --out "$W" \
-            </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        if [ "$tp_replace" = replace ]; then
+            TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --replace --stage "$STAGE" --out "$W" \
+                </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        else
+            TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --stage "$STAGE" --out "$W" \
+                </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        fi
     else
         tp_cmd="image sapd-place"
         TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image sapd-place --stage "$STAGE" --out "$W" --kit "$tp_kit" \
@@ -1367,12 +1423,16 @@ EOF
 }
 
 do_addon_merge() {
-    [ $# -eq 0 ] || usage "addon-merge"
+    case $# in
+        0) tp_replace=0 ;;
+        1) [ "$1" = replace ] || usage "addon-merge [replace]"; tp_replace=$1 ;;
+        *) usage "addon-merge [replace]" ;;
+    esac
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
     tool_check
     image_check
-    trio_place addon-merge @@ADDON addon - "the runtime add-on"
+    trio_place addon-merge @@ADDON addon - "the runtime add-on" "$tp_replace"
 }
 
 # A kit folder of this stage: a plain path under $STAGE, root's, not a link, with files in it.
@@ -1476,19 +1536,105 @@ EOF
     say "@@OK sapd-kit"
 }
 
+do_corefetch() {
+    [ $# -eq 1 ] || usage "corefetch <dir>"
+    f_dir=$1
+    case "$f_dir" in "$STAGE"/*) ;; *) usage "corefetch: '$f_dir' is not a folder of the stage" ;; esac
+    is_path "${f_dir#$STAGE/}" || usage "corefetch: '$f_dir' is not a plain path"
+    [ "$f_dir" != "$STAGE/corefetch" ] || usage "corefetch: '$f_dir' is root's own work folder"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    [ ! -L "$f_dir" ] || refuse "the Apple Music fetch: $f_dir is a link"
+    if [ -e "$f_dir" ]; then
+        [ -d "$f_dir" ] && mine "$f_dir" || refuse "the Apple Music fetch: $f_dir is not root's folder"
+        [ -z "$(ls -A "$f_dir")" ] || refuse "the Apple Music fetch: $f_dir is not empty"
+    else
+        mkdir -p "$f_dir" && own "$f_dir" 0700 || die "could not make $f_dir"
+    fi
+    # Root's own folder for the tool's output and its TMPDIR; the fetched APKs stay in the kit folder.
+    X="$STAGE/corefetch"
+    rm -rf "$X" && mkdir "$X" "$X/tmp" && own "$X" 0700 && own "$X/tmp" 0700 || die "could not make $X"
+    fetch_clean() { rm -rf "$X" "$f_dir"; }
+    TMPDIR="$X/tmp" nice -n 10 "$TOOL_BIN" corefp fetch --out "$f_dir" </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    f_rc=$?
+    f_placed=$(grep -F '@@APKFET fetched: ' "$X/tool.out" 2>/dev/null | tail -n 1)
+    f_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
+    case "$f_placed" in "@@APKFET fetched: "*) f_last=$f_placed ;; esac
+    f_err=$(grep -v '^ *$' "$X/tool.err" 2>/dev/null | tail -n 1 | cut -c1-200)
+    case "$f_last" in
+        "@@APKFET none: "*)
+            [ $f_rc = 0 ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool meant to fetch nothing and ended with status $f_rc"; }
+            [ -z "$(ls -A "$f_dir")" ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool said none and wrote files anyway"; }
+            fetch_clean
+            say "@@RESULT corefetch none $(clean_text "${f_last#@@APKFET none: }")"
+            say "@@OK corefetch"
+            return 0 ;;
+        "@@APKFET error: "*)
+            fetch_clean
+            refuse "the Apple Music fetch: ${f_last#@@APKFET error: }" ;;
+        "@@APKFET fetched: "*) ;;
+        *)
+            if [ $f_rc = 1 ] && ! grep -q "^@@APKFET" "$X/tool.out" && ! grep -q "corefp fetch" "$X/tool.err"; then
+                fetch_clean
+                refuse "the Apple Music fetch needs a newer runtime (its oneios-tool has no corefp fetch)"
+            fi
+            fetch_clean
+            refuse "the Apple Music fetch: oneios-tool corefp fetch ended with status $f_rc${f_err:+: $f_err}" ;;
+    esac
+    [ $f_rc = 0 ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool said fetched and ended with status $f_rc${f_err:+: $f_err}"; }
+    # Every file line: PATH SHA256 BYTES, a plain relative APK path, the file as it says (1 GiB at most, as the kit).
+    f_list="$X/files.list"
+    true > "$f_list"
+    f_n=0
+    [ -z "$(find "$f_dir" -type l 2>/dev/null | head -n 1)" ] || { fetch_clean; refuse "the Apple Music fetch: the tool left a link in the kit"; }
+    while read -r f_path f_sha f_bytes; do
+        [ -n "$f_path" ] && [ -n "$f_sha" ] && [ -n "$f_bytes" ] || continue
+        is_path "$f_path" || { fetch_clean; refuse "the Apple Music fetch: an odd path from the tool: $f_path"; }
+        is_hex64 "$f_sha" && is_dec "$f_bytes" && [ "$f_bytes" -le $KIT_MAX ] ||
+            { fetch_clean; refuse "the Apple Music fetch: $f_path has an odd SHA-256 or size"; }
+        [ -f "$f_dir/$f_path" ] && [ ! -L "$f_dir/$f_path" ] ||
+            { fetch_clean; refuse "the Apple Music fetch: the tool named $f_path but wrote no such file"; }
+        [ "$(stat -c %s "$f_dir/$f_path" 2>/dev/null)" = "$f_bytes" ] && [ "$(sha "$f_dir/$f_path")" = "$f_sha" ] ||
+            { fetch_clean; refuse "the Apple Music fetch: $f_path is not the file the tool named"; }
+        echo "$f_path" >> "$f_list"
+        f_n=$((f_n + 1))
+    done <<EOF
+$(sed -n 's/^@@APKFET file: //p' "$X/tool.out")
+EOF
+    read -r f_pn f_pw f_more <<EOF
+${f_last#@@APKFET fetched: }
+EOF
+    [ "$f_pw" = files ] && [ -z "$f_more" ] && is_dec "$f_pn" ||
+        { fetch_clean; refuse "the Apple Music fetch: oneios-tool's fetched line is not as expected: $(echo "$f_last" | cut -c1-200)"; }
+    [ "$f_n" -ge 1 ] && [ "$f_n" = "$f_pn" ] ||
+        { fetch_clean; refuse "the Apple Music fetch: the tool named $f_n files, its fetched line $f_pn"; }
+    # Nothing else: exactly the named files.
+    f_extra=$(cd "$f_dir" && find . ! -type d | sed 's|^\./||' |
+        awk -v s="$f_list" 'BEGIN { while ((getline l < s) > 0) listed[l] = 1 } !($0 in listed)')
+    [ -z "$f_extra" ] || { fetch_clean; refuse "the Apple Music fetch: the tool left other files: $(echo $f_extra | cut -c1-200)"; }
+    rm -rf "$X"
+    [ -n "$T" ] || sync
+    say "@@RESULT corefetch fetched $f_n files in ${f_dir#$STAGE/}"
+    say "@@OK corefetch"
+}
+
 do_finish_kernel() {
     [ $# -eq 2 ] || [ $# -eq 4 ] || usage "finish kernel <kc-sha256> <build-id> [kb-<BUILD> <xnu path>]"
     kc=$1 bid=$2
     is_hex64 "$kc" || usage "finish: kernel SHA-256"
     is_bid "$bid" || usage "finish: kernel build id"
     if [ $# -eq 4 ]; then
-        # Another Apple build's kernel (iOS 27.2.1, 24B156): its inputs folder
-        # and the runtime's xnu for it; only for an image set of that build.
-        case "$3" in kb-*) ;; *) usage "finish: '$3' is not kb-<BUILD>" ;; esac
-        kbd_ok "$3" >/dev/null || usage "finish: '$3' is not kb-<BUILD>"
-        case "$4" in kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/<dir>/xnu.macho path" ;; esac
+        # Explicit pairing folder and xnu path: e.g. 24B156 default at kernel/xnu.macho with kb-24B156,
+        # secondary 24A446 at kernel/24A446/xnu.macho with kb, or legacy 24B156 at kernel/24B156/xnu.macho.
+        case "$3" in
+            kb) KB_DIR= ;;
+            kb-*) kbd_ok "$3" >/dev/null || usage "finish: '$3' is not kb or kb-<BUILD>"; KB_DIR=$3 ;;
+            *) usage "finish: '$3' is not kb or kb-<BUILD>" ;;
+        esac
+        case "$4" in kernel/xnu.macho|kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/xnu.macho or kernel/<dir>/xnu.macho path" ;; esac
         is_path "$4" || usage "finish: xnu path '$4'"
-        KB_DIR=$3 KB_XNU=$4
+        KB_XNU=$4
     fi
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
@@ -2373,5 +2519,6 @@ case "$verb" in
     addon-merge) do_addon_merge "$@" ;;
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit" ;;
+    corefetch) do_corefetch "$@" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

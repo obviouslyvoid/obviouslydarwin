@@ -147,7 +147,7 @@ object OneiosPlain {
                 m("Make your iOS image", "This phone downloads iOS 27.0.1 from Apple and builds it itself. Or choose an image set you have.", OneiosFix.IMPORT_IMAGE, OneiosPart.IMAGE, Level.INFO)
             "no installed apple music package at" in p ->
                 m("Apple Music is not installed", "Install Apple Music, open it once, then put the FairPlay kit in.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
-            "the fairplay kit" in p ->
+            "the fairplay kit" in p || "the apple music fetch" in p ->
                 m("The FairPlay kit didn't go in", "The staged runtime's oneios-tool stopped with a reason. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
             ("oneios_switch.sh" in p || "oneios_return.sh" in p) && ("missing" in p || "not staged" in p || "not root's" in p) ->
                 m("OneOS's switch files are missing", "Getting the runtime again puts them back on the phone.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
@@ -461,8 +461,10 @@ data class OneiosStaged(
         version == this.version && (kind == OneiosKind.RUNTIME || build == null || build == "unknown" || build == this.build)
 
     fun kernelFor(kernelBuild: String): Kernel? =
-        if (kernelBuild == OneiosImageChoice.IOS_27.build) kernelPath?.let { p -> kernelBuildId?.let { Kernel(kernelBuild, p, it) } }
-        else kernels.firstOrNull { it.build == kernelBuild }
+        kernels.firstOrNull { it.build == kernelBuild }
+            ?: if (kernelBuild == OneiosImageChoice.IOS_27.build && kernels.isEmpty()) {
+                kernelPath?.let { p -> kernelBuildId?.let { Kernel(kernelBuild, p, it) } }
+            } else null
 
     companion object {
         private val WORD = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")

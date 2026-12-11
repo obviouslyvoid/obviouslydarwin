@@ -87,7 +87,7 @@ paths).
 | **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` without modifying `image/` or `manifest.json`. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
 | **Session control** | `switch <versionCode> <ack> [hosted\|takeover]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI; `return` is a no-op if no session is open. |
-| **FairPlay, Apple ID shim and SAPD pieces** | `patches`, `addon-merge`, `sapd-place <kitdir>`, `sapd-kit <dir>` | `patches` is read only: the staged `oneios-tool image patches --stage STAGE` names every piece (`@@PATCH <id> <applied\|missing\|unknown> <detail>` in the fixed id order `kernel`, `kernel-fairplay`, `kernel-service-addon`, `kernel-sapd-inject`, `kernel-appleid-compat`, `addon`, `shim-appleid`, `shim-activation`, `shim-location`, `shim-fairplay`, `sapd-service`, `sapd-mescal`, `sapd-assets`, `corefp-kit`, `conf`, `boot`, then `@@PATCHES done: N items, A applied, M missing, U unknown`), and root answers `@@RESULT patch <id> <state> <detail>` per item and `@@RESULT patches <applied> <missing> <unknown>`; it writes nothing. `addon-merge` (`image addon-merge`) and `sapd-place` (`image sapd-place --kit`) write `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json` into root's empty scratch folder; root checks every word of the `@@ADDON`/`@@SAPD placed:` line and every file (size, SHA-256, nothing else), rewrites `image.sha256` and `image.ids` and moves the three files in. `sapd-kit` (`sapd kit-fetch --out DIR`) checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote. All four refuse during a session, refuse a runtime whose tool has no command ("needs a newer runtime"), and a refusal leaves the staged set exactly as it was. |
+| **FairPlay, Apple ID shim and SAPD pieces** | `patches`, `addon-merge`, `sapd-place <kitdir>`, `sapd-kit <dir>`, `corefetch <dir>`, `corefp-place <apk...\|dir>` | `patches` is read only: the staged `oneios-tool image patches --stage STAGE` names every piece (`@@PATCH <id> <applied\|missing\|unknown> <detail>` in the fixed id order `kernel`, `kernel-fairplay`, `kernel-service-addon`, `kernel-sapd-inject`, `kernel-appleid-compat`, `addon`, `shim-appleid`, `shim-activation`, `shim-location`, `shim-fairplay`, `sapd-service`, `sapd-mescal`, `sapd-assets`, `corefp-kit`, `conf`, `boot`, then `@@PATCHES done: N items, A applied, M missing, U unknown`), and root answers `@@RESULT patch <id> <state> <detail>` per item and `@@RESULT patches <applied> <missing> <unknown>`; it writes nothing. `addon-merge` (`image addon-merge`) and `sapd-place` (`image sapd-place --kit`) write `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json` into root's empty scratch folder; root checks every word of the `@@ADDON`/`@@SAPD placed:` line and every file (size, SHA-256, nothing else), rewrites `image.sha256` and `image.ids` and moves the three files in. `sapd-kit` (`sapd kit-fetch --out DIR`) checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote. `corefetch` (`corefp fetch --out DIR`) downloads Apple Music's APK/XAPK from APKPure (never installed) and checks every `@@APKFET file: PATH SHA256 BYTES` line; `corefp-place` extracts `libCoreFP.so` from an installed package's APKs (`base.apk` plus any Play Store `splitSourceDirs` under `/data/app/~~.../`, owned by `system` 1000 or `root` 0) or a fetched stage folder (removing the fetched folder once placed or empty). All refuse during a session, refuse a runtime whose tool has no command ("needs a newer runtime"), and a refusal leaves the staged set exactly as it was. |
 
 ## Session flow and safety invariants
 
@@ -168,12 +168,16 @@ reuses OneOS's One UI layouts and components:
   `gpuctl`, `displayctl`, `brightctl`, `camctl`) while One UI keeps running, classifying results via `oneios-tool checks
   classify` (with local fallback), enforcing per-check timeouts, and restoring backlight/ALS/display state on stop or
   timeout.
-- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`):** Views
+- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`):** Views
   `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked loading, search,
   and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes via `oneios-tool
-  serve log-summary` (with local fallback). One-tap **Share logs** exports a zip (including best-effort iOS unified log
-  via `ioslog-show`, `summary.txt`, and versions); **Copy GitHub issue text** copies a clean summary with no personal
-  data or Apple files. OneOS's redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
+  serve log-summary` (with local fallback). Guided **Reports and issue progress** (`OneiosReporting`) collects a
+  redacted ZIP via `oneios-tool serve log-bundle` (`OneiosLogsJob.collectRedactedBundle`) and submits reports (with or
+  without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
+  when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
+  `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
+  `GET /api/reports/{id}`. Manual **Copy & open GitHub** and **Private ZIP** stay available as fallbacks. OneOS's
+  redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
 - **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
   `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
   conf` without touching `image/` or `manifest.json`.
@@ -182,8 +186,14 @@ reuses OneOS's One UI layouts and components:
   `oneios-tool image patches` names (root's read-only `patches` verb), each Applied / Missing / Unknown with a short
   explanation and the tool's own words, and for a piece that is not in, the button that puts it in from this phone:
   **Update the kernel** (the kernel items), **Merge the add-on** (`addon-merge`, with the shims), **Put the kit in**
-  (Apple Music's FairPlay kit, `corefp-place`) or **Fetch and place** (the SAPD kit, `sapd-kit` then `sapd-place`).
-  The two that change the set ask first and state which files change; a refusal leaves the set as it was.
+  (Apple Music's FairPlay kit: `corefp-place` when Apple Music is installed, or explicit one-tap consent to
+  `corefetch` then `corefp-place` without installing the APK) or **Fetch and place** (the SAPD kit, `sapd-kit` then
+  `sapd-place`). The actions that change the set ask first and state which files change; a refusal leaves the set as
+  it was. Staging a runtime also runs this check by itself and puts in every missing piece whose materials are on the
+  phone: the add-on is merged (retrying once with `addon-merge replace` when the set's sidecar holds stale
+  plug-ins), Apple Music's FairPlay kit is placed when Apple Music is installed (never auto-downloading from APKPure
+  without user consent), and the SAPD kit is fetched and placed. A refusal is reported in the staging result instead
+  of failing it, so an update's features work out of the box.
 
 ## Tests and related documentation
 
