@@ -157,6 +157,23 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     - "instruction: a phi of pointers whose operand comes in over a loop edge, so which resource it is depends on
       the iteration" (one).
     `cameracaptured`'s `DeepZoomStandardTile` and `VCPRender` stay refused as before.
+  - Fixed in the frontend (`air_to_nir.c`), checked on the host, `[U]` not yet booted:
+    - The samplers: iOS 27's compiler writes every `constexpr sampler` in AIR 2.6's two-word form,
+      `[2 x i64] [state, bias]`, where the iOS 16 corpus the frontend was first checked on had only the one-word
+      `i64`. The first word has the one-word layout (all 143 of QuartzCore's decode to the header's defaults:
+      lod range [0, 65504], compare `never`); the second, a LOD bias, is 0 in all of them, and a non-zero one is
+      refused by name. `air2nir --report` over the AIR slice of QuartzCore's `default.metallib` (from
+      `systemos.img` with `oneios-tool image apfs-copy`; the file is fat, AIR64 plus an Apple GPU slice):
+      101 of 249 functions translated before, 177 after, none crashed.
+    - The pointer phi: `path_distance_vertex`/`_fragment` are RenderBox's (SwiftUI's renderer, in the OS
+      cryptex, not on the host), specialised by Metal with function constants. A pointer phi whose operands
+      name one memory resource at different byte offsets (a pointer stepped through a loop) now carries the
+      offset in a register like a value phi; each back-edge operand is checked to name the same resource once
+      it is translated. Textures, samplers, function constants and argument buffers stay refused.
+      `air/tests/ptrloop.ll` covers it in `host-test.sh` (needs `llvm-as`; 9 of 9 checks pass, 2026-12-11).
+    - QuartzCore's remaining refusals: `input air.imageblock` (46), `air.get_read_sampler` (16), and a few
+      single ones (`llvm.umax.i32`, `air.get_null_texture_2d`, an array where a number belongs, an aggregate
+      index out of its value).
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 

@@ -12,6 +12,7 @@
 
 #include "air_private.h"
 
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -3388,54 +3389,102 @@ wrap_library_function(struct air_ctx *c, const struct air_md *out_md,
    return true;
 }
 
-/* A phi of POINTERS, resolved rather than carried in a register.
+/* A phi of POINTERS.
  *
  * A pointer here is *(which resource, which byte offset)* decided while
- * translating, so it has no bits to put in a register and a phi of two of them
- * is not a value NIR can hold. It need not be: LLVM duplicates a
- * `getelementptr` onto two paths and phis the copies back, so both operands
- * name the same member -- 207 of the pointer phis in Resident Evil 4's library
- * are exactly that, and not one names two different members.
+ * translating, so the resource has no bits to put in a register and a phi of
+ * two different ones is not a value NIR can hold. Mostly it need not be: LLVM
+ * duplicates a `getelementptr` onto two paths and phis the copies back, so
+ * both operands name the same member -- 207 of the pointer phis in Resident
+ * Evil 4's library are exactly that, and not one names two different members.
+ * Such a phi is resolved where it stands and gets no register.
  *
- * Refused when they differ. This COULD go through the AIR_VAL_PTR_SELECT
- * machinery that already loads both sides and selects the values, but nothing
- * in reach needs it, a texture or a sampler is not a value that path can load,
- * and an untested path is worse than a refusal.
+ * When the operands name the same RESOURCE at different byte offsets -- the
+ * other common form, a pointer walked through a loop (`%p = phi [%base,
+ * %entry], [%p.next, %loop]`, RenderBox's path_distance on iOS 27) -- the
+ * offset alone is carried, in a register exactly like a value phi's: loaded
+ * here, stored at the end of each predecessor (translate_body). Only for a
+ * memory pointer, whose loads and stores take an offset computed at run time;
+ * a texture, a sampler, a function constant or an argument buffer resolves
+ * through a constant offset and stays a refusal.
  *
- * `reachable` is why this is sound rather than optimistic: the blocks are
- * walked in reverse post order, so an operand coming in over a BACK edge has
- * not been translated yet. Skipping an operand merely because it is missing
- * would accept a loop-carried pointer by ignoring the edge that changes it, so
- * a missing operand from a reachable block is a refusal and only an edge the
- * entry cannot reach at all is passed over.
+ * Operands naming different resources are refused. This COULD go through the
+ * AIR_VAL_PTR_SELECT machinery, but nothing in reach needs it, a texture or a
+ * sampler is not a value that path can load, and an untested path is worse
+ * than a refusal.
+ *
+ * `reachable` and the reverse post order are why this is sound rather than
+ * optimistic: an operand coming in over a BACK edge has not been translated
+ * yet, so its resource is not known here. The phi takes the resource of the
+ * operands that are, and the store loop at the end of translate_body checks
+ * each back-edge operand against it once it exists -- refusing there, not
+ * here, if the loop would change which resource the pointer names. An edge
+ * the entry cannot reach is passed over.
  */
+static bool
+ptr_offset_carriable(enum air_ptr_class k)
+{
+   return k == AIR_PTR_UBO || k == AIR_PTR_SSBO || k == AIR_PTR_SHARED ||
+          k == AIR_PTR_SCRATCH || k == AIR_PTR_CONSTANT_DATA;
+}
+
+static bool
+same_resource(const struct air_ptr *a, const struct air_ptr *b)
+{
+   return a->class == b->class && a->binding == b->binding && a->is_image == b->is_image;
+}
+
 static bool
 resolve_pointer_phi(struct air_ctx *c, const struct air_inst *in, const bool *reachable)
 {
    struct air_val *first = NULL;
+   bool carried = false;   /* an offset that differs, or that a back edge may change */
    for (unsigned k = 0; k < in->num_operands; k++) {
       if (!in->targets[k] || !reachable[in->targets[k]->index])
          continue;
-      struct hash_entry *e = _mesa_hash_table_search(c->values, in->operands[k]);
-      if (!e)
-         return air_error(c, "instruction: a phi of pointers whose operand comes in over "
-                             "a loop edge, so which resource it is depends on the "
-                             "iteration");
-      struct air_val *v = e->data;
-      if (!v || v->kind != AIR_VAL_PTR)
+      const struct air_value *op = in->operands[k];
+      if (op->kind == AIR_VALUE_INSTRUCTION && !_mesa_hash_table_search(c->values, op)) {
+         carried = true;   /* over a back edge: checked in translate_body */
+         continue;
+      }
+      struct air_val *v = air_get(c, op);
+      if (!v)
+         return false;
+      if (v->kind != AIR_VAL_PTR)
          return air_error(c, "instruction: a phi of pointers one of whose operands is "
-                             "%s", v && v->kind == AIR_VAL_PTR_SELECT
+                             "%s", v->kind == AIR_VAL_PTR_SELECT
                                       ? "itself a pointer chosen at run time"
                                       : "not a resolved pointer");
       if (!first)
          first = v;
-      else if (!same_ptr(&first->ptr, &v->ptr))
+      else if (!same_resource(&first->ptr, &v->ptr))
          return air_error(c, "instruction: a phi between pointers that name different "
-                             "places, which would have to be chosen at run time");
+                             "resources, which would have to be chosen at run time");
+      else if (!same_ptr(&first->ptr, &v->ptr))
+         carried = true;
    }
    if (!first)
-      return air_error(c, "instruction: a phi of pointers with no reachable operand");
-   air_set(c, &in->base, first);
+      return air_error(c, "instruction: a phi of pointers with no operand from before "
+                          "its loop");
+   if (!carried) {
+      air_set(c, &in->base, first);
+      return true;
+   }
+   if (!ptr_offset_carriable(first->ptr.class))
+      return air_error(c, "instruction: a phi of %s whose byte offset differs between "
+                          "its edges (a loop edge, or two paths), which only a memory "
+                          "pointer can carry",
+                       first->ptr.class == AIR_PTR_TEXTURE ? "textures" :
+                       first->ptr.class == AIR_PTR_SAMPLER ? "samplers" :
+                       first->ptr.class == AIR_PTR_ARGBUF ? "argument-buffer pointers" :
+                       "function-constant pointers");
+
+   nir_builder entry = nir_builder_at(nir_before_impl(c->b.impl));
+   nir_def *reg = nir_decl_reg(&entry, 1, 32, 0);
+   _mesa_hash_table_insert(c->phi_regs, in, reg);
+   struct air_ptr ptr = first->ptr;
+   ptr.offset = nir_load_reg(&c->b, reg);
+   air_set(c, &in->base, air_val_ptr(c, ptr));
    return true;
 }
 
@@ -3448,8 +3497,9 @@ translate_body(struct air_ctx *c)
     * at the end of every predecessor (docs/dev/air.md: NIR's own
     * nir_lower_goto_ifs does the same to make an unstructured CFG safe) --
     * except a phi of POINTERS, which has no bits and is resolved where it
-    * stands (resolve_pointer_phi). It gets no register, and the store loop at
-    * the end skips a phi that has none.
+    * stands (resolve_pointer_phi). That gives one a register only when its
+    * offset differs between its edges, and the store loop at the end skips a
+    * phi that has none.
     */
    nir_builder entry = nir_builder_at(nir_before_impl(c->b.impl));
    for (unsigned bi = 0; bi < f->num_blocks; bi++) {
@@ -3625,13 +3675,31 @@ translate_body(struct air_ctx *c)
             continue;
          struct hash_entry *re = _mesa_hash_table_search(c->phi_regs, in);
          if (!re)
-            continue; /* a phi in an unreachable block, or one of pointers */
+            continue; /* a phi in an unreachable block, or a resolved one of pointers */
          for (unsigned k = 0; k < in->num_operands; k++) {
             struct hash_entry *ce = _mesa_hash_table_search(c->phi_cursors, in->targets[k]);
             if (!ce)
                continue; /* an edge from a block the entry cannot reach */
             c->b.cursor = *(nir_cursor *)ce->data;
-            nir_def *val = air_get_ssa(c, in->operands[k]);
+            nir_def *val;
+            if (in->base.type->kind == AIR_TYPE_POINTER) {
+               /* a pointer phi that carries its offset (resolve_pointer_phi):
+                * every operand, a back edge's included, must name the
+                * resource the phi took from the ones before the loop */
+               const struct air_val *pv = air_get(c, &in->base);
+               const struct air_val *v = air_get(c, in->operands[k]);
+               if (!pv || !v)
+                  return false;
+               if (v->kind != AIR_VAL_PTR || !same_resource(&pv->ptr, &v->ptr))
+                  return air_error(c, "instruction: a phi of pointers whose operand comes "
+                                      "in over a loop edge naming %s, so which resource "
+                                      "it is depends on the iteration",
+                                   v->kind == AIR_VAL_PTR ? "another resource"
+                                                          : "a pointer chosen at run time");
+               val = ptr_offset(c, v->ptr);
+            } else {
+               val = air_get_ssa(c, in->operands[k]);
+            }
             if (!val)
                return false;
             nir_store_reg(&c->b, val, re->data);
@@ -3675,9 +3743,12 @@ function_constant_index(struct air_ctx *c, const struct air_global *g)
  */
 /* The 64-bit `constexpr sampler` word, field by field (nir_air.h has where the
  * layout comes from and why it took three sources). Bit 63 marks the one-word
- * form; the two-word form of AIR 2.6 carries a LOD bias in the second word's
- * low 16 bits and no module of this corpus uses it, so it is reported rather
- * than decoded.
+ * form; the two-word form of AIR 2.6 has the same first word and a LOD bias in
+ * the second word's low 16 bits. The iOS 16 corpus this was first checked on
+ * had no two-word sampler; iOS 27's QuartzCore writes all 143 of its samplers
+ * that way, every one with a zero bias, and their first words decode to the
+ * header's defaults the same way (lod range [0, 65504], compare `never`).
+ * A non-zero bias is refused by name (plan_globals).
  */
 struct air_sampler_state
 air_decode_sampler_state(uint64_t w)
@@ -3698,6 +3769,34 @@ air_decode_sampler_state(uint64_t w)
    };
 #undef FIELD
    return s;
+}
+
+/* An inline sampler's initializer as its two words: `i64 W` (the one-word
+ * form) or `[2 x i64] [W, B]` (AIR 2.6's two-word form, which iOS 27's
+ * QuartzCore writes for all of its 143 samplers, with B = 0), stored as a DATA
+ * record or as an aggregate of integers. False when it is anything else.
+ */
+static bool
+sampler_state_words(const struct air_value *init, uint64_t *word, uint64_t *bias)
+{
+   *bias = 0;
+   if (air_const_uint(init, word))
+      return true;
+   const struct air_constant *k = air_value_as_constant(init);
+   if (!k || k->num_elems != 2)
+      return false;
+   if (k->ckind == AIR_CONST_DATA && k->data) {
+      *word = k->data[0];
+      *bias = k->data[1];
+      return true;
+   }
+   if (k->ckind == AIR_CONST_AGGREGATE && k->elems)
+      return air_const_uint(k->elems[0], word) && air_const_uint(k->elems[1], bias);
+   if (k->ckind == AIR_CONST_NULL) {
+      *word = 0;
+      return true;
+   }
+   return false;
 }
 
 static void
@@ -3741,9 +3840,17 @@ plan_globals(struct air_ctx *c)
          pl->class = AIR_PTR_SAMPLER;
          pl->binding = next;
 
-         uint64_t word = 0;
-         if (g->init && !air_const_uint(g->init, &word)) {
+         uint64_t word = 0, bias = 0;
+         if (g->init && !sampler_state_words(g->init, &word, &bias)) {
             air_error(c, "interface: an inline sampler whose state is not a constant");
+            return;
+         }
+         /* the second word's low 16 bits are a LOD bias (a half), which the
+          * runtime's sampler state cannot carry yet: refused by name rather
+          * than sampled without it */
+         if (bias) {
+            air_error(c, "interface: an inline sampler with a LOD bias (state word 0x%016" PRIx64
+                         ", second word 0x%016" PRIx64 ")", word, bias);
             return;
          }
          struct air_shader_info *info = c->info;

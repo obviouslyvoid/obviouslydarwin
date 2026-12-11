@@ -6,10 +6,11 @@
 #                                             time, then only what changed) and runs the checks; exit 0 when all pass
 #   AIR_HOST_BUILD=DIR userland/metal-amd/air/host-test.sh   the checks against another build directory
 #
-# The inputs are hand-written LLVM IR (air/tests/*.ll: four of Jesvi-iOS's, tid_store.ll ours), assembled here with
+# The inputs are hand-written LLVM IR (air/tests/*.ll: four of Jesvi-iOS's, tid_store.ll and ptrloop.ll ours), assembled here with
 # llvm-as; no Apple metallib, shared-cache extract or capture is read. The checks:
 #   frontend      air2nir on phiconst.ll: the constant on the phi edge survives (`phi b1: ..., b2: ... (0xffff)`)
 #   compute       a dispatch of tid_store.ll (4x4 threads) writes 5, 8, 11, 14, 17, 20 into its buffer
+#   ptrloop       ptrloop.ll's pointer stepped through a loop (a pointer phi over a back edge) writes 1 2 3 4 11 12
 #   render        fragpos.ll drawn into an RGBA32Float target: pixel (0,0) is 0.5 0.5 0 1 (Metal's top-left origin)
 #   argbufs       argbuf_set.ll's argument buffer table, and --draw-argbuf: the same picture through an
 #                 MTLArgumentEncoder's records as through direct arguments, and every wrong record refused (20 checks)
@@ -30,7 +31,7 @@ AIR2NIR=$B/src/compiler/air/air2nir
 [ -x "$TEST" ] && [ -x "$AIR2NIR" ] || { echo "host-test: FAIL: no $TEST or $AIR2NIR"; exit 1; }
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-for m in phiconst tid_store fragpos argbuf_set argbuf_direct; do
+for m in phiconst tid_store ptrloop fragpos argbuf_set argbuf_direct; do
   llvm-as -o "$W/$m.bc" "$HERE/tests/$m.ll" || { echo "host-test: FAIL: llvm-as $m.ll"; exit 1; }
 done
 
@@ -48,6 +49,10 @@ RWA_SOFTWARE=1 "$TEST" "$W/tid_store.bc" > "$W/tid.out" 2>&1
 check compute "$(has "$W/tid.out" 'buffer 0 was written; first six words 00000005 00000008 0000000b 0000000e 00000011 00000014')" \
   "tid_store wrote tid * 3 + 5"
 check compute "$(has "$W/tid.out" 'execution width 32')" "threadExecutionWidth 32"
+
+RWA_SOFTWARE=1 "$TEST" "$W/ptrloop.bc" > "$W/ptrloop.out" 2>&1
+check ptrloop "$(has "$W/ptrloop.out" 'buffer 0 was written; first six words 00000001 00000002 00000003 00000004 0000000b 0000000c')" \
+  "a pointer phi over a loop edge carries its offset"
 
 RWA_SOFTWARE=1 "$TEST" --draw "$W/fragpos.bc" fragPos 125 > "$W/fragpos.out" 2>&1
 check render "$(grep -A4 'pixel at (0, 0) of attachment 0' "$W/fragpos.out" | tr -s ' \n' ' ' | grep -q 'came back as: 0.5 0.5 0 1'; echo $?)" \
