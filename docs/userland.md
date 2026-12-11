@@ -25,6 +25,15 @@ cargo test --release --manifest-path tools/oneios-tool/Cargo.toml -p oneios-twea
 userland/tests/host.sh                                                     # the guest helpers' C, built for this machine
 ```
 
+For a new iOS 27 camera image on which HEIC/HEVC capture is not usable, pass
+`oneios-tool build image` the separate arguments
+`--tweak-arg --camera-most-compatible`, or pass `--camera-most-compatible` directly to
+`oneios-tool image tweaks apply` with `--camera-plugin DIR`. This seeds Camera's Most Compatible
+(JPEG/H.264) preference only if the guest has no saved format, and prevents CameraUI's first-launch
+migration from undoing the seed. It is available for 24A446 and 24B156 only. It does not change
+encoder capabilities, fix a preview or capture-graph failure, or modify a live Data store.
+The interoperability idea is from [iDroid #231](https://github.com/tiann/iDroid/pull/231).
+
 The Python original (`userland/roottweak`, `userland/tweak`, `userland/image-hook` and its tests
 `test_roottweak.py`, `fakeroot.py`) was retired after the Rust implementation produced the same seed and overlay. Here `roottweak` refers to
 `oneios-tool image tweaks` (its commands and options are roottweak's). The guest helpers' host tests
