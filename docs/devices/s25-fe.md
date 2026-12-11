@@ -130,19 +130,24 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     `ram-heap=1`), one compute IB (`ip_type 1`, `ip_instance 0`, `ring 0`, flags `0x8` =
     `AMDGPU_IB_FLAG_TC_WB_NOT_INVALIDATE`, 224 bytes) and xnuhost's syncobj. Which engine the accepted ones used
     is not logged.
-  - `[I]` Two suspects. (a) `sgpu` gives a user context no compute queue (`amdgpu_ctx_get_entity` fails for
-    `AMDGPU_HW_IP_COMPUTE`), so every compute IB is refused. (b) The user fence: mainline amdgpu's
-    `amdgpu_cs_p1_user_fence` refuses a fence BO that is not exactly one page, and a guest's lies in a multi-page RAM
-    import; but the guest's radeonsi (`amdgpu_cs_has_user_fence`) sends a user fence for GFX and SDMA as well, from
-    the same fence BO, so (b) alone would refuse GFX too. `gpuctl amdgpu --heap --cs-matrix` separates them on the
-    phone without booting iOS: a NOP IB on GFX and on compute, without a user fence, with one in a two-page and
-    in a one-page buffer, and on compute with flag `0x8`, each "accepted, ran" or "refused: why". Not run yet.
+  - `[F]` Cause: the user fence's BO. `gpuctl amdgpu --heap --cs-matrix` (2026-12-11, on the phone without a
+    session) submits a NOP IB on GFX and on compute: both run without a user fence, compute also with flag `0x8`,
+    and both run with a user fence in a one-page dma-heap buffer; both are refused (`Invalid argument`, and dmesg's
+    `Failed to initialize parser -22`) with the fence in a two-page buffer. So `sgpu` keeps mainline amdgpu's rule
+    (`amdgpu_cs_p1_user_fence`: the fence BO must be exactly one page, and not a userptr BO), compute queues work,
+    and with `ram-heap=1` every guest submission that carries a user fence is refused: the guest's fence page lies
+    in a 4 MiB RAM-chunk import. The guest's radeonsi sends one with every GFX, compute and SDMA submission.
+  - `[I]` The guest's fence page cannot be handed over as its own one-page GEM object: the RAM is one dma-heap
+    buffer (no sub-range export), a udmabuf import froze this phone, and a userptr BO is refused as a user fence.
+    radeonsi only reads the user fence as a fast path (`amdgpu_fence_wait`: a value below the fence's sequence
+    falls back to its syncobj wait), so a host-owned one-page fence BO whose values xnuhost copies into the guest's
+    fence page is enough for correctness; until a copy lands, zero-timeout checks report "busy".
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once the compute submissions go through.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Why `sgpu` refuses the compute ring's submissions (`Failed to initialize parser -22`), and whether a
-  Metal-composited frame reaches the panel once they go through (GPU bring-up above).
+- `[U]` Whether a Metal-composited frame reaches the panel once the guest's submissions carry their user fence in
+  a one-page BO (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
