@@ -202,6 +202,14 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     `iosurfaceTextureAlignmentBytes`, which CoreAnimation checks first. Fixed in the plug-in, `[U]` not yet
     booted: it answers 64, and such surfaces are served as copies written back after each command buffer (a CPU
     copy a frame). `[U]` Aligning the kernel's surfaces to 256 instead would let radeonsi import them in place.
+  - `[F]` Booted 2026-12-11 with that: the alignment refusal is gone (`W SURF surface 2 is 720x1560 at 5760 bytes
+    a row ... served as a copy`), and the guest's GPU report counted its first frames (`frames +35` in 10 s).
+    Then backboardd ended on its first commit, and again after each restart (pids 63, 229, 254):
+    `NSInvalidArgumentException: -[RedwoodMetalCommandBuffer setResponsibleTaskIDs:count:]: unrecognized
+    selector`, a selector of iOS 27's IOGPUMetalCommandBuffer (GPU time accounting). Fixed in the plug-in,
+    `[U]` not yet booted: it takes and drops `setResponsibleTaskIDs:count:` and `setResponsibleTaskIDs:`.
+    `[U]` Other IOGPUMetalCommandBuffer selectors iOS 27 may send: `external/Jesvi-iOS/tools/metal/owesclass.py`
+    lists them against the shared cache, but needs the `ipsw` tool.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 

@@ -6260,6 +6260,32 @@ rw_mps_facts(id commandBuffer, id device)
 	return _protectionOptions;
 }
 
+/*
+ * iOS 27's window server names the tasks a command buffer's work is done for (GPU time
+ * accounting), and the S25 FE's first boot whose backboardd composited on Metal (2026-12-11)
+ * ended it on the first commit with
+ *
+ *   NSInvalidArgumentException: -[RedwoodMetalCommandBuffer setResponsibleTaskIDs:count:]:
+ *   unrecognized selector sent to instance
+ *
+ * the same kind of miss as -setProtectionOptions: above: a selector of IOGPUMetalCommandBuffer
+ * (the 24B156 shared cache has `setResponsibleTaskIDs:count:` and `setResponsibleTaskIDs:`, and no
+ * getter). Accounting this driver does not do, so the ids are taken and dropped; the argument is
+ * a pointer and a count, which nothing here reads.
+ */
+- (void)setResponsibleTaskIDs:(const void *)ids count:(NSUInteger)count
+{
+	(void)ids;
+	RW_ONCE('I', "CMD", "the window server names %lu responsible task(s) for a command buffer's "
+		"GPU time; this driver keeps no per-task accounting, so they are taken and dropped\n",
+		(unsigned long)count);
+}
+
+- (void)setResponsibleTaskIDs:(id)ids
+{
+	(void)ids;
+}
+
 - (instancetype)initWithRedwoodQueue:(RedwoodMetalCommandQueue *)queue
 {
 	/* what IOGPUMetalCommandBuffer sends to super, retained references and no debug mode.
