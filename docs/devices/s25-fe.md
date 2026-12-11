@@ -220,12 +220,39 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     answers the residency-set and queue-stage-barrier stubs (nothing to do: every allocation is resident, and
     work runs in commit order on one ring), `[U]` not yet booted. The attribute-stride binds are left to abort,
     since ignoring a stride would draw wrong.
+  - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on of the same day): no unrecognized-selector
+    exception, backboardd composites (guest GPU report: `frames +52` and 80 submissions in 10 s), and the boot
+    still stops at step 10 because backboardd crashes about 20 s in and is respawned (pid 63, then 221), which
+    restarts SpringBoard too. Logs: `out/s25-fe-metal-air5/` (not committed). The phone's battery reached 42 °C
+    within about 4 minutes, as in every Metal session.
+  - `[F]` Open, the NEXT thing to fix: backboardd dies with SIGSEGV at address 0x14 in libOneiOSRadeonAir.dylib,
+    on radeonsi's shader-compile thread, while compiling its second CoreAnimation pipeline
+    (`com.apple.coreanimation.PRGhABsovXmw_TimgA`, fragment `fixed_frag_lph_cph` specialised with 60 function
+    constants: `fc_attachment_count=3 fc_blend_function=3f fc_framebuffer_fetch=1 ...`). The plug-in's crash line
+    names only the nearest exports; `llvm-symbolizer --obj=out/s25-fe-ios27/candidate/build-ios/src/gallium/
+    targets/air-metal/libOneiOSRadeonAir.dylib --relative-address` on its addresses gives the real stack:
+    `nir_builder_alu_instr_finish_and_insert` <- `load_sampler_desc` <- `lower_resource_instr` <-
+    `si_nir_lower_resource` <- `si_compile_shader` <- `si_init_shader_selector_async` <- `util_queue_thread_func`
+    (pc +0x102d4c, then +0x563c60, +0x562198, +0x561e10, +0x53ced4, +0x5479a4, +0x21c290). So a texture
+    instruction the AIR frontend emitted reaches radeonsi's resource lowering with a sampler source it does not
+    expect -- a null def where `load_sampler_desc` wants the sampler index. `[U]` Which one: likely an inline
+    or framebuffer-fetch path (this pipeline has `fc_framebuffer_fetch=1`), a texel fetch with no sampler, or a
+    sampler handle the frontend leaves unresolved. To reproduce on the host: the plug-in writes only REFUSED
+    AIR to `/var/mobile/tmp`, so this one (accepted, then crashed) has to be captured another way -- e.g. dump
+    every pipeline's AIR (`RWA_PRINT_NIR` exists in air_metal.c for NIR), or compile backboardd's
+    `fixed_frag_*` from QuartzCore's `default.metallib` with these constants through `air_metal_test` on
+    radeonsi (softpipe does not run `si_nir_lower_resource`).
+  - `[F]` Also in that boot, not fatal: CoreAnimation asked for a 129x158 BGRA texture over a buffer with
+    576-byte rows (`nil linear texture from buffer`); the plug-in refuses rows that are not 256-aligned, while it
+    answers 256 for `minimumLinearTextureAlignmentForPixelFormat:` -- so CoreAnimation does not honour that
+    answer for this texture, or asks something else. Not yet looked into.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Whether a Metal-composited frame reaches the panel once the AIR frontend takes SpringBoard's pipelines
-  (non-constant inline samplers, pointer phis over loop edges; GPU bring-up above).
+- `[U]` Whether a Metal-composited frame reaches the panel: every SpringBoard pipeline compiles and backboardd
+  composites, but it crashes in radeonsi's `load_sampler_desc` while compiling a CoreAnimation fragment shader
+  (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
