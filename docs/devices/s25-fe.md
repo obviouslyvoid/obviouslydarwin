@@ -104,25 +104,35 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 - `[F]` Metal boot, system UI on the CPU (`gpu=3d ram-heap=1`, that plug-in merged into the boot add-on with
   `oneios-tool ios addon --merge`, staged with `phone addon`, 2026-12-10): xnuhost picks AMDGPU
   (`oneios-gpu-amd=1`), iOS publishes the accelerator, and `cameracaptured` opens a Metal device on radeonsi
-  (`screen Samsung Xclipse 540 (73a0) (radeonsi, rembrandt ...)`: the name and the `rembrandt` path are the A56's,
-  not yet the 940's). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
+  (`screen Samsung Xclipse 940 (73a0) (radeonsi, rembrandt ...)` since 2026-12-11; the `rembrandt` path is still
+  the A56's). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
   `VCPRender`). The lock screen shows as in 2D.
 - `[F]` Metal boot, compositor on Metal (the same plus `boot-args-add=oneios-gpu-amd-cpu=`): backboardd,
-  SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), the GPU runs about
-  50 submissions per 10 s with every fence retired, and the boot stops at step 10 (backboardd) with no first frame
-  on the panel. What stood in the way, in order:
+  SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), and the boot stops at
+  step 10 (backboardd) with no first frame on the panel. Latest boot: runtime 0.1.74 with the 2026-12-10 22:32
+  plug-in merged into its add-on (`oneios-tool ios addon OUT --merge <the runtime's kernel/gpuaddon> --metal
+  OneiOSRadeonMetal.bundle`), 2026-12-11. What stood in the way, in order:
   - Fixed: SpringBoard aborted on every launch in `+[MTLLoader sliceIDForDevice:legacyDriverVersion:airntDriverVersion:]`
     (line 700, from `+[_MTLBinaryArchive deserializeBinaryArchiveHeader:...]`): iOS 27 asks the device for
     `-targetDeviceArchitecture` and reports a failure on nil, which is `_MTLDevice`'s own answer. The plug-in now
     answers it as Apple's AGX driver does, but with `CPU_TYPE_AMDGPU` and subtype 0, so no Apple-GPU archive slice
     matches. Booted: one SpringBoard for the whole boot.
-  - Built, not booted: SpringBoard's drawables are `MTLPixelFormatBGR10A2Unorm` (94), which the AIR library
-    refused (`E SURF no drawable`). It is now served as Gallium `B10G10R10A2_UNORM` (blue in bits 0-9, CoreVideo
-    `l10r`).
-  - `[U]` Whether backboardd's frames reach the panel once SpringBoard's surfaces are drawn.
+  - Fixed: SpringBoard's drawables are `MTLPixelFormatBGR10A2Unorm` (94), which the AIR library refused
+    (`E SURF no drawable`). They are served as Gallium `B10G10R10A2_UNORM` (blue in bits 0-9, CoreVideo `l10r`).
+    `[F]` Booted 2026-12-11: no `SURF` line in the session, and SpringBoard submits GPU work.
+  - `[F]` Open: compute submissions are refused by the phone's kernel. The rings are `GFXx4 COMPUTEx3` (virtio rings
+    1-4 GFX, 5-7 compute). Every refused submission is on ring 5, the first compute ring (16 from SpringBoard, 2
+    from backboardd in one boot, each `4 chunks` with about 100-420 BOs), with `the submission failed: Invalid
+    argument`; GFX submissions retire. The kernel logs `[drm:amdgpu_cs_ioctl [sgpu]] *ERROR* Failed to initialize
+    parser -22!`, so `sgpu` rejects the command stream while parsing its chunks (`amdgpu_cs_pass1`: the IB's
+    entity, the user fence, a syncobj), before anything reaches the GPU. Which chunk it rejects is `[U]`: xnuhost
+    does not log a failed submission's chunk IDs or the IB's `ip_type`, `ip_instance`, `ring` and flags yet.
+  - `[F]` In that boot the guest made about 6-7 frames per second, and the display helper copied none.
+  - `[U]` Whether backboardd's frames reach the panel once the compute submissions go through.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Why no Metal-composited frame reaches the panel (GPU bring-up above).
+- `[U]` Why `sgpu` refuses the compute ring's submissions (`Failed to initialize parser -22`), and whether a
+  Metal-composited frame reaches the panel once they go through (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
