@@ -1,9 +1,8 @@
 # Cellular: mobile data, SIM, SMS, calls and eSIM for iOS (feasibility and plan, 2026-12-05)
 
-The owner, 2026-12: "see if we can enable SIM control and eSIMs and SIM data and whatnot". This file holds what the
-phone and iOS 27 have, what of it is feasible on the hosted design, in what order, and what was built. Marks: **[F]**
-read on the phone or in a file with the command given; **[I]** inference; **[U]** unknown until a phone session;
-**[E]** an effort estimate (a guess, in working days of one agent with phone access).
+This page describes the Android radio bridge and experiments with cellular support in iOS. The phone measurements
+below are from the upstream Galaxy S24 Ultra. See the [S25 FE device notes](devices/s25-fe.md) for this fork’s results.
+Marks: **[F]** observed in source or on hardware, **[I]** inferred, **[U]** unknown, **[E]** estimated.
 
 **Status (2026-12-06).** iOS still has no Apple baseband node in the device tree, so CommCenter runs as
 `CommCenter-noncellular` ([userland.md](userland.md) section 4). What is now built and host-tested for the S24 Ultra:
@@ -24,7 +23,7 @@ read on the phone or in a file with the command given; **[I]** inference; **[U]*
    `isSIMPresentForSlot:`, `isDualSIMEnabled`, `carrierBundleInfoForSlot:`, `signalStrengthChanged:info:`, etc.) remain
    present in `24B156` (section 2).
 
-**Why cellular and eSIM do not work in iOS on the owner's phone (traced 2026-12-06, read-only, beside a running
+**Why cellular and eSIM do not work in iOS on the Galaxy S24 Ultra (traced 2026-12-06, read-only, beside a running
 session) [F]:**
 1. **No line to carry data.** `oneios-tool phone sim` in the session: `SIM1 absent; SIM2 absent (dsds)` from
    `gsm.sim.state`, the same as beside One UI on 2026-12-05 (section 1: 6 eSIM profiles stored, **none enabled**).
@@ -50,7 +49,7 @@ session) [F]:**
    not feasible (section 6); a status-bar SIM/operator/bars display is stage 4 (not built).
 
 **Phone vs host status:** Samsung `rild`'s live AIDL v2 versions and interface hashes were read-only verified on the
-owner's SM-S928B (2026-12-06); `wifi=cell`, `phone sim`, `cellctl`, and the `IRadio*` client are host-tested only
+SM-S928B (2026-12-06); `wifi=cell`, `phone sim`, `cellctl`, and the `IRadio*` client are host-tested only
 (**not booted** in a cellular `wifi=cell` session yet).
 
 ## 1. The phone's telephony (SM-S928B, S928BXXS6EZJ1, Android 17 / SDK 37, vendor SDK 34) [F, 2026-12-05]
@@ -133,7 +132,7 @@ What (b) needs on the Android side, in order of risk:
 3. `oneios-net.sh up` with the rmnet uplink: the rules use netd's table of the uplink, `iptables` MASQUERADE. rmnet
    is raw IP (no Ethernet header) [F: `ip -br link` shows no address]; NAT does not care.
 4. IPv6-only carriers (464XLAT, `v4-rmnet_data*` clat): netd's clatd is started by the framework, which is gone [I];
-   the IPv4 NAT then has no IPv4 uplink. [U] on the owner's carrier; `onecell` treats `v4-rmnet*` as cellular.
+   the IPv4 NAT then has no IPv4 uplink. [U] on the carrier used for the SM-S928B test; `onecell` treats `v4-rmnet*` as cellular.
 
 ## 5. Item 2: SIM status, SIM control, SMS, calls
 

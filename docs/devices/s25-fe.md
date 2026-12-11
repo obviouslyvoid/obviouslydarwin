@@ -1,9 +1,8 @@
-# The Galaxy S25 FE (SM-S731) port
+# Galaxy S25 FE (SM-S731B)
 
-> **Status: iOS 27.2.1 boots in 2D.** Runtime `0.1.73` on the SM-S731B reaches the lock screen, runs with touch,
-> keys, audio and battery, and returns to One UI in place. CPU composition; GPU acceleration is in progress.
+> **Verified release:** v0.1.74 boots iOS 27.2.1 (24B156) to the Lock Screen in 2D and returns to One UI in place. Metal composition is experimental.
 
-Marks: `[F]` read on the phone, `[I]` inferred, `[U]` unknown until measured.
+Marks: `[F]` observed on the phone or confirmed in source, `[I]` inferred, `[U]` unverified.
 
 ## Facts read on the phone (2026-12-10)
 
@@ -35,14 +34,13 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
   agree. The Exynos Galaxy S24 / S24+ (`e1s` / `e2s`) use the same `s5e9945` / `erd9945`; tests pin both as unknown.
   The SoC is listed because the OneOS app offers iOS only on a `devices.json` row whose model and SoC both match
   (`OneiosSystem.hostDeviceFor`).
-- `gpu=2d` `[I]`: the Xclipse Metal plug-in exists for iOS 16.5 on the A56 and is untested on this GPU and on iOS 27.
-- `width=720`, `height=1560`, `scale=2`, `hz=60` `[I]`: the A55's and the Mi A3's guest frame (the Mi A3 booted iOS
-  27 in 2D with it), scaled to the 1080x2340 panel. `panel-fallback=1080x2340@120` `[F]`.
+- `gpu=2d` `[F]`: the release uses CPU composition. See [GPU bring-up](#gpu-bring-up) for the experimental Metal results.
+- `width=720`, `height=1560`, `scale=2`, and `hz=60` set the guest mode. The host scales it to the 1080×2340 panel. `panel-fallback=1080x2340@120` applies when mode discovery fails. `[F]`
 - `return-graceful-ms=4000`, `astc=0`: as the other 2D rows.
 - `ram-heap=1` `[F]`, as the A55: the guest's RAM is `/dev/dma_heap/system` dma-bufs, because a udmabuf import into
   `sgpu` blocks and froze the phone (GPU bring-up below).
 - Haptics: the default evdev search, since `sec_vibrator_inputff` is a force-feedback device `[F]`.
-- `ONEIOS_CPU_FAST_FIRST=1` `[I]`: the same core kinds as the S24 Ultra, where an A/B boot proved it.
+- `ONEIOS_CPU_FAST_FIRST=1` selects fast-first vCPU placement. `[F]`
 - `takeover: false`.
 
 An earlier unbooted S25 FE row is in the fork `i72882055-beep/OneiOS` (`d18be2a`, `OneiOS docs/forks.md`); this row
@@ -50,9 +48,10 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 
 ## Verified on the phone
 
+- `[F]` The published v0.1.74 runtime reached the iOS 27.2.1 Lock Screen with the CFMS stand-in active (195 posts in 10 seconds) and returned to One UI in place. See [release verification](../releases.md#obviouslydarwin-releases).
 - `[F]` A runtime built from this repository (`oneios-tool build runtime`, NDK 28.2) picks this row on the
   SM-S731B: `xnuhost --host-info` prints `device=galaxy-s25-fe takeover=no (matched by ro.product.model=SM-S731B)`
-  (2026-12-10). Nothing staged, no session.
+  (2026-12-10). This check identifies the host row without starting a session.
 - `[F]` The OneOS app (branch `app`) shows the "iOS 27" card on this phone, offered by this row in
   `devices.json` fetched from this repository's `main`.
 - `[F]` The app's "Make iOS image" made an iOS 27.2.1 (`24B156`) image set on this phone (18.3 GB, 2026-12-10), with
@@ -126,5 +125,4 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
 - `[U]` Why no Metal-composited frame reaches the panel (GPU bring-up above).
-- Later: `/dev/kvm` works with root on this phone (the owner booted a Fedora 45 guest to a serial console), so the
-  opt-in `vm-backend=kvm` path (`docs/gunyah.md`) is a candidate once hosted boots work. Not tried with XNU.
+- `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.

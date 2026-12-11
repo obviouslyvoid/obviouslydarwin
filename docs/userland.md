@@ -1,19 +1,11 @@
 # iOS 27 userland for obviouslydarwin
 
-Owner: userland. Code: `userland/`. Date: 2026-11-11.
+The iOS image builder prepares the Data seed and overlay around the Apple system volumes. The Rust tweaks
+select the guest’s initial preferences, daemon policy, device identity, and trusted guest components. The
+S25 FE boots iOS 27.2.1 with 2D composition. The older `24A446` and Qualcomm examples below document
+the inherited implementation. See the [device reference](devices/s25-fe.md) for S25 FE evidence.
 
-**State: run on the real root and booted on the PC; nothing has run on the phone.** `oneios-tool build image` with
-the hook builds the image set of 24A446 from the real images, and the hosted kernel boots that set under
-qemu-aarch64 to launchd and about 120 processes. In that boot launchd applies the daemon policy (section 10 has
-the numbers and how to check a run). The guest helpers are not built (the iOS toolchain of
-`docs/building.md` section 9 exists since 2026-11-11; `helpers/build.sh` does not use it yet), so nothing of
-`/private/var/oneios/bin` runs. The Metal plug-in is built with that toolchain and placed (section 7.1); not run. The tests use a generated fake root. Marks:
-[F] taken from a source that is named, [I] inferred, [U] unknown until a boot.
-
-What this part does: it takes Apple's iOS 27.0.1 system for iPhone18,2 (24A446) as it is and prepares
-everything around it so that launchd, backboardd and SpringBoard come up under OneiOS's kernel on the
-Galaxy S24 Ultra: which daemons run, the preferences of the first boot, the iPhone identity and display the
-booter must present, where our own programs and the Metal plugin go, and how they are trusted.
+Marks: **[F]** observed in source or on hardware, **[I]** inferred, **[U]** unknown.
 
 ## 1. How to run it
 
@@ -34,8 +26,7 @@ userland/tests/host.sh                                                     # the
 ```
 
 The Python original (`userland/roottweak`, `userland/tweak`, `userland/image-hook` and its tests
-`test_roottweak.py`, `fakeroot.py`) was deleted on 2026-11-21 (the owner's decision: no Python of ours in the
-repository), after the port gave the same seed and overlay byte for byte; `roottweak` in this document now means
+`test_roottweak.py`, `fakeroot.py`) was retired after the Rust implementation produced the same seed and overlay. Here `roottweak` refers to
 `oneios-tool image tweaks` (its commands and options are roottweak's). The guest helpers' host tests
 (`test_helpers.py`, 11 cases) are `userland/tests/host.sh` since the same day: POSIX shell, the same cases (89
 checks), CI runs it with the other `*/tests/host.sh`; the seed archives it unpacks are written by `oneios-tool debug
@@ -172,7 +163,7 @@ What the App Store/FairPlay chain needs on this device, what is already there, a
 kit of 2026-12-03 does and does not change. Acceptance proxy (docs/history.md#plan): "one App Store app
 installed from an IPA runs".
 
-**Already there.** `fairplayd.H2` runs since 2026-11-23 (the owner: "App Store apps need it"; it left daemon
+**Already there.** `fairplayd.H2` runs since 2026-11-23 (required for App Store apps; it left daemon
 policy group hardware's list in the same change, 95889eee, and today has no group entry: its LaunchDaemon job
 carries no `Disabled` key, so absent from disabled.plist it runs by its own state — daemons.toml, the
 hardware-group note) [F, section 4]. It does NOT stay up: the pulled iOS log of 2026-12-04 shows launchd
@@ -269,7 +260,7 @@ below):
   this phone has no path to — so they are not claimed and answer `0xe00002c7`, logged. The device certificate
   is self-signed, not Apple-issued, and there is no RSA keypair (kernel `rsa.h` is pub-only).
 
-**Chain state on the store of 2026-12-04 (the owner's live Data store, image 27.2.1 24B156).** What runs
+**Chain state on the store of 2026-12-04 (upstream 27.2.1 Data store).** What runs
 (pulled iOS log, that day's boot): appstored, itunesstored, amsaccountsd, accountsd, fairplaydeviceidentityd,
 the App Store app itself; the bridge starts. What still breaks the store browse, each with its log line:
 
@@ -277,7 +268,7 @@ the App Store app itself; the bridge starts. What still breaks the store browse,
    is fairplayd-binary-level (the exit guard after the class-12 container lookup), not a policy or bridge
    change: the bridge is up and unanswered.
 2. **The store has no OneiOS userland stage**: `OneiOS launch policy: no /private/var/oneios/bin/oneios-init
-   in this seed: no service manager` — the owner's daily store predates the stage. `image sapd-patch --addon
+   in this seed: no service manager` — the existing Data store predates the service configuration. `image sapd-patch --addon
    OUT.gpuaddon` can now add sapd's service files without replacing that store (hosted 0121, host-tested; see
    docs/sapd.md). The addon also carries a signed `oneios-init` by default, with a fourth read-only union for
    `/private/var/oneios/bin`; the phone boot must prove the manager and sapd together.
@@ -450,9 +441,9 @@ checked by one rule for xnuhost and oneios-tool (`runtime/switches/src/identity.
 
 Each value is `off` or unset for "as before". The whole tree changes MobileGestalt's cache identity (`/chosen
 oneios-identity`, hosted 0084 drops the cache once); `/baseband` is hashed only when present. A serial, MLB or model
-is **never a real device's in this repo**: `phone identity generate` makes them at random on the owner's machine
+is **never a real device's in this repo**: `phone identity generate` makes them at random locally
 (digits and consonants; the model is `M` + four + a region + `/A`, a real-looking but made-up part number), the IMEI
-is the owner's phone's own, and the values live only in the phone's session config.
+is read from the host, and the values live only in the phone's session config.
 Whether Apple's servers accept a made-up serial is Apple's decision. Also fixed with it (2026-12-05): the loader wrote
 the serial in the Mac's `IODTPlatformExpert` layout (bytes 13..21 then 0..3); ARM XNU reads the property as a C string
 (`pexpert/arm/pe_init.c` -> `ConfigureIOKit` -> `configureDefaults`), so the iOS 16.5 serial `ONEIOS16A56` showed as
@@ -825,7 +816,7 @@ A56 bundle in its lines (`oneios-gpu-addon: .../OneiOSRadeonMetal.bundle/Info.pl
 
 ### 7.4 The Galaxy A56's OpenGL ES (`userland/metal-amd/gl`, iOS 16.5)
 
-`OneiOSRadeonGL.bundle` is NegroniGL of the owner's iOSPlus10 (MIT; `userland/metal-amd/gl/NOTICE` lists every file
+`OneiOSRadeonGL.bundle` is NegroniGL of iOSPlus10 (MIT; `userland/metal-amd/gl/NOTICE` lists every file
 taken and changed), ported to 20F66 and to the A56. It is Mesa's GLES frontend over the A56's radeonsi (the same K3
 screen as the Metal layer, compiled in), built by the guest Mesa stage's hook `userland/metal-amd/gl/build.sh`
 ([building.md](building.md) section 9). Its purpose: backboardd's CoreAnimation composites on the GPU through its

@@ -114,43 +114,30 @@ use git branches.
   boot-arg gate before evaluating arguments or casting an IOKit/XNU pointer. Kernel changes go under
   `#if XNU_HOSTED` as a numbered patch; never silence an assert without a written reason.
 
-## Building on this machine
+## Building and testing
 
-- Linux (Fedora), 12 cores. **Limit builds to 8 jobs at low priority** so the desktop stays usable:
-  `CARGO_BUILD_JOBS=8 nice -n 19 cargo ...`, `nice -n 19 ./gradlew --max-workers=8 ...`. All 12 cores makes the
-  machine unusable; 4 is needlessly slow.
-- Long jobs (builds, host tests) run in the background with their output in a log file; read the log when the job
-  ends. No `sleep` or polling loops.
-- Host tests for a host-row change: `cargo test -p oneios-phone` (in `tools/oneios-tool`),
-  `cargo test -p onebridges --lib hw::` and `cargo test -p xnuhost --lib config::` (in `runtime`),
-  `sh scripts/port/test-verify-host.sh`, `git diff --check`. `kb::tests::every_build_has_its_records` needs the
-  XnuPrelink reference checkout (`scripts/setup/get-references.sh`) and fails without it.
-- The OneOS app needs JDK 21 (Fedora 45 ships only 25; use a local Temurin 21 via `JAVA_HOME`) and a GitHub token
-  with `read:packages` for the One UI design libraries (`GH_PACKAGES_USER`, `GH_PACKAGES_TOKEN`, e.g. from
-  `gh auth token`). Build the guest manager first: `scripts/build-guest-manager.sh --debug`, then
-  `./gradlew assembleFullDebug` in `app-android/`.
-- The Android runtime (`oneios-tool build runtime STAGE`) needs the NDK at `~/Android/Sdk/ndk/28.2.13676358`, the
-  Rust targets `aarch64-linux-android` and `aarch64-unknown-none`, the pinned GPU renderer
-  (`scripts/setup/get-references.sh virglrenderer`, into `external/`), and `javac` on `PATH` (the same local JDK 21)
-  for the display helper's dex.
-- Check a new `xnuhost` on the phone without staging it: push it to a temporary path and run
-  `xnuhost --host-info` as root; it prints the host row it picks (`device=galaxy-s25-fe`). Delete the copy after.
-- No qemu boots to check a change: the phone is the test.
+- Follow [the build guide](docs/building.md) for supported platforms, toolchain requirements, and dependency
+  setup. Use the SDK and NDK paths configured in the current environment.
+- Set the build job count to suit the machine. Keep long builds and test logs available for inspection.
+- For a host-row change, run `cargo test -p oneios-phone` in `tools/oneios-tool`,
+  `cargo test -p onebridges --lib hw::` and `cargo test -p xnuhost --lib config::` in `runtime`,
+  `sh scripts/port/test-verify-host.sh`, and `git diff --check`. The prelink record tests need the pinned
+  XnuPrelink checkout from `scripts/setup/get-references.sh`.
+- To check host detection without staging a runtime, run a temporary copy of `xnuhost --host-info` on the test
+  phone. The expected row is `galaxy-s25-fe`. Remove the temporary copy after the check.
+- Use a Galaxy S25 FE for changes that depend on its hardware. Report build, host-test, and phone results separately.
+  An emulator run does not replace a phone check.
 
-## The phone
+## Working with a test phone
 
-- Galaxy S25 FE, `SM-S731B`, firmware `S731BXXU9CZIF`, locked bootloader. Root is **KernelSU in jailbreak mode:
-  temporary**. A reboot clears it, and only the user can re-root.
-- **Before any phone step, check root:** `adb shell su -c id` must answer `uid=0`. If `su` is missing, the phone
-  rebooted: ask the user to re-root. Never run the root exploit tools in `/data/local/tmp`, never reboot the phone
-  without asking.
-- Phone work goes through `oneios-tool phone` (`status`, `hw`, `cpu`, `stage`, `switch`, `return`, `conf`, `log`,
-  `pull-log`). Use plain `adb` only where the CLI has no command yet.
-- Ask before installing or uninstalling the app, staging a runtime or image, starting a switch, or anything
-  destructive. Uninstalling the app deletes its data.
-- `/dev/kvm` works with root on this phone (a Fedora guest booted to a serial console), so the opt-in
-  `vm-backend=kvm` path (`docs/gunyah.md`) is a later option. Hosted (`vm-backend=xnuhost`) comes first.
-- Report what was verified on the phone separately from what was only built or host-tested.
+- Use a phone you have permission to test. If more than one is connected, select the intended device explicitly.
+- Before a step that requires root, check that `adb shell su -c id` reports `uid=0` for the selected device. If
+  root is unavailable, ask the device operator. Follow the existing root workflow.
+- Use `oneios-tool phone` when it provides the operation. Use adb for the root check or for operations with no CLI equivalent.
+- Get approval before installing or uninstalling an app, staging a runtime or image, starting a switch, rebooting,
+  or taking any action that could delete or overwrite phone data. Uninstalling OneOS deletes its app data.
+- Keep test environment paths, device serials, and credentials out of version control. Put reproducible Galaxy S25 FE
+  findings and the conditions needed to interpret them in [the device reference](docs/devices/s25-fe.md).
 
 ## Git
 
@@ -170,10 +157,8 @@ use git branches.
   service.
 - Work on a branch (`port/s25-fe`, ...) and merge into `main` once it is tested. Push only when the user asks.
 
-## Working with the user
+## Reporting work
 
-- Be concise. Check anything inspectable over adb or in the code yourself instead of asking, and do the work
-  yourself instead of handing the user commands to run.
+- Inspect the relevant code and test evidence before drawing conclusions. Explain the result and how it was checked.
 - Before claiming a cause, read the code that decides it. Say plainly when an earlier statement was wrong.
-- Do not shrink or defer the task asked for. If a step needs the user (a sign-in, a permission, re-rooting), say
-  exactly what and why in one go.
+- If a required check depends on access, authorization, or a device, identify the missing prerequisite and explain what it blocks.

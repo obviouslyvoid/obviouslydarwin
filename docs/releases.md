@@ -16,26 +16,17 @@ OneOS `0.5.155` bundled a boot-screen DEX that rejected the iOS supervisor's thi
 DEX in a full debug build of `0.5.156` posted the boot screen on SM-S731B.
 [App boot screen documentation](../app/docs/boot-status.md).
 
-The Android side of the package is built from this repository. The iOS-side parts are not built here (they need
-Apple's iOS toolchain): they are OneiOS's prebuilt files from the OneiOS release the fork is based on, passed to
-the packager unchanged. Unpack that release's runtime package into `out/upstream-VERSION/`, then:
-
-```sh
-U=out/upstream-0.1.72
-M=out/metal-in/24A446                 # $U/lib/guest, plus each kernel/gpuaddon pair as NativeAdrenoMetal.gpuaddon(.cdhashes)
-A=out/metal-amd                       # OneiOSRadeonMetal.bundle, gl/OneiOSRadeonGL.bundle, libdrm-2.4.133/ (its notice)
-KERNEL_DIR=$U/kernel KERNEL_MORE_DIRS=$U/kernel/24B156 \
-METAL_DIR=$M METAL_MORE_DIRS=$M/24B156 CAMERA_DIR=$M/camera METAL_AMD_DIR=$A METAL_BOOT_ADDON=1 \
-REQUIRE_KERNEL=1 REQUIRE_METAL=1 REQUIRE_METAL_AMD=1 \
-  oneios-tool build package VERSION
-.github/scripts/check-release-runtime.sh out/release/oneios-runtime-VERSION-arm64.tar.zst VERSION COMMIT
-```
+CI builds the Android runtime from this repository. It takes source-built XNU from the checksummed archives in
+[`kernel/release-kernel.txt`](../kernel/release-kernel.txt) and the prebuilt guest add-ons from the OneiOS runtime
+pinned in [`.github/release-guest-pin.txt`](../.github/release-guest-pin.txt). The
+[staging script](../.github/scripts/stage-release-runtime.sh) verifies the checksums and checks that the guest seed
+contains the pinned kernel builds. Local package builds can supply their own guest binaries using the packager’s
+[build options](building.md#8-releases).
 
 The packager reads licence texts from the pinned source checkouts: `scripts/setup/get-references.sh` for
 `XnuPrelink NativeMetal metal2vulkan mesa-droidvm NativeAdreno AdrenoPM4 NativeMobileDisplay Jesvi-iOS virglrenderer`,
 `kernel/fetch.sh Droid-VM-UniXNU UniXNU`, and `git -C external/UniXNU submodule update --init kits/XnuPrelink` (its
-matcher fixtures include `fileset-26C5035r`). Put `~/.cargo/bin` before `/usr/bin` in `PATH`: Fedora's `rustc` has no
-Android target. The package's version must be above the staged one so the app offers it as an update.
+matcher fixtures include `fileset-26C5035r`). Use a Rust toolchain with the Android target installed. The package's version must be above the staged one so the app offers it as an update.
 
 | Release | Base | Contents | Tested |
 |---|---|---|---|
@@ -44,8 +35,7 @@ Android target. The package's version must be above the staged one so the app of
 
 ## What a release is
 
-Up to two assets and their checksums on a GitHub release of `akshaynexus/OneiOS`, from one run of
-`.github/workflows/release.yml` (below, "CI and releases"):
+The fork publishes the following assets and their checksums at [obviouslydarwin releases](https://github.com/obviouslyvoid/obviouslydarwin/releases). Release CI verifies the upstream guest and kernel inputs against [the staging script](../.github/scripts/stage-release-runtime.sh) before building the fork package:
 
 ```
 oneios-runtime-<version>-arm64.tar.zst             the runtime package (this repository's code)

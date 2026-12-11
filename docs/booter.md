@@ -2,8 +2,8 @@
 
 See [frame handoff](idroid-frame-handoff.md) for how xnuhost wakes the DRM copy worker only on new mailbox work, keeps separate damage regions, and publishes grouped fence completions.
 
-Owner: booter. Code: `runtime/loader/` (the loader, crate `xnuloader`), `runtime/xnuhost/` (the program, crate
-`xnuhost`), `runtime/build.sh` (what `runtime/package.sh` calls). Date: 2026-11-10.
+Implementation: `runtime/loader/` (the loader, crate `xnuloader`), `runtime/xnuhost/` (the program, crate
+`xnuhost`), `runtime/build.sh` (what `runtime/package.sh` calls).
 
 **The runtime is Rust (2026-11-23, branch `rust-runtime`).** xnuhost and the loader were C until then; every C file
 became a Rust module of the same name (`src/<name>.c` -> `src/<name>.rs`; `main.c` -> `src/session.rs` and
@@ -17,18 +17,18 @@ and `mkkernel`. What stays C: the guest-facing headers the kernel's C includes,
 (`runtime/abi/src/`, `runtime/core/src/pixels.rs`) with a test that reads the header and checks every constant, size
 and offset; and the GPU's renderer (virglrenderer's drm2kgsl, pinned, built by `runtime/xnuhost/drm2kgsl/build.rs`
 with a small C glue). Function names below are the Rust ones (`module::function`) where the text names code; a record
-of a test or a measurement keeps the names of the tree it was made on. **The Rust xnuhost first booted iOS on the
-phone on 2026-11-23** (section 2.6a, "On the phone, Rust against C"); it also passes the host tests and boots the test
-kernel under qemu-aarch64 (`runtime/xnuhost/check-arm64.sh check`, the five boots: the fourth, xnuhost's last words on a SIGUSR1 from outside; the fifth, the task trim). Every other phone measurement
-below was made with the C xnuhost.
+of a test or a measurement keeps the names of the tree it was made on. **The upstream Rust xnuhost first booted iOS on the
+Galaxy S24 Ultra on 2026-11-23** (section 2.6a, "On the phone, Rust against C"); it also passes the host tests and boots the test
+kernel under qemu-aarch64 (`runtime/xnuhost/check-arm64.sh check`, the five boots: the fourth, xnuhost's last words on a SIGUSR1 from outside; the fifth, the task trim). Dated test results apply to the runtime named in each test.
 
 xnuhost boots a source-built XNU **as a Linux process** on One UI's kernel: it loads the kernel collection
 into its own address space, gives it CPUs (host threads), interrupts and a timer (signals), devices
 (emulated in-process) and iOS tasks (other Linux processes whose system calls and faults it traps).
 
-**State, plainly, as of 2026-11-10** (today's: [README.md](../README.md) "Status"). Everything below is built and tested on the PC, including the whole program booting a
-test kernel under `qemu-aarch64`. Nothing has run on the phone, and iOS does not boot: the kernel that
-uses this host (the hosted machine layer inside XNU) does not exist yet. Section 8 lists what is missing.
+On the S25 FE, hosted XNU reaches the iOS 27.2.1 Lock Screen with CPU composition. The `galaxy-s25-fe` host row
+sets the device defaults, including `gpu=2d` and system DMA-heap guest memory. See the
+[S25 FE device reference](devices/s25-fe.md) for release and hardware evidence. Measurements on other phones
+in the implementation sections below are upstream results.
 
 ## 1. Use
 
@@ -145,7 +145,7 @@ xnuhost --selftest            # on the phone: page size, address bits, PAC keys 
 | `--set ready-content-wait=SECONDS` | 120 | `session/ready` comes at the guest's first frame of its own that is not all black, or this long after its first frame of its own when all were black; 0 = at its first frame (the rule before 2026-11-15); 0 to 480 (section 2.8, "the ready rule") |
 | `--set ram-meminfo=FILE` | `/proc/meminfo` | where `ram=auto` reads `MemTotal` and `MemAvailable` (tests) |
 | `--set ram-giveback=0\|1` | **0** (since fix-ram-locked, 2026-11-15) | 0: the RAM is **held fixed and locked for the session** (section 2.2, "Fixed RAM": prefaulted, `mlock`ed, no free pages given back; the owner's rule: iOS's RAM is never swapped). 1: 0058's way again (faulted in as used, free pages given back, the host may swap it); one setting flips it back |
-| `--set ram-ondemand=0\|1` (also in `xnuhost.conf`; takeover-ram, 2026-11-23) | **0** | **Option C, for the owner to choose; against the rule that iOS's RAM is fixed (2026-11-15).** 1: the RAM is not prefaulted; each page is locked as iOS first touches it (`mlock2` `MLOCK_ONFAULT`: the host never swaps a page it holds), iOS's free pages are given back (`ram-giveback=1`'s way, kernel 0058), the valve and the locked headroom stay. With `ram=SIZE` above what fits the top is backed only while iOS uses it; when iOS fills it the valve opens (the host may swap it from there) or the kernel's OOM killer ends xnuhost (section 2.2, "On demand") |
+| `--set ram-ondemand=0\|1` (also in `xnuhost.conf`; takeover-ram, 2026-11-23) | **0** | **Off by default.** This differs from the fixed-RAM configuration. 1: the RAM is not prefaulted; each page is locked as iOS first touches it (`mlock2` `MLOCK_ONFAULT`: the host never swaps a page it holds), iOS's free pages are given back (`ram-giveback=1`'s way, kernel 0058), the valve and the locked headroom stay. With `ram=SIZE` above what fits the top is backed only while iOS uses it; when iOS fills it the valve opens (the host may swap it from there) or the kernel's OOM killer ends xnuhost (section 2.2, "On demand") |
 | `--set ram-prefault=0\|1`, `ram-lock=0\|1` | 1, 1 (with `ram-giveback=0`) | prefault the whole memfd on a nice-19 thread, `mlock`ing it as it goes; at the first `mlock` that fails the prefault stops and what is locked stays locked (where it fails at the first step, EPERM or an RLIMIT_MEMLOCK under 16 MiB, nothing is prefaulted); nothing is prefaulted unlocked unless `ram-lock=0`; neither if the RAM is more than fits |
 | `--set ram-session-reserve=SIZE` | 1536M where the lock can work (CAP_IPC_LOCK, or no RLIMIT_MEMLOCK), else 1792M (768M and 1G before 2026-11-23) | the headroom: MemAvailable what fits leaves the host at the session's peak, and the level of the pressure line (section 2.2, "What fits"); with the lock never less than `ram-unlock-below` + 256 MiB; the lock is tried only if the RAM is within what fits. **SIZE needs a unit**: this key, `ram-host-floor`, `ram-gpu-reserve` and `ram-unlock-below` take 0 or at least 1 MiB (2026-12-06), so a bare `2048` (bytes) is refused with a warning and the default stays; it had been taken as 2 KiB, raised to 512 MiB, and Boot 15 locked 6656 MiB until the host swapped and xnuhost was killed. Write `2048M` or `2G` |
 | `--set ram-view=SIZE\|auto\|off` (also in `xnuhost.conf`) | **off** (until a phone boot proves it) | the memory view (section 2.2, "The memory view"): iOS is told SIZE of DRAM (`auto` = 12 GiB, an iPhone18,2's) over the same locked RAM: `hw.memsize_physical`, an iPhone18,2's per-process limits scaled to SIZE, and room in iOS's compressor for SIZE (`kern.compressor_pool_multiplier`). The RAM itself stays `ram=` (with `ram=auto`, the most that fits locked) |
@@ -176,7 +176,7 @@ all), `W` = `H` - `R`: pages the guest touched that Linux swapped
 out (zram on the phone; `st_blocks` counts them as held). A guest page that is swapped out costs a fault and a
 decompression in whichever vCPU or task touches it next. `S`, `Z` and `P` are `/proc/meminfo`'s SwapTotal - SwapFree,
 SwapTotal and PageTables (every iOS task is a Linux process with its own page tables over the memfd). First seen on the
-PC (2026-11-13, 4 GiB guest, the box under other agents' load): `2989 MiB in the host's RAM, 1058 MiB swapped out by the
+PC (2026-11-13, 4 GiB guest, the box under concurrent build load): `2989 MiB in the host's RAM, 1058 MiB swapped out by the
 host; host swap 3670 of 15871 MiB used, page tables 332 MiB`.
 
 `H` is the memfd's resident pages (what the guest has touched and not given back); `N` what the kernel gave back
@@ -1680,7 +1680,7 @@ to the VMM once). `thread_run` and `cpu_idle` are aarch64 code: `runtime/host-te
 boot part runs them (the test kernel under qemu-aarch64, without uclamp).
 
 What it does not change: a UI or realtime thread keeps 1024 while it runs, an interactive group's default thread the
-guest's request; no ceiling anywhere (the owner's rule; #57). Not covered: a kernel thread of the guest (no release) runs
+guest's request; no ceiling anywhere (upstream issue #57). Not covered: a kernel thread of the guest (no release) runs
 at the clamp of the last thread its vCPU released until the vCPU idles, releases another thread or gets a request (the
 guest does not tell the host when it switches to a kernel thread).
 
@@ -2244,7 +2244,7 @@ The `blk.rs` flush counts and times count every `fdatasync`, whichever side (vCP
   through the same filter; `tools/input-demo.script` has a hover, two strokes (a pressure ramp; a tilted even one) and
   the side button. Host tests: `src/pen/tests.rs` (`test_pen` of `tests/test_xnuhost.c` in the C).
 - **Sensors** (`src/motion.rs`, `runtime/bridges/sensors`, fix/sensors-als 2026-11-25; `docs/hardware.md` 7i). Settings:
-  `off` (no socket opened, as before), **`sensors=auto`** (the default since 2026-11-25, the owner: every new fix on; with no hub it is the old path) or `ssc`; `sensors-hz=5..200` (50: the
+  `off` (no socket opened, as before), **`sensors=auto`** (default; the bridge falls back if no hub is found) or `ssc`; `sensors-hz=5..200` (50: the
   accelerometer's and gyroscope's rate; the magnetometer's at most 25); `sensors-light=auto|0..7` (which of the hub's
   light sensors). From the command line, else the image set's `xnuhost.conf` (`overlay/userland/xnuhost.conf` on the
   phone). With the bridges on and sensors not off, after the pen and before the GPU, the board opens the phone's sensor

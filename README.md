@@ -1,11 +1,14 @@
 # obviouslydarwin
 
-**iOS 27 next to One UI on the Samsung Galaxy S25 FE.** No flashing: the iOS image lives in a folder, One UI's
-kernel keeps running, and a hold of Volume Up + Volume Down brings you back to One UI.
+**iOS 27 next to One UI on the Samsung Galaxy S25 FE.** This fork is developed for the S25 FE.
+The model tested here is `SM-S731B` (`r13s`, Exynos 2400). No flashing: the iOS image lives in a folder and
+One UI’s kernel keeps running.
 
 obviouslydarwin is **a fork of [OneiOS](https://github.com/akshaynexus/OneiOS)** (MIT), which runs iOS 27 on the
 Snapdragon Galaxy S24 Ultra. This fork ports it to the Galaxy S25 FE (Exynos 2400) and keeps the rest of OneiOS's
 work, credits and licenses.
+
+For other phones, see the [OneiOS device list](https://github.com/akshaynexus/OneiOS#devices).
 
 ## Status
 
@@ -16,7 +19,7 @@ work, credits and licenses.
 | Device profile (`galaxy-s25-fe`) | Done, host-tested: detection, 2D display defaults, CPU placement |
 | Hardware baseline | Read on an `SM-S731B`: CPU, GPU, panel, input, kernel features ([details](docs/devices/s25-fe.md)) |
 | OneOS app offers iOS on the S25 FE | Works: the "iOS 27" card on an SM-S731B |
-| Runtime release | `v0.1.74` on this repository; the app installs it with "Get the runtime" |
+| Runtime | OneOS downloads it from this repository’s releases with "Get the runtime" |
 | iOS 27.2.1 image | Made on the phone by the app (24B156) |
 | Boot (2D, CPU-composited) | Works: lock screen on SM-S731B; posts in under 4 ms since the CFMS stand-in |
 | Touch, side buttons, audio, battery | Activity verified in the session logs |
@@ -34,18 +37,21 @@ iOS needs Apple's XNU kernel, so obviouslydarwin runs a source-built **XNU 12377
 - **Nothing flashed.** The iOS image set is a folder beside One UI; One UI's kernel and partitions stay as they are.
 - **Hardware bridges.** `xnuhost` gives iOS a virtual machine backed by the phone's real hardware: display, touch,
   audio, Wi-Fi, Bluetooth and haptics.
-- **Safe way back.** Hold **Volume Up + Volume Down** to return to One UI in place. `xnuhost` never grabs the side
-  keys, never runs realtime threads and never touches power management.
+- **Return to One UI.** Hold **Volume Up + Volume Down** to request an in-place return. The S25 FE return test used
+  `oneios-tool phone return`. `xnuhost` never grabs the side keys exclusively, runs realtime threads, or writes to
+  `/sys/power`.
 
 More: [architecture](docs/architecture.md), [runtime switches](docs/switches.md), [GPU stack](docs/gpu.md),
 [hardware bridges](docs/hardware.md).
 
 ## Requirements
 
-- Galaxy S25 FE (`SM-S731B` / `r13s`, Exynos 2400). Other phones: use [OneiOS](https://github.com/akshaynexus/OneiOS).
-- Root with KernelSU on the running stock system. A locked bootloader is fine; temporary (jailbreak-mode) root works,
-  but root has to be active whenever you switch.
-- About 36 GB free on the phone while the iOS image is built (about half of that afterwards), Wi-Fi, and a charger.
+- **Phone:** Galaxy S25 FE. The tested model is `SM-S731B` (`r13s`, Exynos 2400).
+- **Root:** KernelSU on the running One UI system. Temporary root worked with a locked bootloader on the tested
+  phone. Root has to be active when switching.
+- **Storage:** Allow about 36 GB free to build the image. The completed iOS 27.2.1 image set measured 18.3 GB.
+  [Device measurements](docs/devices/s25-fe.md#verified-on-the-phone)
+- **Setup:** Wi-Fi and a charger.
 
 The iOS system files are downloaded directly from Apple's servers on the phone. **No Apple files are in this
 repository or its releases.**
@@ -62,8 +68,8 @@ How releases are made: [docs/releases.md](docs/releases.md).
 
 ## Build from source
 
-Linux x86_64 with Rust 1.95+, Android NDK 28.2 and the `aarch64-linux-android` target. Full guide:
-[docs/building.md](docs/building.md).
+Linux x86_64 with Rust 1.95+, Android NDK 28.2, and the `aarch64-linux-android` and `aarch64-unknown-none` targets.
+See [docs/building.md](docs/building.md) for the full toolchain requirements.
 
 ```sh
 cargo build --release --manifest-path tools/oneios-tool/Cargo.toml
@@ -97,12 +103,11 @@ Tools, phone paths and protocol names keep OneiOS's `oneios` prefix (`oneios-too
 
 ## Other devices
 
-**obviouslydarwin is for the Galaxy S25 FE only.** For any other phone, use **[OneiOS](https://github.com/akshaynexus/OneiOS)**:
-its releases, its device pages and its porting guide. Ports and device requests for other phones belong there, not
-here. The other phones' host rows stay in this code only so that OneiOS's changes merge cleanly; they are not tested
-here.
+obviouslydarwin’s development and documented phone testing focus on the Galaxy S25 FE. The other phones’ host
+rows remain so OneiOS changes can merge cleanly. OneOS can still offer iOS on phones that match those rows.
+For releases and test results for those phones, see [OneiOS](https://github.com/akshaynexus/OneiOS#devices).
 
-This repository keeps the pages of three other phones because the S25 FE work uses them:
+This repository keeps these device notes because the S25 FE work uses them:
 
 | Device | Why it is here |
 |---|---|

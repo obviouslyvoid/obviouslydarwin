@@ -1,27 +1,26 @@
-# GPU: virtio-gpu 3D on the phone's Adreno
+# GPU and display
 
-> **The Galaxy A56 (Xclipse 540, iOS 16.5)** has its own GPU port, Metal on Mesa radeonsi without Vulkan: [a56-gpu.md](devices/a56-gpu.md) (2026-11-24). The **Galaxy A55 (Xclipse 530)** shares the amdgpu render node but not yet the renderer: its first path is 2D (`gpu=2d`, [a55.md](devices/a55.md)).
+## Galaxy S25 FE (Xclipse 940)
 
-The **Galaxy S25 FE (Xclipse 940, iOS 27.2.1)** boots in 2D. On its system DMA heap, AMDGPU submissions work and
-the GPU and the CPU are coherent both ways; udmabuf imports hang in `sgpu`. With the experimental 24B156 Radeon
-plug-in, iOS opens Metal devices on radeonsi without GPU faults and SpringBoard runs on Metal, but no Metal-composited
-frame reaches the panel yet. See [s25-fe.md](devices/s25-fe.md), "GPU bring-up".
+The published runtime boots iOS 27.2.1 in 2D. The guest renders at 720×1560, scale 2, and 60 Hz. The
+display helper presents frames through SurfaceFlinger on the 1080×2340 panel. On the tested firmware,
+`exynos_drm` owns the panel connector (`card1-DSI-1`), while `sgpu` exposes the GPU render node. The
+CFMS stand-in prevents SurfaceFlinger buffer posts from waiting for a framework service during the session.
 
-Owner: fable-gpu. Date: 2026-11-10. The Metal path of OneiOS, as Droid-VM runs it on the same SoC: the guest's
-Metal plug-in runs Turnip, Turnip speaks the drm/msm protocol over virtio-gpu's DRM native context, and the host
-serves that protocol on `/dev/kgsl-3d0` with Droid-VM's `drm2kgsl`.
+The experimental path is Radeon Metal → Mesa radeonsi → virtio-gpu AMDGPU native context → `sgpu`.
+System DMA-heap buffers (`ram-heap=1`) support coherent access by the GPU and CPU. Importing a udmabuf
+into `sgpu` hung and froze the phone. Use `gpuctl amdgpu-info` to inspect the driver, and use `--heap`
+for AMDGPU submission probes on this phone.
 
-**State, plainly (2026-11-10; the host side is Rust since 2026-11-23, section 2, and that build has not run on the
-phone).** The host side is written, builds for Android and passes its tests on the PC. On the phone only
-`gpuctl` has run (2026-11-11, runtime 0.1.3, as root from the fork's Hardware checks): KGSL opened, the context and
-`GET_PARAM` worked, and the first buffer import failed with ENOMEM. The cause was found in Samsung's KGSL source and is
-fixed here (section 4.1); the fix has **not** run on the phone yet, `gpuctl` of the next runtime release shows whether
-it holds. The guest's kernel
-driver builds into the hosted kernel. Metal's kernel side is linked (2026-11-11, native-adreno; section 5):
-NativeAdreno's `AGXAccelerator` under the collection's `IOAcceleratorES` and its `AGXDeviceUserClient` over
-`droidvm_virtgpu_call`. On the PC it registers, IOKit matches it and the Metal plug-in's connection opens from
-inside the kernel; qemu has no KGSL, so no 3D context, blob or submit has run anywhere. The Metal plug-in is built on
-the PC for the iPhone18,2 24A446 shared cache and placed by the image hook (section 7); no boot has loaded it.
+On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
+visible. The Metal compositor boot reached SpringBoard without showing a frame on the panel. See the
+[S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
+
+## Inherited Qualcomm renderer reference
+
+The following sections document the Turnip, drm2kgsl, and KGSL path retained from OneiOS for Adreno devices.
+Their hardware results and configuration apply to those devices. The [A55](devices/a55.md) and
+[A56](devices/a56-gpu.md) pages describe the earlier Exynos work that informed the Radeon path.
 
 ## 1. The path
 
@@ -168,7 +167,7 @@ and drives this hold itself. 2.2's burst and rate rules and 0006's follow rule a
 (gpuctl).**
 
 On the phone with every app drawing (diagnostic session of 2026-11-12, clocks uncapped) the render server's frames took
-5-18 ms from submission to done at 231 MHz with the owner swiping, KGSL 15 % busy: the burst rule constrained a
+5-18 ms from submission to done at 231 MHz during a swipe, KGSL 15 % busy: the burst rule constrained a
 frame's own submission, KGSL dropped the constraint about 80 ms (its idle timer) after it, and the governor, seeing
 10-20 % busy, kept the lowest level, so every frame started at the bottom and the clock ramped inside it. A sustained
 animation (whose submissions keep the constraint alive) ran the same frames in about 2 ms (2026-11-11). Now:
@@ -1961,7 +1960,7 @@ from the `oneios-srprot` lines' `vm_protect 0x203478000-0x208960000`, which is t
   `mov w0, #1` (`wrapGLIsUsable`), and iOS 16's CoreImage has no CPU renderer. The A56 has no Metal device on iOS
   16.5 (`oneios-adreno: no Metal accelerator ...`, gpu=2d) and no OpenGL ES driver of any kind.
 - Who asked: with Bold Text, UIKit's styled images, `+[CUIShapeEffectStack sharedCIContext]` -> `contextWithOptions:`
-  (the owner's iOSPlus10 port found the same fault on 20H392, its `docs/boldtext-crash.md`, with a whole backtrace:
+  (the iOSPlus10 port found the same fault on 20H392, its `docs/boldtext-crash.md`, with a whole backtrace:
   the same `CI::GLContext::init() + 204`). Any app that reaches a CIContext without Metal can die the same way.
 
 **The fix:** a text fixup xnuhost adds for an image set of build 20F66 (`config::ios16_fixups`,

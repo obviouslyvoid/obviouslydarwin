@@ -1,17 +1,12 @@
 # The obviouslydarwin image set (format 1)
 
-Owner: image-build. Code: `profiles/`, `scripts/image/`, `tools/oneios-tool/crates/oneios-image{,build}/`. Tests: `cargo test -p oneios-image -p oneios-imagebuild -p oneios-tweaks` (section 9).
+An image set contains the iOS volumes, Data seed, overlay, trust data, and local kernel collection. The S25 FE
+build uses the iPhone18,2 restore profile for iOS 27.2.1 (`24B156`). The profile pins the IPSW members by size
+and SHA-256. OneOS and `oneios-tool build image` use the same image builder.
 
-The image set is to OneiOS what `system.raw` plus its overlays are to OneOS: the guest system, built on the
-owner's machine from the vendor's firmware, pinned by size and SHA-256, staged in a folder on the phone. For
-OneOS the firmware is an Android OTA and the builder is MysticGSI. Here it is Apple's restore file (IPSW) for
-iPhone18,2, iOS 27.0.1 (24A446), and the builder is `oneios-tool build image` (also accepted as `oneios-tool image
-build`; `serve`'s `make-image` uses the same Rust library on the phone). The former `scripts/image/build.sh`
-compatibility builder is retired: hosted tar seeds, custom roots and hooks, VM backends, kits, packing and macOS
-APFS seed orchestration all run in the Rust builder.
-
-Nothing of the set is in git or in a release: it is Apple's software. A release carries the scripts; each
-owner fetches from Apple and builds.
+The following example uses the inherited `24A446` profile to illustrate the format and command sequence.
+For the S25 FE build, see the [24B156 build guide](building.md#build-from-one-cli). Apple files and the locally
+prelinked `kernel.kc` stay in the local image set.
 
 ```sh
 oneios-tool build fetch --list 'profiles/ios-27.0.1-iPhone18,2.toml'      # compare the profile with Apple's file, about 1 MiB

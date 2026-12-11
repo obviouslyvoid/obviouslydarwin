@@ -9,18 +9,17 @@ inside the command (`scripts/bg.sh x env VAR=1 cmd`).
 Nothing of Apple's is ever committed or released: the IPSW parts, the image set and `kernel.kc` stay in `inputs/`
 and `out/`.
 
-Experimental iOS 16.5 Xclipse plug-ins build with `oneios-tool build guest radeon`.
-Use `oneios-tool build all --with-radeon` to include the validated Radeon artifacts in a local
-runtime package; this does not change standard release defaults.
+For the experimental S25 FE Radeon kit, use `oneios-tool build guest radeon --build 24B156`. The default
+S25 FE runtime uses 2D. The older iOS 16.5 Radeon build covers the inherited A55/A56 paths.
 
 ## Build from one CLI
 
-Build the host tool once, then run the complete flow from a OneiOS checkout:
+Build the host tool from the obviouslydarwin checkout. This example uses the S25 FE test profile, `24B156`:
 
 ```sh
 cargo build --release --manifest-path tools/oneios-tool/Cargo.toml
 T=tools/oneios-tool/target/release/oneios-tool
-$T build all --profile 24B156
+"$T" build all --profile 24B156
 ```
 
 `build all` fetches once, runs the kernel, guest, and core-helper lanes concurrently with the full available CPU
@@ -1234,7 +1233,7 @@ whole table; xnuhost's log has the line at its start. On another phone the defau
 `runtime/bridges/hw/host_device.rs` apply ([hardware.md](hardware.md) 7h); `--host-device none` (or
 `ONEIOS_HOST_DEVICE=none` for the ctl tools) runs today's defaults, `--host-device NAME` forces a row.
 
-obviouslydarwin supports the S25 FE only; other phones are ported in OneiOS, with its [device porting guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/porting.md).
+Hardware testing in this fork focuses on the S25 FE. See the [OneiOS device porting guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/porting.md) for work on other phones.
 The historical S25 capture below is supplemental, not the generic first step.
 
 **Galaxy S25 probe:** `tools/probe/s25-probe.sh` is a read-only script for the phone (root, One UI running): CPU,
@@ -1265,40 +1264,25 @@ scripts/serve/serve-image.sh --stop                                             
 ```
 
 URLs are also in `logs/serve-urls.txt`; each tunnel's log is `logs/serve-tN.log`. Check the download against the
-`.sha256` (same URL plus `.sha256`), then in the app: iOS 27 (OneiOS) → I have the file → the download.
+`.sha256` (same URL plus `.sha256`), then in the app: iOS 27 → I have the file → the download.
 
 ## 7. The OneOS fork app
 
 ### The checkout: the submodule `app/`
 
-The fork (`https://github.com/akshaynexus/OneOS`, branch `oneios`) is the submodule `app/` of this repository
-(`.gitmodules`: `branch = oneios`). Clone both at once, or add it to a checkout you have:
+The OneOS app is the `app/` submodule. Its source lives on the `app` branch of `obviouslyvoid/obviouslydarwin`.
 
 ```sh
-git clone --recurse-submodules https://github.com/akshaynexus/OneiOS     # app/ at the commit OneiOS recorded
-git submodule update --init app            # an existing checkout: the same
-git submodule update --remote app          # app/ at the head of the fork's branch oneios (what CI builds)
-git -C app switch oneios                   # to work on the fork in app/: a branch instead of a detached head
+git clone --recurse-submodules https://github.com/obviouslyvoid/obviouslydarwin.git
+# For an existing checkout:
+git submodule update --init app
 ```
 
-`--remote` moves only your `app/`; `git status` then shows `app` as modified. The commit OneiOS records for
-`app/` moves forward only in a commit made to pin it (`git commit -m "app: pin the fork at <sha>" --
-app`). Recorded now: `bd4bbf2` (2026-11-23, after v0.1.19: the switch's inner shell waits for xnuhost and records how it ended,
-`exit N` or `killed by signal S`, in its log and `session/xnuhost.exit`; the watcher copies it into `return.log` with what the
-host saw right after (dmesg, lmkd, logcat, the memory pressure); the app's log view names it (`killed by SIGKILL`); Gradle
-tests on the build laptop (`./gradlew test`): 719, 0 failures) on `6e3e387` (2026-11-23, for v0.1.19: the switch reads system_server's watchdog nodes with one `ls -l`
-per process, not one `readlink` per fd (`6437eef`: 1522 fds took 48 s on the phone, past the watcher's 60 s), and root's
-switch verb hands the app's versionCode to xnuhost's `versions:` line (`ONEIOS_APP_VERSION_CODE`); app 0.5.80 (209);
-Gradle tests on the build laptop (`./gradlew test`): 717, 0 failures) on `4416d6f` (issue 75: Make iOS image names
-its profile) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `OneiOS docs/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b` (2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged, `925a978`, version 0.5.65 (194); the core:root tests take `head -c 0` on a Mac; before it `43fc1b3`: upstream OneOS 0.5.31 merged; Update the kernel fetches Apple's kernelcache on the phone; Make iOS image builds the whole set on a fresh phone;
-the pairing files without Python, kb format 2, 2026-11-22; the shared debug key; a quick status that names its steps and stops after 20 s without root, the setup steps on iOS 27's page, clearer runtime and image choices, live hardware-check output; a check blocked by another job waits visibly). CI does not use the recorded commit: every build takes the head of `oneios` (`git submodule update --init
---remote app`, [history.md](history.md#releases) "CI and releases"). Nothing of OneiOS walks into `app/`:
-`git ls-files` (the CI checks, the host-test loop, `check-tracked-files.sh`) lists it as one entry, the runtime
-package takes `runtime/`, `kernel/` and `LICENSE` only, and the runtime job never checks it out.
+The main checkout records an app commit. Release CI checks out branch `app` using `git submodule update --init
+--remote app`. When updating the recorded commit, review the submodule diff before staging `app`. The runtime
+package and the APK are built by separate jobs.
 
-With `oneios-tool` (first choice; **not used for a real install yet**: no phone was attached; since 2026-11-21 the Linux PC has JDK 21 and
-`/opt/android-sdk` and built and tested the fork itself with `scripts/build-guest-manager.sh --debug` and `./gradlew
---max-workers=3 test assembleFullDebug`, 679 tests, 0 failures):
+Use `oneios-tool app` to inspect or build the app and to stage a debug APK for testing.
 
 ```sh
 T=tools/oneios-tool/target/release/oneios-tool
@@ -1306,14 +1290,13 @@ $T app version           # applicationId, versionName, versionCode, the commit; 
 $T app doctor            # JDK 21, an Android SDK with platform 37, the GitHub Packages login (a token is never printed)
 $T app build             # cd app-android && ./gradlew test assembleFullDebug (--no-test); then the APK's path, size, sha256, version
 $T app install           # adb install -r of that APK; refuses another signing certificate (never uninstall: that wipes the app's data)
-$T app install --release 0.4.86      # the CI prerelease oneios-0.4.86 instead, through gh
 $T app stage-scripts     # the fork's oneios_switch.sh, oneios_return.sh, oneios_root.sh into the stage, sha256 before and after
 $T app kb 24B156         # iOS 27.2.1's pairing files into the fork's assets/kb-24B156/ from this checkout (--check: compare only)
 ```
 
 The checkout is the first of: `--oneos DIR`; `ONEOS_DIR`; the current folder when it is a checkout; `app/` of the
-OneiOS checkout (the submodule: the default); `app/` of the OneiOS main checkout when the command runs in a worktree;
-`OneOS` beside the OneiOS main checkout (the clone from before the submodule). A checkout named by hand comes before
+obviouslydarwin checkout (the submodule: the default); `app/` of the main obviouslydarwin checkout when the command runs in a worktree;
+`OneOS` beside the main obviouslydarwin checkout (the clone from before the submodule). A checkout named by hand comes before
 `app/`, and a named folder that is no checkout is an error, not a reason to take `app/`. A checkout is a folder with
 `app-android/app/build.gradle.kts` and `switcher/assets/oneios_switch.sh`, whatever its name. An empty `app/` (the
 submodule is not initialised) is not one: the tool says so with the command, `git submodule update --init --remote app`,
@@ -1321,18 +1304,20 @@ and looks further; with nothing found it ends with status 1 and lists the places
 which checkout and how it was found; `$T app dir` prints the path alone. `cycle` (section 6) uses the same lookup.
 By hand, and what the tool runs:
 
-Repo `akshaynexus/OneOS`, branch `oneios`. Every OneiOS pull request and release builds the APK
-from the head of that branch (`./gradlew test assembleFullDebug`, and `./gradlew test` on macOS; the job `apk` of
-`.github/workflows/release.yml`, [releases.md](releases.md)). A push to `oneios` itself runs the fork's own
-`.github/workflows/oneios-apk.yml`: it builds the full debug APK (the workflow's own `GITHUB_TOKEN` reads the SESL
-packages), runs the unit tests and publishes the prerelease `oneios-<version>` on the fork (0.4.75 is the first
-with the Hardware checks screen). Locally: a `read:packages` token in `~/.config/twidget/github.properties`
-(`ghUsername`, `ghAccessToken`), then `cd app-android && ./gradlew test assembleFullDebug`.
+The app build needs JDK 21, the Android SDK, and GitHub Packages credentials with `read:packages`.
+Set `JAVA_HOME`, `GH_PACKAGES_USER`, and `GH_PACKAGES_TOKEN` for the current environment. From the repository root:
 
-**oneios-tool in the app (fork branch `app-oneios-tool`, PR akshaynexus/OneOS#10; not run on the phone yet).** The app
+```sh
+(cd app && scripts/build-guest-manager.sh --debug)
+(cd app/app-android && ./gradlew test assembleFullDebug)
+```
+
+Use the [release guide](releases.md) for the fork’s APK and runtime artifacts.
+
+**oneios-tool in the app.** The app
 runs the staged runtime's `bin/oneios-tool serve` as root, one process per flow (`oneios_root.sh tool work|read`, the
 fork's `docs/oneios.md` "oneios-tool in the app"): **Make iOS image** (Set up iOS 27's image step, and Tools on iOS
-27's page: the tool's `fetch` of the IPSW's members, then `make-image` and `tweaks`, which the tool still refuses),
+27's page: the tool's `fetch` of the IPSW's members, then `make-image` and `tweaks`),
 **Check every file** (Tools), **CPU, clocks and threads** (Hardware checks), and in Session logs **Analyse the last
 session**, **iOS's own log: boots** and **last boot**. The screen shows the tool's steps, progress, time left, space,
 pauses and refusals as the tool sends them (`tools/oneios-tool/README.md`, "serve"), with **Pause**/**Resume** when the

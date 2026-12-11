@@ -1,20 +1,15 @@
 # What the OneOS fork expects (session ABI 1)
 
-Owner: oneos. In obviouslydarwin the app is branch `app` of this repository, checked out as the submodule `app/`
-(`.gitmodules`: `branch = app`), with the history of OneiOS's fork `akshaynexus/OneOS`, branch `oneios`. In OneiOS
-(the text below): the fork `akshaynexus/OneOS`, branch `oneios`, as the submodule `app/` (`branch = oneios`; CI builds the head of that branch, not the
-recorded commit: `docs/building.md` section 7, `docs/history.md#releases` "CI and releases"; recorded: `0d8fdf5` (2026-11-23: fork branch `takeover-session` on `ff2e4a6`, not merged into `oneios`: the opt-in Android takeover, section 4a; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 715, 0 failures) on `ff2e4a6` (2026-11-23: fork branch `sm8850-support` on `5568231`, for `oneios`: the tribalfs packages from their three GitHub Packages registries with the environment's token first, JitPack never asked for them (YMGPwcca/OneOS `ab28274`, `590b4a6`); an early return writes the shmem THP mode back too, which the switch now writes only under its stop lock (part of their `403d8b4`); the Galaxy S26 Ultra warned with what is known, not refused (their refusal not taken: `OneiOS docs/s26.md`); Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 706, 0 failures) on `5568231` (2026-11-23: fork branch `s928w-support` on `726b66a`, for `oneios`: every S24 Ultra model number, the Canadian SM-S928W with its US bootloader and vendor model too, gets the SM-S928B's iOS 27 card, gate and switch, host-tested in `OneiosTest`, `ProfilesTest` and `OneiosScriptTest`; Gradle tests on the build laptop (:core:model:test :core:safety:test :core:root:testDebugUnitTest): 703, 0 failures) on `726b66a` (2026-11-23: fork `oneios` with `0cd45ad`, the boot screen's bar, and `2ef79b6`, CI signs with the shared key, merged into the upstream merge; the merged tree's Gradle tests on the build laptop: 701, 0 failures) on `6abbf5b`, 2026-11-22: upstream OneOS 0.5.32 to 0.5.35 merged (no change to session ABI 1 or the stage layout); before it `43fc1b3`:
-upstream OneOS 0.5.31 merged, the on-phone kernel update with Apple's kernelcache fetched by the phone, Make iOS image
-with `make-image` on a fresh phone, the pairing files of kb format 2 (no Python; `hello`'s `kb`), the shared debug key, a quick status (by the files' ids; the switch still hashes) and the setup steps on iOS 27's page, no change to session ABI 1).
-Its side of this is `docs/oneios.md`, `switcher/assets/oneios_switch.sh`, `switcher/assets/oneios_return.sh`
-and `app-android/app/src/full/assets/root/oneios_root.sh` there.
+This contract applies to obviouslydarwin and the OneOS app from this repository’s `app` branch. The app is checked
+out at `app/`. For the Galaxy S25 FE boot results, see the [device notes](../docs/devices/s25-fe.md).
+The app’s [integration guide](../app/docs/oneios.md)
+describes the setup screens and the root launcher. The runtime ships the switch and return scripts.
 
-Anything below that the booter, release-kernel or image-build cannot meet: change it on the board
-(`docs/history.md#agents`, Interfaces) and the fork follows. The fork reads only what is written here.
+See [Releases](../docs/releases.md) for the fork’s package and build inputs.
 
 ## 1. Runtime package (release-kernel packs it, booter's xnuhost is in it)
 
-- Release asset of `akshaynexus/OneiOS`: `oneios-runtime-<version>-arm64.tar.zst`, and next to it
+- Release asset of `obviouslyvoid/obviouslydarwin`: `oneios-runtime-<version>-arm64.tar.zst`, and next to it
   `oneios-runtime-<version>-arm64.tar.zst.sha256` holding one `sha256sum` line (`<64 hex>  <file name>`).
   `<version>` is `[0-9A-Za-z][0-9A-Za-z._-]*`. The app takes the latest release, or a pinned tag.
   The app can also import the same `.tar.zst` from a file ("I have the file"), for builds before a release.
@@ -87,7 +82,7 @@ A tool the package lacks is shown as "Not in this runtime", not as a failure.
 
 ## 2. Image set (image-build)
 
-- One `.tar.zst` the owner builds locally and imports in the app. Never downloaded. Same tar rules as above,
+- The app can import a locally built `.tar.zst`. The same tar rules apply,
   window at most 2^27 (`zstd -T0 -19 --long=27`: the app decompresses on the phone and keeps the window in
   memory), any size that fits the phone; one file at most 16 GiB.
 - `manifest.json` at the top (first member if possible):
@@ -230,36 +225,18 @@ removes them. The twelve steps, the log line that begins each and their measured
 
 ## 4a. The session mode: hosted, or the opt-in Android takeover (2026-11-23)
 
-The owner (2026-11-23): YMGPwcca/OneOS's Framework-takeover experiment as an option, the "Android takeover" that the
-iOS-first plan grows ([docs/history.md#plan-ios-first-session](../docs/history.md#plan-ios-first-session) section 5a). Off by default.
-The fork's side: its `docs/oneios.md`, "Android takeover" (fork branch `takeover-session`). **Not run on a phone yet.**
+Hosted mode is the S25 FE path. The optional Android takeover mode comes from OneiOS and requires a host row with `takeover: true`.
 
 **The setting the switch reads.** `session-mode=hosted|takeover`:
 
 1. root's `switch <versionCode> <ack> takeover` (the iOS 27 card's Switch sheet, its "Android takeover (faster,
    experimental)" box, offered on the S24 Ultra and S26 Ultra profiles only) passes `ONEIOS_SESSION_MODE=takeover`;
    without the third word nothing is passed;
-2. else the last `session-mode=` line of `image/xnuhost.conf`, then `image/overlay/userland/xnuhost.conf`, then (once
-   the fork follows `config/xnuhost.conf`) `config/xnuhost.conf`;
+2. else the last `session-mode=` line of `image/xnuhost.conf`, then `image/overlay/userland/xnuhost.conf`, then `config/xnuhost.conf`;
 3. else `hosted`.
 
-**Follow-up asked of the fork (2026-11-29, updated 2026-11-30 for issue #109):** xnuhost and `oneios-tool` support
-mutable session config at `$STAGE/config/xnuhost.conf` (outside `image/` and `manifest.json`), and `image verify`,
-archive verify, and `phone image-check` all skip session config (`xnuhost.conf`, `overlay/userland/xnuhost.conf`) so
-edits never break verification. For backward compatibility with OneOS app `<= 0.5.104`, `oneios-tool image manifest`
-(since 2026-11-30, issue #109) keeps listing `overlay/userland/xnuhost.conf` in `manifest.json` when present on disk so
-`oneios_root.sh`'s `conf_lists` / `manifest_refile` does not block the Switches UI or Edit file; `phone manifest DIR`
-also inserts a missing `overlay/userland/xnuhost.conf` entry when repairing a `v0.1.54` manifest. Still needed in the
-`app/` (`akshaynexus/OneOS`) submodule:
-(a) `oneios_switch.sh`'s preflight (`session_mode_pick`, `display_back_pick`, `takeover_stops_pick`, `takeover_conf`,
-`takeover_checks`, `--stop-loop`) still reads only `$STAGE/image/xnuhost.conf` and `$STAGE/image/overlay/userland/xnuhost.conf`
-(it should append `$STAGE/config/xnuhost.conf` last, and bind-mount `/data/config` read-only in `--inner`);
-(b) `oneios_root.sh` `do_conf` (`CONF_REL=overlay/userland/xnuhost.conf`, `conf_lists`, `manifest_refile`) still edits
-`$STAGE/image/overlay/userland/xnuhost.conf` and requires it in `manifest.json` (it should switch to
-`$STAGE/config/xnuhost.conf` and drop the manifest/list rewrites, and `OneiosSwitchesActivity.kt` /
-`OneiosConfEditActivity.kt` should show the specific error rather than the generic `"oneios-tool did not start"` header).
-All other xnuhost settings in `$STAGE/config/xnuhost.conf` already work immediately without a fork update because
-`--inner` binds `$STAGE` to `/data`.
+The app launcher writes mutable settings to `$STAGE/config/xnuhost.conf`. The switch script reads it after the
+image configuration. Since the settings file lives outside the verified image, editing it does not alter the image manifest.
 
 `hosted` is the session of sections 4 to 6 exactly as it was: no file, no line, no step, the same xnuhost command line.
 Another word is refused by the preflight (`session-mode 'X' ... is not hosted or takeover`).

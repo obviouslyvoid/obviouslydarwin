@@ -1,25 +1,24 @@
-| `galaxy-s25-plus` | `SM-S936*`, `pa2q`, `SM8750` [F], platform `sun` [I] (Clysmic590/OneIOS-s25plus, 2026-11-29; record `profiles/host-galaxy-s25-plus-sm8750.toml`) | `panel-fallback=1440x3120@120`, `boot-args-add=oneios-hid-buttons-builtin=1 oneios-button-haptics=1`, `ONEIOS_THERMAL_SOC_TRIPS=1`, `ONEIOS_THERMAL_SOC_SAMPLES=3` | [F] a QHD+ 1440x3120 panel up to 120 Hz (the fork's row had the base S25's 1080x2340: not taken); the built-in side keys as the base S25 [I]; the SoC rule as the S25 Ultra's [I]. Not taken: the fork's RAM share, reaper and `vm_compressor` swap (iOS's RAM is never swapped), its skin/battery thresholds. Before this row an S25+ got the S25 Ultra's by its SoC. Not booted on this tree ([s25.md](devices/s25.md) "Galaxy S25+") |
-# Hardware: what the Galaxy S24 Ultra has and how iOS reaches it
+# Hardware bridges
 
-Owner of this file: the bridges agent (`drivers/`, `runtime/bridges/`). Date: 2026-11-10.
+The Galaxy S25 FE runs iOS with guest drivers in `drivers/` and host bridges in `runtime/bridges/`.
+One UI’s Linux kernel and vendor services remain active while the app switches the Android framework out.
 
-iOS 27 runs on a source-built XNU inside xnuhost, a process on One UI's kernel. One UI's kernel, init services,
-vendor HALs, audioserver, cameraserver and surfaceflinger keep running in a session; zygote, system_server and every
-app are gone. So each device has two halves:
+## Galaxy S25 FE
 
-- a **driver in the kernel** (`drivers/`, or one taken unchanged from UniXNU-droidvm) that iOS's daemons talk to;
-- a **host bridge** in xnuhost (`runtime/bridges/`) that uses the Linux or Android interface. The host side (xnuhost,
-  the bridges, the helpers) is Rust since 2026-11-23 (`runtime/RUST.md`: a port of the C, one module per C file, every
-  log line byte for byte); **no phone run of the Rust runtime yet**: every phone result in this file is of the C build.
-  So are the host-test names and check counts given with a date (`test_bridges` 377, `test_wifi` 301, `test_xnuhost`,
-  ASan and UBSan, `make test`): each C test is now a Rust test with the same cases (`cd runtime && cargo test -p
-  onebridges`, `-p xnuhost`, ...; `runtime/tests/host.sh` runs them all), and the C files named in dated records are
-  now the Rust modules of the same names (`hci.c` -> `runtime/bridges/bt/hci.rs`).
+| Interface | Host path and S25 FE evidence |
+|---|---|
+| Display | SurfaceFlinger presentation in hosted 2D mode. The panel is on `exynos_drm`. The runtime reached the Lock Screen. |
+| GPU | Xclipse 940 uses `sgpu` with the AMDGPU interface. See [GPU and display](gpu.md) for the experimental Radeon path. |
+| Input | The runtime forwards evdev events through virtio-input. Touch and side-key reports appear in the S25 FE boot log. |
+| Audio and battery | The runtime connects to Android audio and power interfaces. The boot log shows speaker periods and a guest battery source. |
+| Other bridges | See the [S25 FE device reference](devices/s25-fe.md) for the hardware inventory and known limits. |
 
-Marks: **[F]** read in a source at a pinned commit, or reported from the owner's phone (SM-S928B, kernel
-`6.1.162-android14-11`, board notes of 2026-11-10 in `docs/history.md#agents`). **[I]** inference. **[U]** unknown until tried
-on the phone. **Nothing in this file has run on the phone**: the host bridges pass their unit tests on the PC, build
-for Android, and the kernel-side drivers compile and link-check against the kernel build.
+## Inherited OneiOS hardware reference
+
+The component sections below retain the driver contracts, implementation notes, and upstream measurements for
+the hardware they name. S24 Ultra observations refer to the SM-S928B unless a different model is specified.
+For S25 FE results, use the device reference above. Marks: **[F]** observed in source or on hardware,
+**[I]** inferred, **[U]** awaiting a measurement.
 
 ## 0. State at a glance
 
@@ -239,7 +238,7 @@ Design of 2026-11-12 (owner): **no NAT**. Wi-Fi works the way a Treble GSI gets 
 that uses the radio, and it drives the vendor's own Wi-Fi stack. The tap, the private subnet and `oneios-net.sh` are
 the old route; xnuhost runs them only with `wifi=tap`.
 
-### The phone [F, read on the owner's phone 2026-11-12 unless marked]
+### The phone [F, SM-S928B, 2026-11-12 unless marked]
 
 - Chip: Qualcomm WCN785x / FastConnect 7800 ("kiwi"): DT node `compatible = "qcom,cnss-kiwi"`, `supported-ids =
   <0x1107>` (`samsung/e3q_eur_openx_w00_r09.dts` line 17994); modules `qca_cld3_kiwi_v2` + `cnss2` (`ethtool -i
@@ -562,7 +561,7 @@ REQUEST, ACK of 192.168.2.192 from 192.168.2.1), and then web pages did not load
 has, and what was missing:
 
 - **No line said anything about the traffic after DHCP.** The only counts were virtio's 60 s line: `net#0 q0 +430 q1
-  +452` to `q0 +759 q1 +785`, about 7 to 13 frames a second each way, while the owner tried to load pages. Nothing
+  +452` to `q0 +759 q1 +785`, about 7 to 13 frames a second each way, while loading pages. Nothing
   said whether frames were dropped, where, or why.
 - **iOS itself was slow to answer**: 11 s from the join to iOS's DISCOVER, and 2.6 s from the OFFER to its REQUEST,
   with every guest CPU busy (`oneios-cpu: ... (all 800%)`: the poster extensions, osanalyticshelper) and the host at
@@ -861,9 +860,9 @@ and its switch does nothing for about three minutes, then Wi-Fi comes on by itse
 10:35:31.07, `first naming (en0 attached ...): by configd[34], +125.535 s after the driver's start`, `*QUIET&NAMED*`
 at 10:35:32.62, then `first enable (IFF_UP): by configd[34], +174.342 s`: **49 s after the naming**. Before that wifid
 already had en0 and scanned (`60 s: events 10x24; scans asked 24 (started 5, reused 19, ...)`, POWER read 10 times as
-on, no `sets 19` even at the owner's taps). One of those 49 s: `SCPreferences(InterfaceNamer:writeInterfaceList:
+on, no `sets 19` even during touch input). One of those 49 s: `SCPreferences(InterfaceNamer:writeInterfaceList:
 NetworkInterfaces.plist) lock held for 6.427 seconds`. wifid's first power set: `first power on: by wifid[40],
-+376.703 s`, at the owner's toggle.
++376.703 s`, at the Wi-Fi toggle.
 
 **Who sets IFF_UP, read in the open source** (apple-oss-distributions `bootp-534.120.2`, `configd-1405.120.5`; nothing
 of Apple's binaries disassembled for this):
@@ -1208,7 +1207,7 @@ join enabled requested by "..." enabled 1`). The Settings switch off and on, or 
 - HAL: **HIDL** `android.hardware.bluetooth@1.1::IBluetoothHci/default`, init service `vendor.bluetooth-1-1-qti`
   (`vendor/bin/hw/android.hardware.bluetooth@1.1-service-qti`,
   [android_device_samsung_sm8650-common@48c66f6](https://github.com/samsung-sm8650/android_device_samsung_sm8650-common/blob/48c66f6543b31784fce4e7d23ea855897f18ce6e/proprietary-files.txt)
-  line 126; running on the owner's phone). Not the AIDL HAL. It owns power, the UART and the firmware download.
+  line 126; running on the SM-S928B). Not the AIDL HAL. It owns power, the UART and the firmware download.
 - Its only client is Android's Bluetooth app, a zygote child: gone in a session, so the HAL is free [I: the HAL
   closes the controller when its client dies].
 - Checked on the phone 2026-11-12: `lshal` lists `android.hardware.bluetooth@1.0::IBluetoothHci/default` and
@@ -5394,7 +5393,7 @@ defaults from one compiled-in table, `runtime/bridges/hw/host_device.rs` (its AP
 The same table is published twice more (2026-12-03): `oneios-tool devices --json` writes it as a runtime package's
 `lib/devices.json` (step 1e of `runtime/package.sh`), and the repo commits it at its root as `devices.json` —
 regenerated by the `oneios-phone` guard test when the table moves — so the OneOS app can read the host-device list
-from `https://raw.githubusercontent.com/akshaynexus/OneiOS/main/devices.json` before any runtime is staged
+from `https://raw.githubusercontent.com/obviouslyvoid/obviouslydarwin/main/devices.json` before any runtime is staged
 (tools/oneios-tool/README.md, "devices").
 The table is the source of truth: the host profile files (`profiles/host-galaxy-s24-ultra-sm8650.toml`, one for every S24 Ultra model number,
 the SM-S928W too; `profiles/host-galaxy-s25-ultra-sm8750.toml`, `profiles/host-galaxy-s25-sm8750.toml`, `profiles/host-galaxy-s25-plus-sm8750.toml`, `profiles/host-galaxy-s26-ultra-sm8850.toml`, `profiles/host-galaxy-s26-sm8850.toml`, `profiles/host-galaxy-s26-exynos-s5e9965.toml`, `profiles/host-galaxy-s23-sm8550.toml`, `profiles/host-xiaomi-mi-a3-sm6125.toml`) are records for
@@ -5422,6 +5421,7 @@ environment variable that is set) > the table's default > the built-in default.
 
 | Name | Matched by | Defaults it changes | Why, and what is not set |
 |---|---|---|---|
+| `galaxy-s25-fe` | `SM-S731` model prefix, `r13s`, and `s5e9945` must all match | `gpu=2d`, 720×1560 at scale 2 and 60 Hz, `ram-heap=1` | The strict match keeps the S25 FE defaults separate from other phones that share the SoC. See [the S25 FE host row](devices/s25-fe.md#the-host-row) for the full settings. |
 | `galaxy-s24-ultra` | `SM-S928*` (every S24 Ultra model number: below), `e3q`, SoC `SM8650`, platform `pineapple` | `pen=auto`, `encoder=auto`, `session-mode=takeover`, `display-ack=send`, `gpu-level=hold`, `gpu-anim-hold-ms=1200`, `cpu-ui-hold-ms=250`, `sensors-hz=20`, `ram-session-reserve=2048M`, `thermal-cap-uclamp-max=448`, `thermal-cap-dwell-ms=120000`, `boot-args-add=oneios-cpufreq-classes=0x3c8 oneios-malloc-reclaim=backboardd,SpringBoard oneios-icons-generation=8 oneios-disable-jobs-add=com.apple.PerfPowerServices,com.apple.mediaanalysisd,com.apple.mediaanalysisd.service,com.apple.intelligenceflowd,com.apple.intelligenceplatformd oneios-airfair-deadline=1 oneios-gpu-role=1 oneios-screenrec=1 oneios-prewarm=1 oneios-prewarm-archive=1 oneios-prox=1 oneios-baro=1`, `ONEIOS_CPU_FAST_FIRST=1`, `ONEIOS_CPU_PIN_CORE_CTL=1` (2026-12-07) | the home device: promoted from the owner's stable Boot 15k/15l S24 Ultra config (settled at 114–168% host CPU, case 30.2 °C, SoC 37–57 °C, 0 thermal bounces; vs issue #133 defaults at 740% CPU / 50.5 °C case / 26 bounces under legacy `0x63` crowding without uclamp or `0115`/`0117`/`0125`). `display=drm` stays opt-in in `xnuhost.conf` because OneOS's `oneios_switch.sh` only stops SurfaceFlinger when `xnuhost.conf` names `display=drm`. Every key can still be overridden by `xnuhost.conf` or the command line. `takeover: true`: `session-mode=takeover` is default in sessions (`session-mode=hosted` overrides) |
 | `galaxy-s25-ultra` | `SM-S938*`, `pa3q`, `SM8750`, platform `sun` [F] (YumikoHayamato/OneiOS: the fork's SM-S938B) | `panel-fallback=1440x3120@120`, `width=880`, `height=1912`, `scale=2`, `hz=60` (2026-12-08, DriftCore647), `pen=auto`, `encoder=auto`, `session-mode=takeover`, `display-ack=send`, `gpu-level=deadline` (2026-12-08; was `hold` + `gpu-anim-hold-ms=1200`), `cpu-ui-hold-ms=250`, `sensors-hz=20`, `ram-session-reserve=2048M`, `thermal-cap-uclamp-max=320` (2026-12-08; was 448), `thermal-cap-dwell-ms=120000`, `boot-args-add` (built-in buttons/haptics + `0117`/`0122`/`0125`/prox/baro), `ONEIOS_THERMAL_SOC_TRIPS=1`, `ONEIOS_THERMAL_SOC_SAMPLES=3`, `ONEIOS_THERMAL_SKIN=39,42,44,46,47` (2026-12-08: the step from a 47 C case), `ONEIOS_CPU_FAST_FIRST=1`, `ONEIOS_CPU_PIN_CORE_CTL=1`, `ONEIOS_CPU_ALL_P=1` | [F] the fork's sessions 1-7 (2026-11-19, One UI 9.0) + DriftCore647 sessions 1-19 + S24 Ultra Boot 15k/15l thermal/efficiency defaults (2026-12-07). Not set: the backlight (`panel0-backlight` max 12750 [F], One UI's manual top not measured on this phone; the S26's 2300 is not assumed). `ONEIOS_CPU_ALL_P=1` puts all 8 homogeneous Oryon cores in P so no `oneios-cpufreq-classes` override is added |
 | `galaxy-s25` | `SM-S931*`, `pa1q`, `SM8750`, `sun` [F] (the `S931BXXUCDZIF` vendor_boot DT compatible list) | `panel-fallback=1080x2340@120`, `corner-radius=34`, `encoder=auto`, `session-mode=takeover`, `hw-backend-thermal=treble`, `hw-backend-fallback=1`, `display-ack=send`, `clocks-top=oneui`, `gpu-level=deadline`, `gpu-anim-hold-ms=400`, `cpu-ui-hold-ms=100`, `sensors-hz=20`, `ram-session-reserve=2048M`, `thermal-cap-uclamp-max=320`, `thermal-cap-dwell-ms=60000`, `boot-args-add` (built-in buttons/haptics + `0117`/`0122`/`0125`/prox/baro), `ONEIOS_THERMAL_SOC_TRIPS=1`, `ONEIOS_THERMAL_SOC_SAMPLES=3`, `ONEIOS_THERMAL_SKIN=39,42,44,46,47`, `ONEIOS_CPU_FAST_FIRST=1`, `ONEIOS_CPU_PIN_CORE_CTL=1` | [F] a 1080x2340 panel (`PA1_S6E3FAE_AMB616FL03`) with 34 dp / 102 px rounded corners (`corner-radius=34`, NoNameBuilder/OneiOS `120df342`); built-in side and power keys (`23b9b85f`); case temperature from the stock `android.hardware.thermal` HAL `SKIN` sensor with file fallback (`9bed1282`); the base-model efficiency defaults do not establish a fix for delayed GPU startup or hard resets (#149) |

@@ -74,7 +74,7 @@ One portability fix was needed: Linux/Android's `sched_getscheduler`/`sched_sets
 fail** (`oneios-common` 15, of them `job` 8; `oneios-image` 34 and its `tests/` 5 + 1 + 1, the new one
 `apfs_copy.rs`; `oneios-ioslog` 4; `oneios-kernel` 5 + 12; `oneios-ksym` 4 + 9; `oneios-log` 8; `oneios-package` 6;
 `oneios-phone` 29, of them the local forms 3; `oneios-prelink` 3; `oneios-serve` 8; `oneios-sym` 7;
-`oneios-testkit` 2; `oneios-tool` 1 + `tests/serve.rs` 21). The box ran other agents' builds: a build took 10 to
+`oneios-testkit` 2; `oneios-tool` 1 + `tests/serve.rs` 21). The box ran concurrent builds: a build took 10 to
 22 minutes.
 
 **For the phone itself (Android arm64, 2026-11-15; the first step of `docs/history.md#todo`, "Make the iOS image on the
@@ -102,7 +102,7 @@ the phone"); the OneOS app runs that file as root, one `serve` per flow (`oneos/
 
 With `serve` (2026-11-15, "serve" below) the same lines build on the Linux PC (NDK r28c, `linux-x86_64`, API 30;
 `rustup target add aarch64-linux-android`): **14,556,592 bytes stripped** (13.9 MB before), a PIE for
-`/system/bin/linker64`; 12 to 22 min on that PC while other agents' builds ran (270 to 480 s of CPU). One change was needed:
+`/system/bin/linker64`; 12 to 22 min on that PC while concurrent builds ran (270 to 480 s of CPU). One change was needed:
 bionic calls the time-sharing class `SCHED_NORMAL` (the libc crate for Android has no `SCHED_OTHER`). **This build
 was not run**: no phone on that box. On Android the tool puts itself at nice 10 (every command; `--nice` 10 to 19).
 The measurement to run on the phone, as root with One UI up and no session:
@@ -211,7 +211,7 @@ published with the same linked changelog as the main release and a line saying t
 
 ## serve: one process for the app (the protocol)
 
-The OneOS app runs the iOS steps on the phone itself (the owner's design, 2026-11-15): **one executable, started once
+The OneOS app runs the iOS steps on the phone itself: **one executable, started once
 per flow as root, no JNI library.** `oneios-tool serve` is that process. The app writes one request per line to its
 standard input and reads progress and result lines from its standard output. Kotlin only starts it, sends requests
 and shows what comes back: every check and every decision is in the tool.
@@ -374,7 +374,7 @@ the request ends with `ok`.
 
 ### Downloads on a mobile network: pause, resume, retries, parallel ranges
 
-(The owner's request of 2026-11-15, branch `tool-download-resume`.) Every network request of `serve` (`download`,
+Every network request of `serve` (`download`,
 `fetch`, `zip-get`, `zip-ls`) goes through one transfer layer (`crates/oneios-image/src/transfer.rs`). What the app
 can rely on:
 
@@ -800,7 +800,7 @@ oneios-tool checks classify <id> --missing TOOL [--kv]
 
 **The committed copy at the repo root** (2026-12-03): `devices.json` is the same manifest, committed at the repo root
 so the OneOS app can fetch it from
-`https://raw.githubusercontent.com/akshaynexus/OneiOS/main/devices.json` before any runtime is staged (its resolution
+`https://raw.githubusercontent.com/obviouslyvoid/obviouslydarwin/main/devices.json` before any runtime is staged (its resolution
 order: this fetch, the app's last-good cached copy, the staged runtime's `lib/devices.json`, the built-in app list).
 It is generated, never edited by hand: `devices.rs`'s
 `the_committed_devices_json_matches_the_table` (`cargo test -p oneios-phone`) fails with the refresh command when the
@@ -1131,7 +1131,7 @@ oneios-tool ioslog save SOURCE NAME.logarchive        # the copy the manual step
 
 ### health: the counts that tell lag and heat apart
 
-`ioslog health` (2026-11-15, the owner's request: every session shows the same lasting numbers) counts, for one
+`ioslog health` counts, for one
 boot, the lines of iOS's own log that say that a main thread hung, a process was killed or a call timed out. One
 line per kind: its count; for hangs the total seconds, the longest and how many were over 1 s; the top processes;
 and, where the lines name something, those names.
@@ -1274,8 +1274,7 @@ oneios-tool ioslog health out/session-logs/2026-11-15/main-8644ae9-b/data.img --
 
 ### keyboard: the keyboard's path in one boot
 
-`ioslog keyboard` (2026-11-22, the owner's report: typing lags, a key comes out twice, the keyboard goes away in
-Spotlight, keys do nothing in the captive portal's sheet) counts, for one boot, the lines of the keyboard's path with the
+`ioslog keyboard` (2026-11-22, keyboard stalls, duplicate events, and dismissed keyboard surfaces) counts, for one boot, the lines of the keyboard's path with the
 same counter and report as `health` (`crates/oneios-ioslog/src/keyboard.rs`, its own table `KEYBOARD`; health.rs's
 `Counter::with` and `read_with` take any table). Its options are health's. One line per kind:
 
@@ -1369,7 +1368,7 @@ Result (Linux x86_64, 2026-11-12, Mandiant's test archives of BUILDING.md; every
 
 The image has no `logdata.LiveData.tracev3` (only `log collect` writes one), so its entry count is lower than the
 archive's. Run again on all seven after the third round's changes to the reader (compressed files, attributes kept
-in streams, the apfs-fuse backend): every step the same, 140 checks. The box ran two other agents' jobs: the times are not clean.
+in streams, the apfs-fuse backend): every step the same, 140 checks. The box ran two concurrent jobs: the times are not clean.
 
 `ioslog` decodes on one thread. Decoding the tracev3 files side by side was tried (2026-11-12) and is not in
 the tool: the library's per-file function needs its oversize cache, whose module is private, its string storage is
@@ -1706,7 +1705,7 @@ plain_sha256: Option<String>, log: &dyn Fn(String) + Sync, embedded: bool }` (`e
 `segment_size`, `segments_per_cluster`, `clusters`, `already`. Steps it says: `key`, `check` (a resume), `decrypt`
 (progress in plain bytes), `place`.
 
-Proof on the Linux PC (2026-11-21; i9-12900H, 20 CPUs with SHA-NI, NVMe with btrfs at 96% full; other agents' jobs
+Proof on the Linux PC (2026-11-21; i9-12900H, 20 CPUs with SHA-NI, NVMe with btrfs at 96% full; concurrent jobs
 ran): both members fetched again from Apple (`image fetch --only os,systemos`, 3 minutes, CRC-32 and the SHA-256s of
 inputs.json as before) and decrypted with the key from Apple's key service:
 
@@ -1930,7 +1929,7 @@ the phone's Data store over (docs/image-format.md section 5); restaging the old 
 
 **The PC boot of the new set** (docs/building.md section 5's command: `qemu-aarch64 -cpu cortex-a710` of the v0.1.12
 runtime's `bin/xnuhost --mode bench --image SET --kernel SET/kernel.kc`, a new Data store, `--cpus 8 --ram 4G`, under
-`timeout 900`; the box had a load of 7 to 22 from other agents' jobs): `OneiOS Data: seed verified: 6032 files
+`timeout 900`; the box had a load of 7 to 22 from concurrent jobs): `OneiOS Data: seed verified: 6032 files
 (1252792964 bytes), 14818 folders, 1 links, 0 extended attributes` at +158 s (the 20,851 entries; oneios-seed read the
 new headers), SpringBoard running at +257 s, `guest ready: first frame
 (it has content)` at +372 s and `session/ready` written (the boot of the old set on 2026-11-21, release3: SpringBoard
@@ -2134,7 +2133,7 @@ the kernel** (2,471,575 addresses asked of `addr2line`, 761,328 runs of equal an
 `meta.json` 0.1 MiB. After that a call reads neither the collection nor the kernel nor an object file, so the
 index stays right when the next kernel build replaces the object files. The threads (`-j N`, default: the CPUs)
 each take a share of the addresses; `index.bin` is the same file for 1, 3 and 4 threads. Times on the Linux PC (4
-CPUs; other agents' builds were running, load 3 to 12): **the first call for a pair 2.2 to 4.4 s** (the index
+CPUs; concurrent builds were running, load 3 to 12): **the first call for a pair 2.2 to 4.4 s** (the index
 1.3 to 3.7 s with 4 threads; with `-j2` 1.7 to 2.8 s at load 3 and 6 to 9 s at load 8 to 12; hashing the two files
 once is about 0.7 s), **later calls 4 to 10 ms** for a panic block of 19 addresses, the process from start to end
 (0.18 s in one call; a guess: the index was no longer in memory. Not looked into).
@@ -3177,7 +3176,7 @@ SPEED=4096:280 tools/oneios-tool/tests/phone/sparse-compare.sh   # also the time
   blocks than the script's. The same on a stream of 32 GiB with 2.18 GB of data (`SPEED=32768:2100`, 41
   checks): the script's copy holds 4.52 GB in 459 regions, `sparse-write`'s 2.18 GB in 3648.
 
-Speed (the same machine: i5-7500, 4 cores; other agents' builds ran most of the time, load 1 to 10, so wall times
+Speed (the same machine: i5-7500, 4 cores; concurrent builds ran most of the time, load 1 to 10, so wall times
 of one command moved by a third and more from run to run; CPU times did not). Two streams of `debug mkstream
 phone`: 32 GiB with 2.18 GB of data in 3648 runs (1.22 GB packed with `gzip -1`), and 4 GiB with 302 MiB of data
 (165 MB packed).
@@ -3326,10 +3325,8 @@ by themselves).
 
 ## app
 
-`oneios-tool app [--oneos DIR] [--serial S] CMD`: the OneOS fork's app (`akshaynexus/OneOS`, branch `oneios`).
-**The app was not built and not installed with this tool yet**: the owner's decision is that the Linux box builds no
-app and gets no JDK 21 or Android SDK for it, so the tool is written for a host that has them (the Mac) and tested
-with stand-ins. `app version` was run on the real clone.
+`oneios-tool app [--oneos DIR] [--serial S] CMD`: the OneOS app (this repository’s `app` branch).
+The host needs the app toolchain described in the [build guide](../../docs/building.md#7-the-oneos-fork-app).
 
 ```sh
 oneios-tool app version [--no-phone]     # applicationId, versionName, versionCode, the commit; the installed app's version and certificate
@@ -3357,7 +3354,7 @@ oneios-tool app kb 24B156 [--check] [--repo .]   # one build's pairing files (as
      `git rev-parse --git-common-dir`): a new worktree's `app/` is empty;
   6. `OneOS` beside the OneiOS main checkout: the clone from before the submodule.
 
-  Why this order: the owner's order is `app/` first, and among the places the tool finds by itself it is. A
+  Why this order: `app/` is the default submodule path. A
   checkout **named by hand** (1 and 2; 3 is the folder the user stands in) still comes before it, as before the
   submodule, so that a named checkout is never silently replaced by the default. For the same reason a named folder that
   is no checkout is an error and the lookup does not go on to `app/`; and when `ONEOS_DIR` (easy to forget in a
@@ -3590,7 +3587,7 @@ What runs in threads:
   before (the rebinding allocates stubs and counts as it goes: its order is the output's).
 - Between steps, and between the kexts of `hosted` and `emit`, a request of `serve` can be stopped.
 
-Measured on the Linux PC (4 CPUs; other agents' builds were running, so each run had a CPU weight of its own),
+Measured on the Linux PC (4 CPUs; concurrent builds were running, so each run had a CPU weight of its own),
 kernelcache `349c4692...`, the Linux-built kernel `13ed0b70...` with its reference:
 
 | Way | Wall | CPU | `kernel.kc` |
