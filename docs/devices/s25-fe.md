@@ -188,6 +188,13 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     10 of 10). QuartzCore: 183 of 249, none worse.
     - QuartzCore's remaining refusals: `input air.imageblock` (46), `air.get_read_sampler` (16), and a few
       single ones (`llvm.umax.i32`, `air.get_null_texture_2d`).
+  - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on rebuilt): every SpringBoard pipeline compiles
+    (`uber` in all its variants `ok`); the only refusals left are `cameracaptured`'s `VCPRender` (imageblock) and
+    `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still
+    step 10: xnuhost flushes about 6.5 guest frames/s, but the guest's GPU report counts `frames +0` and only a
+    few submissions every 10 s, and backboardd's Metal lines stop at 18:34:49 after one burst of 776x24 passes,
+    before SpringBoard starts. One fence took 3-6 s to retire. `[U]` Why backboardd does not composite.
+    The phone reached 43 °C (battery) within about 4 minutes of the session.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 
