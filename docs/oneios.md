@@ -1,54 +1,39 @@
-# iOS (OneiOS)
+# iOS integration in OneOS
 
-OneiOS integrates Apple's iOS as a OneOS-style session alongside One UI. Unlike OneOS's Android guests, OneiOS is not an
-`ImageRef` and uses no Android framework overlays or guard jars: One UI's framework stops, and the session starts
-**`xnuhost`** — OneiOS's source-built XNU running as a userspace Linux process on One UI's kernel — against an iOS image
-set built or imported by the user.
+The OneOS full app on this branch stages and switches into obviouslydarwin on the Galaxy S25 FE. The app stops the
+One UI framework and starts `xnuhost`, which runs hosted XNU against a local iOS image while the Linux kernel and
+vendor services keep running. This path uses its own stage and root launcher. Android guest `ImageRef` overlays
+and guard jars are outside this flow.
 
-Volume Up + Volume Down held for 3 seconds returns to One UI in place when every post-session check passes, or by a
-clean reboot failsafe otherwise. Holding **Power + Volume Down (~7 s)** performs a hardware restart into One UI from any
-state.
+Hold **Volume Up + Volume Down** for three seconds to request a return. A successful return restores
+One UI in place. The return script can restart the phone if it cannot restore One UI. The hardware
+restart shortcut is **Power + Volume Down** (about seven seconds).
 
-The runtime, kernel patches, hardware bridges, and CLI live in
-[akshaynexus/OneiOS](https://github.com/akshaynexus/OneiOS). This document describes OneOS's side of the integration and
-the contract between the two repositories.
+## Device support
 
-## Scope and device support
+The Galaxy S25 FE is the focus of obviouslydarwin’s phone testing. The `SM-S731B` (Exynos 2400) reached the iOS 27.2.1
+(`24B156`) Lock Screen in 2D and returned to One UI by request. The physical return shortcut awaits S25 FE
+verification. See the [device reference](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/docs/devices/s25-fe.md).
 
-| Tier | Devices | iOS build(s) | Gate behavior |
-|---|---|---|---|
-| **Tested & working** | Samsung Galaxy S24 Ultra (`SM-S928`, `e3q`, `SM8650`, profile `s-ultra-8650`, incl. `SM-S928B/U/U1/W/N/0`) | iOS 27.2.1 (`24B156`, recommended), iOS 27.0.1 (`24A446`) | Experimental warning + acknowledgement tick required before every switch. |
-| **Offered (untested)** | Galaxy S25 / S25+ / S25 Ultra (`SM-S931/S936/S938`, `pa1q/pa2q/pa3q`, `SM8750`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
-| **Offered (untested)** | Galaxy S26 / S26 Exynos / S26 Ultra (`SM-S942`/`SC-51G`/`SM-S948`, `m1q/m1s/m3q`, `SM8850`/`s5e9965`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
-| **Offered (untested)** | Galaxy S23 (`SM-S911`, `dm1q`, `SM8550`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
-| **Offered (untested)** | Galaxy A56 (`SM-A566`, `a56x`, `s5e8855`, profile `a56`) | iOS 16.5 (`20F66`, prelinked with `24A446` XNU) | Shown with explicit warning and acknowledgement tick; Make iOS image builds `20F66` only. |
-| **Experimental** | Galaxy A55 (SM-A556, a55x, s5e8845, profile a55) | iOS 16.5 (20F66, prelinked with 24A446 XNU) | Hosted only. Requires a OneiOS runtime with the galaxy-a55 row from [OneiOS #209](https://github.com/akshaynexus/OneiOS/pull/209). Contributor-reported boot and brightness on SM-A556E; this combined build has not been tested on hardware. |
-| **Not supported** | All other devices | — | **Completely hidden** (`OneiosSystem.offeredOn` / `offeredOnHost`); never shown in Systems. |
+The app uses [`devices.json`](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/devices.json) to decide
+which devices see the card. A matching built-in profile or a manifest row matching the model and SoC can enable
+the card. A matching row can therefore still enable it on a phone inherited from OneiOS.
 
-### Decentralized host device table
+`OneiosHostDevices.resolve` tries these sources in order:
 
-Supported host devices are defined in `akshaynexus/OneiOS` (`runtime/bridges/hw/host_device.rs`), published as
-`devices.json` at the repo root and packed into every runtime tarball at `lib/devices.json`. Non-supported phones stay
-hidden until device-specific porting and a host-table entry are added in `akshaynexus/OneiOS`.
+1. [The fork’s device manifest](https://raw.githubusercontent.com/obviouslyvoid/obviouslydarwin/main/devices.json),
+   fetched in the background at most once a day, with a 30-minute delay after a failed fetch.
+2. The last valid cached manifest.
+3. The staged runtime’s `lib/devices.json`.
+4. The app’s built-in profiles in `OneiosSystem.PROFILE_IDS`.
 
-`OneiosHostDevices.resolve` resolves the device list in order without blocking the UI:
-
-1. Daily background fetch of `https://raw.githubusercontent.com/akshaynexus/OneiOS/main/devices.json` (30 min backoff on
-   failure).
-2. Last-good cached copy in app storage.
-3. Staged runtime's `lib/devices.json`.
-4. Built-in offline fallback (`OneiosSystem.PROFILE_IDS` and fallback notes in `Oneios.kt`).
-
-## Architecture: OneOS vs. OneiOS
-
-The integration splits strictly between the Android app (this repository) and the staged OneiOS runtime (from
-`akshaynexus/OneiOS` releases):
+## App and runtime
 
 | Component | Owned by | Contents & role |
 |---|---|---|
 | **OneOS Android app** | This repository (`app-android`, `full` edition only) | Systems card & iOS screens, root launcher & stage verification (`OneiosRoot`), pinned `assets/root/oneios_root.sh` and boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`), release download/import orchestration (`zstd-jni`), and `oneios-tool serve` JSON-RPC client. |
-| **OneiOS runtime package** (`oneios-runtime-<ver>-arm64.tar.zst` + `.sha256`) | `akshaynexus/OneiOS` GitHub Releases | `bin/xnuhost`, hardware bridges and phone check tools (`bridgectl`, `gpuctl`, `displayctl`, `brightctl`, `camctl`, `oneios-display`, `oneios-audio`), `bin/oneios-tool`, session scripts (`scripts/oneios_switch.sh`, `scripts/oneios_return.sh`), per-build XNU kernels (`kernel/`), prelink pairing files (`lib/kb/<build>/`), IPSW profiles (`lib/profiles/`), manifests (`lib/devices.json`, `lib/checks.json`, `lib/switches.json`), and guest plug-ins (`lib/guest/`). |
-| **iOS image set** (`manifest.json`, volumes, `kernel.kc`, overlay) | User-owned (**never** bundled in git or releases) | Built on-phone via **Make iOS image** (downloads directly from Apple and prelinks locally) or imported from a user-built `.tar.zst`. Neither OneOS nor OneiOS ever hosts or ships Apple firmware, IPSWs, or kernelcaches. |
+| **obviouslydarwin runtime package** (`oneios-runtime-<ver>-arm64.tar.zst` + `.sha256`) | [obviouslydarwin releases](https://github.com/obviouslyvoid/obviouslydarwin/releases) | `bin/xnuhost`, hardware bridges and phone check tools (`bridgectl`, `gpuctl`, `displayctl`, `brightctl`, `camctl`, `oneios-display`, `oneios-audio`), `bin/oneios-tool`, session scripts (`scripts/oneios_switch.sh`, `scripts/oneios_return.sh`), per-build XNU kernels (`kernel/`), prelink pairing files (`lib/kb/<build>/`), IPSW profiles (`lib/profiles/`), manifests (`lib/devices.json`, `lib/checks.json`, `lib/switches.json`), and guest plug-ins (`lib/guest/`). |
+| **iOS image set** (`manifest.json`, volumes, `kernel.kc`, overlay) | Local to the phone or build host | Built on-phone via **Make iOS image** (downloads directly from Apple and prelinks locally) or imported from a locally built `.tar.zst`. Apple files stay out of git and releases. |
 
 ### Package and manifest contract (format 1, session ABI 1)
 
@@ -163,19 +148,19 @@ runs a host-side battery-temperature CPU cap (50 °C / 52 °C / 55 °C return tr
 
 ## Screens in OneOS
 
-All OneiOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
+The iOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
 reuses OneOS's One UI layouts and components:
 
 - **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, automatic hourly update banner for
-  runtime, kernel, and app releases from `akshaynexus/OneiOS`, the unified setup checklist (**Get the runtime**,
+  runtime, kernel, and app releases from obviouslydarwin, the unified setup checklist (**Get the runtime**,
   **Make iOS image**, **Update the kernel**), primary **Switch** (or **Back to One UI**) button, and overflow actions.
 - **Switch confirm & progress (`OneiosSwitchConfirm`, `OneiosSwitchActivity`):** Shows the ways back to One UI,
   required experimental and untested-device acknowledgement ticks, optional takeover toggle, and live preflight step
   progress (`CHECKING: ...` streamed as `@@STEP` lines with elapsed timer). Read-only iOS status checks run
   independently of Android's `StageCheck`.
 - **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
-  phone with live step progress, byte rates, pause/resume/cancel, and build selection (`24B156` recommended or `24A446` on iOS 27
-  devices; `20F66` on Galaxy A55 and A56). Also supports importing a prebuilt `.tar.zst` image set.
+  phone with live step progress, byte rates, and pause/resume/cancel. The S25 FE profile offers `24B156` and
+  `24A446`. The boot result documented here is for `24B156`. The app also imports existing `.tar.zst` image sets.
 - **Kernel updates (`OneiosKernelUpdate`):** Fetches and caches Apple's pinned kernelcache per build into `kb/` (or
   `kb-<BUILD>/`), prelinks `kernel.kc` using the staged runtime's `kernel/` and `lib/kb/<build>/`, and preserves the
   prior kernel in `kernel.prev/` for one-tap rollback (`restore kernel`).
@@ -209,12 +194,7 @@ reuses OneOS's One UI layouts and components:
   audits `oneios_root.sh` invariants and runs verbs against a fake stage under `dash`, `mksh`, and `busybox`; the
   four piece verbs (`patches`, `addon-merge`, `sapd-place`, `sapd-kit`) run against the stand-in
   `resources/oneios/patches-tool.sh` in their placed, none, error, stray-file, wrong-sum and old-runtime modes.
-- **Upstream OneiOS documentation** (`https://github.com/akshaynexus/OneiOS`):
-  - [`docs/architecture.md`](https://github.com/akshaynexus/OneiOS/blob/main/docs/architecture.md) — system architecture,
-    XNU hosting, and bridges.
-  - [`oneos/interface.md`](https://github.com/akshaynexus/OneiOS/blob/main/oneos/interface.md) — full session ABI 1,
-    manifest schemas, hardware-check contracts, and log markers.
-  - [`docs/releases.md`](https://github.com/akshaynexus/OneiOS/blob/main/docs/releases.md) — runtime tarball packaging
-    and release layout.
-  - [`tools/oneios-tool/README.md`](https://github.com/akshaynexus/OneiOS/blob/main/tools/oneios-tool/README.md) —
-    `oneios-tool` CLI and `serve` JSON-RPC protocol.
+- [Architecture](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/docs/architecture.md)
+- [Session ABI](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/oneos/interface.md)
+- [Releases](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/docs/releases.md)
+- [CLI reference](https://github.com/obviouslyvoid/obviouslydarwin/blob/main/tools/oneios-tool/README.md)
