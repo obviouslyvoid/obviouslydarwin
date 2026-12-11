@@ -193,8 +193,15 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still
     step 10: xnuhost flushes about 6.5 guest frames/s, but the guest's GPU report counts `frames +0` and only a
     few submissions every 10 s, and backboardd's Metal lines stop at 18:34:49 after one burst of 776x24 passes,
-    before SpringBoard starts. One fence took 3-6 s to retire. `[U]` Why backboardd does not composite.
-    The phone reached 43 °C (battery) within about 4 minutes of the session.
+    before SpringBoard starts. One fence took 3-6 s to retire. The phone reached 43 °C (battery) within about
+    4 minutes of the session.
+  - Cause found in that boot's log: CoreAnimation in backboardd refused its own swap surfaces, 136 times:
+    `Failed to allocate MTLTexture from IOSurface 0x2. Row bytes (5760) not 256 aligned.` They are 720 'RGhA'
+    pixels (8 bytes each); the guest kernel's IOSurface aligns rows to 64 (MiniIOSurface `MINISURF_ROW_ALIGN`,
+    and `rowAlignMask` 63 to IOSurface.framework), and the plug-in answered 256 for
+    `iosurfaceTextureAlignmentBytes`, which CoreAnimation checks first. Fixed in the plug-in, `[U]` not yet
+    booted: it answers 64, and such surfaces are served as copies written back after each command buffer (a CPU
+    copy a frame). `[U]` Aligning the kernel's surfaces to 256 instead would let radeonsi import them in place.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
   - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 

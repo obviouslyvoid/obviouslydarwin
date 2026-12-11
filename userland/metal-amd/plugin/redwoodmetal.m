@@ -4321,8 +4321,17 @@ rm_offered(const char *process, char *why, size_t why_size)
 /* OneiOS: 256 on the A56 (radeonsi's linear pitch, above), so the surfaces CoreAnimation makes for this
  * device could be imported in place once the A56 has an IOSurface import (docs/devices/a56-gpu.md section 4: today
  * every surface is served as a copy, whatever its rows). Jesvi: 64. */
-- (NSUInteger)iosurfaceTextureAlignmentBytes         { return 256; }
-- (NSUInteger)iosurfaceReadOnlyTextureAlignmentBytes { return 256; }
+/* OneiOS, 2026-12-11: 64, the kernel's own row alignment, and not radeonsi's 256. CoreAnimation
+ * checks an IOSurface's rows against this number before it asks for a texture, and the surfaces
+ * are made by the kernel (MiniIOSurface: MINISURF_ROW_ALIGN 64, and rowAlignMask 63 to
+ * IOSurface.framework), whatever this answers. With 256, backboardd's swap surfaces on the S25 FE
+ * (720 'RGhA' pixels, 5760 bytes a row) were all refused by CoreAnimation ("Row bytes (5760) not
+ * 256 aligned", 136 times a boot) and no frame reached the panel. A surface whose rows radeonsi
+ * cannot import in place is served as a copy and written back after the command buffer, so 64
+ * costs a copy where 256 cost the whole frame. Aligning the kernel's surfaces to 256 would let
+ * them import in place. */
+- (NSUInteger)iosurfaceTextureAlignmentBytes         { return 64; }
+- (NSUInteger)iosurfaceReadOnlyTextureAlignmentBytes { return 64; }
 
 /* Heaps are suballocation of one big allocation, and nothing here suballocates yet. Metal's
  * contract allows nil and a zero size-and-align, so these decline rather than lie. */
