@@ -142,18 +142,27 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     radeonsi only reads the user fence as a fast path (`amdgpu_fence_wait`: a value below the fence's sequence
     falls back to its syncobj wait), so a host-owned one-page fence BO whose values xnuhost copies into the guest's
     fence page is enough for correctness; until a copy lands, zero-timeout checks report "busy".
-  - Fix, built and host-tested, not yet booted: xnuhost serves each guest fence page that lies in a multi-page
-    shared import with a one-page dma-heap BO of its own (`runtime/xnuhost/src/gpu3d_amdgpu/userfence.rs`), names
-    it in the submission at the guest's offset in the page and in the BO list, and copies each used slot's sequence
-    number into the guest's page, never backwards: after each CS_SUBMIT, after a CS_QUERY_FENCE_STATUS the kernel
-    answered done, and in the fence thread before a virtio fence retires. The log says
-    `the guest's user fence page (RAM chunk N +0x...) is served by a one-page host BO` once per page.
+  - Fixed: xnuhost serves each guest fence page that lies in a multi-page shared import with a one-page dma-heap
+    BO of its own (`runtime/xnuhost/src/gpu3d_amdgpu/userfence.rs`), names it in the submission at the guest's
+    offset in the page and in the BO list, and copies each used slot's sequence number into the guest's page, never
+    backwards: after each CS_SUBMIT, after a CS_QUERY_FENCE_STATUS the kernel answered done, and in the fence thread
+    before a virtio fence retires. The log says `the guest's user fence page (RAM chunk N +0x...) is served by a
+    one-page host BO` once per page. `[F]` Booted 2026-12-11 (runtime `0.1.74-uf1`: 0.1.74 plus this alone): 3 guest
+    fence pages served (backboardd 1, SpringBoard 2), 0 submissions refused, fences retired in 14 us on average, no
+    GPU fault, reset or timeout in the kernel log. The boot still stops at step 10 with no frame.
+  - `[F]` Open: SpringBoard's render pipelines are refused by the AIR frontend (`userland/metal-amd/air`), so it
+    draws nothing (`E PSO this render pipeline is refused`, iOS's log, 2026-12-11):
+    - "interface: an inline sampler whose state is not a constant" (most of them; also `cameracaptured`'s
+      `resampleDisparity` compute pipeline);
+    - "instruction: a phi of pointers whose operand comes in over a loop edge, so which resource it is depends on
+      the iteration" (one).
+    `cameracaptured`'s `DeepZoomStandardTile` and `VCPRender` stay refused as before.
   - `[F]` In the first boot the guest made about 6-7 frames per second, and the display helper copied none.
-  - `[U]` Whether backboardd's frames reach the panel once the submissions go through.
+  - `[U]` Whether backboardd's frames reach the panel once SpringBoard's pipelines compile.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Whether a Metal-composited frame reaches the panel once the guest's submissions carry their user fence in
-  a one-page BO (GPU bring-up above).
+- `[U]` Whether a Metal-composited frame reaches the panel once the AIR frontend takes SpringBoard's pipelines
+  (non-constant inline samplers, pointer phis over loop edges; GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
