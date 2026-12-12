@@ -199,8 +199,10 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     10 of 10).
     - [F] With [read sampler support](../gpu.md#shader-compile-cost) and `llvm.umax.i32`, 201 of 249 QuartzCore functions
       translated through the host radeonsi resource pass, up from 183. The sampler added 16 and
-      unsigned maximum added both `stroke_arc_instanced_vert` variants. Remaining refusals are
-      `input air.imageblock` (46) and `air.get_null_texture_2d` (2).
+      unsigned maximum added both `stroke_arc_instanced_vert` variants. With compute imageblocks, null
+      textures and function-constant folding ([Shader compile cost](../gpu.md#shader-compile-cost)) 242 translate;
+      the 7 left are three `variable_blur_*` kernels (an imageblock slice to a run-time mip level) and four
+      null-pointer loads that only the host check's all-zero function constants make. `[U]` Not booted.
   - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on rebuilt): every SpringBoard pipeline compiles
     (`uber` in all its variants `ok`); the only refusals left are `cameracaptured`'s `VCPRender` (imageblock) and
     `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still
@@ -339,6 +341,9 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       pipelines on restart. All 16 also refused `VCPRender` for a separate reason (`input air.imageblock`).
       SBRendererService stopped with SIGTRAP in CoreImage after the wallpaper's prominent-colour analysis
       timed out. The cause is unknown.
+    - `[F]` In the 12-minute session iconservicesagent's CoreImage render pipelines were refused for
+      `custom_fn.MTL_VISIBLE_FN_REF`, a linked function (`MTLLinkedFunctions`). The plug-in and AIR library now
+      pass and resolve linked functions ([Shader compile cost](../gpu.md#shader-compile-cost)); `[U]` not booted.
     - `[F]` In that log, iconservicesagent reported 40 slow commits totalling 114.2 s. Of that, 81.0 s
       was inside `mesa.finish` (flush and wait, not a measurement of GPU busy time). In 23 commits the wait
       was at least 2 s, peaking at 5.6 s. A separate slow draw for `plane_color` spent 5.0 s in Gallium.
@@ -347,8 +352,9 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       alone will stop either crash are unverified.
     - [F] On 24B156 with the original kernel, 0.1.74-fe1 and the read-sampler plug-in,
       `DeepZoomStandardAssembleResidual` compiled on the Xclipse 940. Two camera pipelines still
-      require imageblocks (`DeepZoomStandardReduceLowFreqDiffYUV`, `VCPRender`). The render encoder
-      lacks tile dispatch and the compute encoder lacks imageblock storage. The old crash in
+      require imageblocks (`DeepZoomStandardReduceLowFreqDiffYUV`, `VCPRender`). Both are compute kernels, which
+      the AIR library now gives threadgroup-memory imageblocks; `[U]` not yet run on the phone. Tile dispatch in
+      the render encoder is still missing. The old crash in
       `CCPortrait` followed private unified-rendering errors. Its exact cause is unconfirmed.
     - [F] With fragment reuse enabled and optional shader variants disabled, the first accepted swap came
       at 117 s and first content at 121 s from the thermal bridge opening, against 146 s and 147 s

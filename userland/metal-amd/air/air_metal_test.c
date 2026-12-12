@@ -724,10 +724,37 @@ run_draw(const char *path, const char *vfunc, const char *func, const char *colo
    for (unsigned i = 0; i < color_count; i++)
       shape.color_format[i] = format[i];
 
+   /* RWA_TEST_LINK=FILE:FUNCTION: FUNCTION of FILE as the fragment stage's one linked
+    * function (MTLLinkedFunctions), which a declared NAME.MTL_VISIBLE_FN_REF resolves to */
+   struct metallib linklib = { 0 };
+   struct rwa_linked_function linked = { 0 };
+   unsigned num_linked = 0;
+   char linkname[256];
+   const char *linkspec = getenv("RWA_TEST_LINK");
+   if (linkspec && *linkspec) {
+      char lpath[512];
+      const char *colon = strrchr(linkspec, ':');
+      if (!colon || (size_t)(colon - linkspec) >= sizeof(lpath)) {
+         fprintf(stderr, "air_metal_test: RWA_TEST_LINK is FILE:FUNCTION\n");
+         return 2;
+      }
+      memcpy(lpath, linkspec, (size_t)(colon - linkspec));
+      lpath[colon - linkspec] = '\0';
+      const uint8_t *lbc = NULL;
+      size_t lsize = 0;
+      if (!load_metallib(lpath, &linklib) ||
+          !find_function(&linklib, colon + 1, linkname, sizeof(linkname), &lbc, &lsize))
+         return 1;
+      linked = (struct rwa_linked_function){ .bitcode = lbc, .size = lsize, .name = colon + 1 };
+      num_linked = 1;
+      printf("air_metal_test: linked function %s, %zu bytes of bitcode\n", colon + 1, lsize);
+   }
+
    struct rwa_render_info info = { 0 };
    struct rwa_render *render =
-      rwa_render_create(device, vbitcode, vbitcode_size, vfunc, bitcode, bitcode_size,
-                        func, &shape, &info, why, sizeof(why));
+      rwa_render_create_linked(device, vbitcode, vbitcode_size, vfunc, bitcode, bitcode_size,
+                               func, &shape, NULL, 0, num_linked ? &linked : NULL, num_linked,
+                               &info, why, sizeof(why));
    if (!render) {
       printf("air_metal_test: rwa_render_create: %s\n", why);
       rwa_device_close(device);

@@ -15,6 +15,10 @@
 #   aggphi        aggphi.ll's struct phi, aggregate call arguments, nested insertvalue into poison, fmax3/fmin3
 #                 and a select within one buffer (RenderBox's uber shader, iOS 27) write 115 116 121 122 123 124
 #   render        fragpos.ll drawn into an RGBA32Float target: pixel (0,0) is 0.5 0.5 0 1 (Metal's top-left origin)
+#   linked        linked_caller.ll calls custom_fn.MTL_VISIBLE_FN_REF, which it only declares: refused alone, and
+#                 with linked_callee.ll as its linked function (RWA_TEST_LINK) pixel (0,0) is 1 1 0.25 1
+#   imageblock    imageblock.ll (an explicit-layout imageblock in a kernel) translates to threadgroup memory; not
+#                 run, since softpipe has no 16-bit integer ops
 #   argbufs       argbuf_set.ll's argument buffer table, and --draw-argbuf: the same picture through an
 #                 MTLArgumentEncoder's records as through direct arguments, and every wrong record refused (20 checks)
 #   surface       --surface: what a texture over an IOSurface is refused for, each answer named (softpipe imports none)
@@ -34,7 +38,7 @@ AIR2NIR=$B/src/compiler/air/air2nir
 [ -x "$TEST" ] && [ -x "$AIR2NIR" ] || { echo "host-test: FAIL: no $TEST or $AIR2NIR"; exit 1; }
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-for m in phiconst tid_store ptrloop aggphi fragpos argbuf_set argbuf_direct texture_slots; do
+for m in phiconst tid_store ptrloop aggphi fragpos argbuf_set argbuf_direct texture_slots linked_caller linked_callee imageblock; do
   llvm-as -o "$W/$m.bc" "$HERE/tests/$m.ll" || { echo "host-test: FAIL: llvm-as $m.ll"; exit 1; }
 done
 
@@ -83,6 +87,19 @@ check render "$(has "$W/fragpos.out" 'the same function at format 115: fragment 
 
 check render "$(has "$W/fragpos.out" 'reused unlinked fragment IR')" "repeat pipeline skips AIR translation"
 check render "$(has "$W/fragpos.out" 'reused linked fragment before clone')" "repeat pipeline skips cloning and serialisation"
+
+RWA_SOFTWARE=1 "$TEST" --draw "$W/linked_caller.bc" linkedCaller 125 > "$W/unlinked.out" 2>&1
+check linked "$(has "$W/unlinked.out" "none of the pipeline's 0 linked functions defines")" \
+  "a declared [[visible]] call with nothing linked is refused by name"
+RWA_SOFTWARE=1 RWA_TEST_LINK="$W/linked_callee.bc:custom_fn" "$TEST" --draw "$W/linked_caller.bc" linkedCaller 125 \
+  > "$W/linked.out" 2>&1
+check linked "$(grep -A4 'pixel at (0, 0) of attachment 0' "$W/linked.out" | tr -s ' \n' ' ' | grep -q 'came back as: 1 1 0.25 1'; echo $?)" \
+  "custom_fn.MTL_VISIBLE_FN_REF resolved to the linked custom_fn: (0,0) is 1 1 0.25 1"
+
+# Translated only: softpipe (TGSI) runs no 16-bit integer op, and an imageblock pixel is a ushort2
+"$AIR2NIR" --radeonsi "$W/imageblock.bc" > "$W/imageblock.nir" 2>&1
+check imageblock "$(grep -q "shared_size: 4096" "$W/imageblock.nir" && grep -q "@store_shared" "$W/imageblock.nir" && grep -q "@load_shared" "$W/imageblock.nir" && grep -q "mem_modes=shared" "$W/imageblock.nir"; echo $?)" \
+  "an explicit imageblock is 1024 pixels of threadgroup memory behind a shared-memory barrier"
 
 RWA_SOFTWARE=1 "$TEST" --argbufs "$W/argbuf_set.bc" > "$W/argbufs.out" 2>&1
 check argbufs "$(has "$W/argbufs.out" 'encodedLength 40 +alignment 8 +5 members')" "argbuf_set declares 5 members, 40 bytes"

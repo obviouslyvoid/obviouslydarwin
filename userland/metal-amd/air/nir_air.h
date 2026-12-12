@@ -362,6 +362,23 @@ struct air_to_nir_options {
     * entry point of the corpus and is counted separately.
     */
    bool library_wrapper;
+
+   /* The pipeline's linked functions (MTLLinkedFunctions: functions and
+    * privateFunctions), one module each. A call of a function the entry
+    * point's module only declares -- `custom_fn.MTL_VISIBLE_FN_REF`, a
+    * [[visible]] function referenced by CoreImage's generated stages -- is
+    * resolved against the functions these define, by name with Metal's
+    * `.MTL_VISIBLE_FN_REF` suffix removed, and inlined like a call within the
+    * module. The bitcode is read during the translation only.
+    */
+   const struct air_linked_bitcode *linked;
+   unsigned num_linked;
+};
+
+struct air_linked_bitcode {
+   const void *bitcode;
+   size_t size;
+   const char *name;   /* MTLFunction.name, or NULL */
 };
 
 /* Translates one AIR module (one function of a .metallib). entry_point may

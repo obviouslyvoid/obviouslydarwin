@@ -45,6 +45,7 @@ struct air_ptr {
    bool is_image;                    /* a texture the shader writes: an image, not a view */
    nir_def *offset;                  /* bytes, 32-bit; NULL means zero */
    const struct air_type *pointee;   /* for sizes, and for loads without a type */
+   bool null_texture;                /* air.get_null_texture_*: no texture at all */
 };
 
 enum air_val_kind {
@@ -211,6 +212,31 @@ struct air_ctx {
 
    /* module-scope variables, by their air_global */
    struct hash_table *globals;
+
+   /* The linked functions' modules (air_to_nir_options.linked), read once, and
+    * each one's global plan, made the first time one of its functions is
+    * called. While a linked callee is translated `m` and `global_plan` are
+    * that module's.
+    */
+   unsigned num_linked;
+   const struct air_module **linked;
+   struct air_global_plan **linked_plan;
+
+   /* A compute kernel's imageblock (`imageblock<T, layout_explicit>` or
+    * `layout_implicit`): on a GPU without tile memory it is threadgroup memory,
+    * one element of `imageblock_size` bytes per pixel, pixel (x, y) at
+    * imageblock_base + (y * W + x) * imageblock_size with W the threadgroup's
+    * width (CoreAnimation and the camera dispatch one thread a pixel over an
+    * imageblock of the threadgroup's size). Room for 1024 pixels, the most
+    * threads a threadgroup has here. An implicit layout's members are at
+    * imageblock_member_offset[i], in the order its struct_type_info lists them.
+    */
+   bool has_imageblock;
+   unsigned imageblock_param;
+   unsigned imageblock_size;
+   unsigned imageblock_base;
+   unsigned imageblock_members;
+   unsigned imageblock_member_offset[16];
 
    char error[256];
 };

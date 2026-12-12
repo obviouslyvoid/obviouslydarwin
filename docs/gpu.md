@@ -78,19 +78,42 @@ the getter now produces a read-only token. The translator consumes it and the of
 extended 2D read, leaving the original integer fetch signature intact. Neither read binds a sampler
 descriptor. The host test exercises both forms alongside a sampled texture. With the saved QuartzCore
 library, all 16 previously rejected read-sampler functions translate, including `compute_average_luma`.
-The 46 imageblock refusals are separate: all are compute kernels of CoreAnimation's blurs (`compute_simd_blur_*`,
-`downsample_*`, `narrow_blur_*`, `blur_copy_compute`, `backdrop_capture_compute_tile_*`), each taking an
-explicit-layout `air.imageblock` argument, writing it with `air.imageblock_data` and storing it to a texture with
-`air.write_imageblock_slice_to_texture_2d` from one thread after a barrier. On a GPU without tile memory that maps
-to threadgroup memory sized by `-setImageblockWidth:height:`, which the plug-in ignores today. `[F]` No backboardd
-process asked for one in the 12-minute S25 FE session; only cameracaptured's `VCPRender` was refused for an
-imageblock there. The two `air.get_null_texture_2d` refusals (`fixed_frag_lph_cph`/`_cpf`) choose
-`fc_has_attachment_N ? argument : null texture` with function constants; `[I]` Metal's specialisation folds that
-branch, since the same pipeline compiled on the phone. `[F]` In that session iconservicesagent's render pipelines
-(`_MTLFunctionInternal`, 4.5 and 5 KB of AIR) were refused with "a call of `custom_fn.MTL_VISIBLE_FN_REF`, which
-the module only declares": the definition comes from the pipeline's linked functions (`MTLLinkedFunctions`), which
-neither the plug-in nor the AIR library reads yet. Supporting it means passing each linked function's AIR with the
-stage and resolving the declaration across modules. The translator also maps `llvm.umax.i32` to unsigned
+The other refusals that pass through this section are handled in the AIR library and the plug-in as follows.
+All are host-tested only (`host-test.sh`, 17 of 17); `[U]` none has run on the phone yet.
+
+- **Imageblocks in compute kernels.** CoreAnimation's blurs (`compute_simd_blur_*`, `downsample_*`,
+  `narrow_blur_*`, `blur_copy_compute`, `backdrop_capture_compute_tile_*`) and the camera (`VCPRender`) take an
+  `air.imageblock` argument. On a GPU without tile memory it is threadgroup memory: `translate_input` reads the
+  layout from `air.struct_type_info` (an implicit layout's members by `air.render_target`) or
+  `air.imageblock_data_size` (explicit), and the entry point places it after the module's own threadgroup globals,
+  1024 pixels of `imageblock_size` bytes, pixel (x, y) at `(y * W + x) * size` with W the threadgroup's width.
+  `air.imageblock_data` returns a pointer into it, `air.load/store.implicit_imageblock*` address a member, and
+  `air.write_imageblock_slice_to_texture_2d` is a loop over the threadgroup's pixels storing each to the image.
+  A barrier with the imageblock flag (8) covers shared memory. The plug-in records `-setImageblockWidth:height:`
+  and logs (the first time, then counted) when it differs from the threadgroup size, the case this layout does not cover.
+  Render-pass imageblocks (tile shaders) are still refused. `air/tests/imageblock.ll` checks the translation; it
+  is not run, since softpipe has no 16-bit integer ops.
+- **Linked functions** (`MTLLinkedFunctions`). iconservicesagent's CoreImage stages call
+  `custom_fn.MTL_VISIBLE_FN_REF`, which the module only declares. The plug-in collects the bitcode of the
+  descriptor's `functions` and `privateFunctions` (`vertexLinkedFunctions`, `fragmentLinkedFunctions`, a compute
+  descriptor's `linkedFunctions`) and passes them through `rwa_render_create_linked` / `rwa_compute_create_linked`;
+  binary functions are logged and not used. `air_call_in_module` resolves a declaration against those modules
+  (the suffix stripped) and translates the callee with its own module's globals. The fragment cache key hashes
+  each linked function's bitcode and name. `air/tests/linked_caller.ll` is refused alone and draws
+  `1 1 0.25 1` with `linked_callee.ll`.
+- **Null textures.** `air.get_null_texture_*` / `get_null_depth_*` give a texture with no binding: reads and
+  samples return zero, writes do nothing and `is_null` is true, as Metal defines them.
+- **Function-constant folding.** The builders fold constant ALU ops, a conditional branch on a constant takes one
+  edge and the blocks it no longer reaches are skipped, a pointer `select` on a constant picks its side, and a
+  program-scope copy of a function constant made in `air.static_init` reads the constant itself.
+- Also: `air.thread_index_in_quadgroup`, `air.quadgroup_index_in_threadgroup`, `air.get_simdgroup_size`,
+  `simd_shuffle_and_fill_down/up`.
+
+`[F]` On the saved QuartzCore library on the host (`air2nir --radeonsi`, every function constant 0), 242 of 249
+functions translate, up from 201. The 7 left: the three `variable_blur_*` kernels write an imageblock slice to a
+mip level chosen at run time, which needs the runtime to bind an image per level; four are loads through a pointer
+that is null only because the host check sets every function constant to 0 (the phone specialises them).
+The translator also maps `llvm.umax.i32` to unsigned
 NIR maximum. The host compute test compares a value with its high bit set against 1 so a signed
 comparison would give different output.
 

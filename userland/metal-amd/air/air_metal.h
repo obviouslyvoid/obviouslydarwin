@@ -109,6 +109,26 @@ void rwa_buffer_destroy(struct rwa_buffer *buffer);
 struct rwa_compute *rwa_compute_create(struct rwa_device *device, const void *bitcode,
 				       size_t size, const char *entry,
 				       struct rwa_compute_info *info, char *why, size_t why_size);
+/*
+ * A pipeline's linked function (MTLLinkedFunctions: functions and privateFunctions): its
+ * AIR module and its MTLFunction name. A stage that calls a function its own module only
+ * declares -- `NAME.MTL_VISIBLE_FN_REF`, which is how CoreImage's generated stages call a
+ * [[visible]] kernel -- is linked to the one of these that defines NAME. Read during creation
+ * only. The layout is struct air_linked_bitcode's.
+ */
+struct rwa_linked_function {
+	const void *bitcode;
+	size_t size;
+	const char *name;
+};
+
+/* rwa_compute_create with the pipeline's linked functions. A new symbol, so a driver built
+ * against an older library finds it missing and keeps the old call. */
+struct rwa_compute *rwa_compute_create_linked(struct rwa_device *device, const void *bitcode,
+					      size_t size, const char *entry,
+					      const struct rwa_linked_function *linked,
+					      unsigned num_linked, struct rwa_compute_info *info,
+					      char *why, size_t why_size);
 void rwa_compute_destroy(struct rwa_compute *compute);
 
 /*
@@ -1170,6 +1190,19 @@ struct rwa_render *rwa_render_create(struct rwa_device *device,
 				     const char *fragment_entry,
 				     const struct rwa_render_shape *shape,
 				     struct rwa_render_info *info, char *why, size_t why_size);
+/* rwa_render_create with each stage's linked functions (vertexLinkedFunctions,
+ * fragmentLinkedFunctions); see struct rwa_linked_function. */
+struct rwa_render *rwa_render_create_linked(struct rwa_device *device,
+					    const void *vertex_bitcode, size_t vertex_size,
+					    const char *vertex_entry,
+					    const void *fragment_bitcode, size_t fragment_size,
+					    const char *fragment_entry,
+					    const struct rwa_render_shape *shape,
+					    const struct rwa_linked_function *vertex_linked,
+					    unsigned num_vertex_linked,
+					    const struct rwa_linked_function *fragment_linked,
+					    unsigned num_fragment_linked,
+					    struct rwa_render_info *info, char *why, size_t why_size);
 void rwa_render_destroy(struct rwa_render *render);
 
 /*

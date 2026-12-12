@@ -624,6 +624,10 @@ air_store_ptr(struct air_ctx *c, struct air_ptr ptr, nir_def *value, unsigned al
       nir_store_scratch(&c->b, value, off, .align_mul = align,
                         .write_mask = BITFIELD_MASK(comps));
       return true;
+   case AIR_PTR_FUNCTION_CONSTANT:
+      /* the one store that fills a program-scope copy of a function constant
+       * (function_constant_copy): the copy already reads as the constant */
+      return true;
    case AIR_PTR_UBO:
    case AIR_PTR_CONSTANT_DATA:
       return air_error(c, "instruction: a store into constant memory");
@@ -814,7 +818,7 @@ enum air_sysval {
    AIR_SV_THREAD_POS_GRID, AIR_SV_THREAD_POS_TG, AIR_SV_TG_POS_GRID,
    AIR_SV_THREADS_PER_TG, AIR_SV_TGS_PER_GRID, AIR_SV_THREAD_INDEX_TG,
    AIR_SV_THREADS_PER_GRID, AIR_SV_SIMD_LANE, AIR_SV_SIMD_INDEX, AIR_SV_SIMD_WIDTH,
-   AIR_SV_SIMDS_PER_TG,
+   AIR_SV_SIMDS_PER_TG, AIR_SV_QUAD_LANE, AIR_SV_QUAD_INDEX,
 };
 
 static const struct { const char *key; enum air_sysval sv; } sysvals[] = {
@@ -837,6 +841,8 @@ static const struct { const char *key; enum air_sysval sv; } sysvals[] = {
    { "air.simdgroup_index_in_threadgroup", AIR_SV_SIMD_INDEX },
    { "air.threads_per_simdgroup", AIR_SV_SIMD_WIDTH },
    { "air.simdgroups_per_threadgroup", AIR_SV_SIMDS_PER_TG },
+   { "air.thread_index_in_quadgroup", AIR_SV_QUAD_LANE },
+   { "air.quadgroup_index_in_threadgroup", AIR_SV_QUAD_INDEX },
 };
 
 static nir_def *
@@ -864,6 +870,9 @@ load_sysval(struct air_ctx *c, enum air_sysval sv)
    case AIR_SV_SIMD_LANE: return nir_load_subgroup_invocation(&c->b);
    case AIR_SV_SIMD_INDEX: return nir_load_subgroup_id(&c->b);
    case AIR_SV_SIMD_WIDTH: return nir_load_subgroup_size(&c->b);
+   /* a quad is four lanes in a row of the SIMD group, as quad_shuffle_xor takes it */
+   case AIR_SV_QUAD_LANE: return nir_iand_imm(&c->b, nir_load_subgroup_invocation(&c->b), 3);
+   case AIR_SV_QUAD_INDEX: return nir_ushr_imm(&c->b, nir_load_local_invocation_index(&c->b), 2);
    /* ir3 has this one and computes it rather than reading a register:
     * ir3_nir_lower_subgroup_id_cs turns load_num_subgroups into
     * 1 + ((threads_per_threadgroup - 1) >> the SIMD-width shift), which folds
@@ -1971,6 +1980,67 @@ translate_input(struct air_ctx *c, const struct air_md *node, unsigned *next_var
       return true;
    }
 
+   /* A compute kernel's imageblock: threadgroup memory laid out after the shader's own
+    * threadgroup arrays (the entry point places it once plan_globals has sized them).
+    * The parameter is Metal's `_imageblock_base`, a struct holding the block's
+    * address-space-4 pointer, which a kernel passes on to the functions it calls.
+    */
+   if (md_key(node, "air.imageblock") >= 0) {
+      if (c->nir->info.stage != MESA_SHADER_COMPUTE)
+         return air_error(c, "interface: an imageblock in a %s shader (tile shading is not "
+                             "implemented)", _mesa_shader_stage_to_string(c->nir->info.stage));
+      if (c->has_imageblock)
+         return air_error(c, "interface: a second imageblock");
+      const struct air_md *info = md_key_node(node, "air.struct_type_info");
+      uint64_t size = 0, align = 0;
+      unsigned members = 0;
+      /* struct_type_info: offset, size, count, type name, member name for each member,
+       * and in an implicit layout `"air.render_target", N` after it: the N that
+       * air.load/store.implicit_imageblock name the member by. A member without one
+       * is numbered by its place in the list. */
+      for (unsigned k = 0; info && k + 1 < info->num_ops;) {
+         uint64_t off, msize, rt = members;
+         if (!md_int(info, k, &off) || !md_int(info, k + 1, &msize))
+            return air_error(c, "interface: an imageblock whose struct_type_info is not "
+                                "offset/size pairs");
+         k += 5;
+         while (k + 1 < info->num_ops && md_str(info, k) && !md_int(info, k, &(uint64_t){0})) {
+            const char *key = md_str(info, k);
+            if (!strcmp(key, "air.render_target") && !md_int(info, k + 1, &rt))
+               return air_error(c, "interface: an imageblock member's render target is not "
+                                   "a number");
+            k += strncmp(key, "air.", 4) ? 1 : 2;
+         }
+         if (rt >= ARRAY_SIZE(c->imageblock_member_offset))
+            return air_error(c, "interface: an imageblock member at render target %u",
+                             (unsigned)rt);
+         c->imageblock_member_offset[rt] = (unsigned)off;
+         members = MAX2(members, (unsigned)rt + 1);
+         size = MAX2(size, off + msize);
+      }
+      uint64_t explicit_size;
+      if (md_key_int(node, "air.imageblock_data_size", &explicit_size))
+         size = explicit_size;
+      md_key_int(node, "air.arg_type_align_size", &align);
+      if (align > 1)
+         size = ALIGN_POT(size, align);
+      if (!size || !members)
+         return air_error(c, "interface: an imageblock with no size or no members");
+      if (size * 1024 > 32768)
+         return air_error(c, "interface: an imageblock of %u bytes a pixel, %u KiB for 1024 "
+                             "threads, more threadgroup memory than this port gives it",
+                          (unsigned)size, (unsigned)(size * 1024 / 1024));
+      c->has_imageblock = true;
+      c->imageblock_param = (unsigned)param;
+      c->imageblock_size = (unsigned)size;
+      c->imageblock_members = members;
+      /* the pointer's offset is filled in when the block is placed */
+      struct air_val *agg = air_val_agg(c, 1);
+      agg->elems[0] = air_val_ptr(c, (struct air_ptr){ .class = AIR_PTR_SHARED });
+      c->params[param] = agg;
+      return true;
+   }
+
    /* the one thing left that is not an error: an argument nothing reads */
    if (md_key(node, "air.arg_unused") >= 0) {
       c->params[param] = air_val_ssa(c, nir_undef(&c->b, air_nir_components(t),
@@ -2510,6 +2580,17 @@ translate_instruction(struct air_ctx *c, const struct air_inst *in)
          if (!val_is_pointerish(pa) || !val_is_pointerish(pb))
             return air_error(c, "instruction: a select between a pointer and "
                                 "something that is not one");
+         /* on a constant (a function constant, folded): no choice at all, which is
+          * what Metal's specialisation leaves of `fc ? texture : null` */
+         {
+            nir_def *k = air_get_ssa(c, in->operands[0]);
+            if (!k)
+               return false;
+            if (k->num_components == 1 && nir_src_is_const(nir_src_for_ssa(k))) {
+               air_set(c, &in->base, nir_src_as_bool(nir_src_for_ssa(k)) ? pa : pb);
+               return true;
+            }
+         }
          /* A choice between two members of an argument buffer cannot be kept
           * the way a choice between two buffers can: AIR_VAL_PTR_SELECT loads
           * both sides and selects the values, and a texture or a sampler is
@@ -2906,6 +2987,7 @@ reverse_post_order(struct air_ctx *c, const struct air_function *f, unsigned *or
 
 static bool translate_body(struct air_ctx *c);
 static void materialise_globals(struct air_ctx *c);
+static void plan_globals(struct air_ctx *c);
 
 /* Does this value hold a pointer anywhere inside it? */
 static bool
@@ -3184,6 +3266,9 @@ translate_callee(struct air_ctx *c, const struct air_function *f,
    c->phi_cursors = _mesa_pointer_hash_table_create(c->mem_ctx);
    c->phi_regs = _mesa_pointer_hash_table_create(c->mem_ctx);
    c->b = nir_builder_at(nir_before_impl(nir_function_impl_create(fn)));
+   /* an ALU of constants is folded as it is built, so that a branch on a function
+    * constant reaches translate_body as a constant (see there) */
+   c->b.constant_fold_alu = true;
    /* as for the entry point: this translator emits an unstructured CFG with
     * nir_goto, and nir_goto_if asserts on a structured impl. A new impl is
     * structured by default, so a callee crashed on its first branch -- which
@@ -3266,20 +3351,66 @@ translate_callee(struct air_ctx *c, const struct air_function *f,
  * and five of them are compute kernels, which is how the claim went unnoticed
  * -- nothing dispatched a kernel until there was something to dispatch it with.
  */
+/* The function of `m` named `name` that has a body, else the first one so named (a
+ * declaration), else NULL. */
+static const struct air_function *
+module_function(const struct air_module *m, const char *name, bool defined_only)
+{
+   const struct air_function *decl = NULL;
+   for (unsigned i = 0; i < m->num_functions; i++) {
+      const struct air_function *f = m->functions[i];
+      const char *fname = f->base.name;
+      if (!fname || strcmp(fname, name))
+         continue;
+      if (!f->is_declaration && f->num_blocks)
+         return f;
+      if (!decl)
+         decl = f;
+   }
+   return defined_only ? NULL : decl;
+}
+
+/* A declaration's definition among the linked functions' modules: Metal names a
+ * [[visible]] function a stage calls `NAME.MTL_VISIBLE_FN_REF` and the function
+ * linked for it NAME. Returns the module's index, or -1. */
+static int
+linked_function(struct air_ctx *c, const char *name, const struct air_function **out)
+{
+   static const char suffix[] = ".MTL_VISIBLE_FN_REF";
+   size_t len = strlen(name), sl = sizeof(suffix) - 1;
+   char *base = ralloc_strdup(c->mem_ctx, name);
+   if (len > sl && !strcmp(name + len - sl, suffix))
+      base[len - sl] = '\0';
+   for (unsigned i = 0; i < c->num_linked; i++) {
+      const struct air_function *f = module_function(c->linked[i], base, true);
+      if (!f && strcmp(base, name))
+         f = module_function(c->linked[i], name, true);
+      if (f) {
+         *out = f;
+         return (int)i;
+      }
+   }
+   return -1;
+}
+
 bool
 air_call_in_module(struct air_ctx *c, const struct air_inst *in, const char *name)
 {
-   const struct air_function *f = NULL;
-   for (unsigned i = 0; i < c->m->num_functions; i++) {
-      const char *fname = c->m->functions[i]->base.name;
-      if (fname && !strcmp(fname, name)) {
-         f = c->m->functions[i];
-         break;
-      }
+   const struct air_function *f = module_function(c->m, name, false);
+   int linked = -1;
+   if (!f || f->is_declaration || !f->num_blocks) {
+      const struct air_function *lf = NULL;
+      linked = linked_function(c, name, &lf);
+      if (linked >= 0)
+         f = lf;
    }
    if (!f)
       return air_error(c, "intrinsic: a call of %s, which is not a function of this "
                           "module", name);
+   if (linked < 0 && (f->is_declaration || !f->num_blocks))
+      return air_error(c, "intrinsic: a call of %s, which the module only declares and "
+                          "none of the pipeline's %u linked functions defines",
+                       name, c->num_linked);
 
    if (in->num_operands - 1 != f->num_args)
       return air_error(c, "intrinsic: a call of %s with %u arguments, wanting %u", name,
@@ -3296,9 +3427,27 @@ air_call_in_module(struct air_ctx *c, const struct air_inst *in, const char *nam
          return false;
    }
 
-   nir_function *fn = translate_callee(c, f, argv, is_param, offset_param);
+   /* A linked function is translated in its own module: its types, globals and the
+    * calls it makes are that module's. Its globals are planned once, the first time
+    * any of its functions is called, into the same shader (an inline sampler of it
+    * becomes a resource of this shader, a static threadgroup array is laid out after
+    * this module's). */
+   const struct air_module *saved_m = c->m;
+   struct air_global_plan *saved_plan = c->global_plan;
+   if (linked >= 0) {
+      c->m = c->linked[linked];
+      if (!c->linked_plan[linked]) {
+         plan_globals(c);
+         c->linked_plan[linked] = c->global_plan;
+      } else {
+         c->global_plan = c->linked_plan[linked];
+      }
+   }
+   nir_function *fn = c->error[0] ? NULL : translate_callee(c, f, argv, is_param, offset_param);
+   c->m = saved_m;
+   c->global_plan = saved_plan;
    if (!fn)
-      return false;   /* translate_callee has said why */
+      return false;   /* translate_callee or plan_globals has said why */
 
    const struct air_type *rt = f->fn_type->elem;   /* FUNCTION: the return type */
    bool has_ret = rt && rt->kind != AIR_TYPE_VOID;
@@ -3583,13 +3732,44 @@ wrap_library_function(struct air_ctx *c, const struct air_md *out_md,
  * here, if the loop would change which resource the pointer names. An edge
  * the entry cannot reach is passed over.
  */
+/*
+ * Which blocks a function's entry reaches once branches on constants are folded, as
+ * translate_body walks them in reverse post order. A conditional br whose condition the
+ * builder folded to a constant (a function constant, with constant_fold_alu) goes to one
+ * target only, which is what Metal's own specialisation makes of it: CoreAnimation's
+ * `fc_has_attachment_N ? argument : get_null_texture_2d()` keeps one of the two. A block
+ * no taken edge reaches is not translated, so what only dead code calls is not refused,
+ * and a phi ignores an operand that comes in over an edge not taken.
+ *
+ * `done` is set once a block's terminator is emitted; an edge from a block not done yet
+ * (a back edge) counts as taken, as before.
+ */
+struct block_flow {
+   bool *live;                        /* reached over a taken edge */
+   bool *done;
+   const struct air_block **only;     /* the one target of a folded branch, or NULL */
+};
+
 static bool
-resolve_pointer_phi(struct air_ctx *c, const struct air_inst *in, const bool *reachable)
+edge_taken(const struct block_flow *flow, const struct air_block *from,
+           const struct air_block *to)
+{
+   if (!flow->done[from->index])
+      return true;
+   return flow->live[from->index] && (!flow->only[from->index] || flow->only[from->index] == to);
+}
+
+static bool
+resolve_pointer_phi(struct air_ctx *c, const struct air_inst *in, const bool *reachable,
+                    const struct block_flow *flow, const struct air_block *here)
 {
    struct air_val *first = NULL;
    bool carried = false;   /* an offset that differs, or that a back edge may change */
    for (unsigned k = 0; k < in->num_operands; k++) {
       if (!in->targets[k] || !reachable[in->targets[k]->index])
+         continue;
+      /* an edge a branch on a constant does not take: Metal's specialisation removes it */
+      if (!edge_taken(flow, in->targets[k], here))
          continue;
       const struct air_value *op = in->operands[k];
       if (op->kind == AIR_VALUE_INSTRUCTION && !_mesa_hash_table_search(c->values, op)) {
@@ -3746,10 +3926,21 @@ translate_body(struct air_ctx *c)
    bool *reachable = rzalloc_array(c->mem_ctx, bool, MAX2(f->num_blocks, 1));
    for (unsigned oi = 0; oi < num_order; oi++)
       reachable[order[oi]] = true;
+   struct block_flow flow = {
+      .live = rzalloc_array(c->mem_ctx, bool, MAX2(f->num_blocks, 1)),
+      .done = rzalloc_array(c->mem_ctx, bool, MAX2(f->num_blocks, 1)),
+      .only = rzalloc_array(c->mem_ctx, const struct air_block *, MAX2(f->num_blocks, 1)),
+   };
+   flow.live[0] = true;
 
    for (unsigned oi = 0; oi < num_order; oi++) {
       unsigned bi = order[oi];
       const struct air_block *blk = &f->blocks[bi];
+      /* reached over no taken edge: dead once constants are folded (struct block_flow) */
+      if (!flow.live[bi]) {
+         flow.done[bi] = true;
+         continue;
+      }
       nir_block *nb = nir_block_of(c, blk);
       c->b.cursor = nir_after_block(nb);
 
@@ -3759,7 +3950,7 @@ translate_body(struct air_ctx *c)
          if (in->op != AIR_OP_PHI)
             continue;
          if (in->base.type->kind == AIR_TYPE_POINTER) {
-            if (!resolve_pointer_phi(c, in, reachable))
+            if (!resolve_pointer_phi(c, in, reachable, &flow, blk))
                return false;
             continue;
          }
@@ -3810,19 +4001,33 @@ translate_body(struct air_ctx *c)
          break;
       case AIR_OP_BR:
          if (term->num_targets == 1) {
+            flow.live[term->targets[0]->index] = true;
             nir_goto(&c->b, nir_block_of(c, term->targets[0]));
          } else {
             nir_def *cond = air_get_ssa(c, term->operands[0]);
             if (!cond)
                return false;
-            if (term->targets[0] == term->targets[1])
+            if (term->targets[0] == term->targets[1]) {
+               flow.live[term->targets[0]->index] = true;
                nir_goto(&c->b, nir_block_of(c, term->targets[0]));
-            else
+            } else if (nir_src_is_const(nir_src_for_ssa(cond))) {
+               /* a branch on a constant: one target (struct block_flow) */
+               const struct air_block *to =
+                  term->targets[nir_src_as_bool(nir_src_for_ssa(cond)) ? 0 : 1];
+               flow.only[bi] = to;
+               flow.live[to->index] = true;
+               nir_goto(&c->b, nir_block_of(c, to));
+            } else {
+               flow.live[term->targets[0]->index] = true;
+               flow.live[term->targets[1]->index] = true;
                nir_goto_if(&c->b, nir_block_of(c, term->targets[0]), cond,
                            nir_block_of(c, term->targets[1]));
+            }
          }
          break;
       case AIR_OP_SWITCH: {
+         for (unsigned k = 0; k < term->num_targets; k++)
+            flow.live[term->targets[k]->index] = true;
          /* NIR has no switch, so the cases become a chain of nir_goto_if:
           * each test gets its own block, and the last one falls to the
           * default. nir_lower_goto_ifs structures the result like every other
@@ -3874,6 +4079,7 @@ translate_body(struct air_ctx *c)
       default:
          return air_error(c, "instruction: block %u ends with opcode %u", bi, term->op);
       }
+      flow.done[bi] = true;
    }
 
    /* the phi stores, now that every value exists */
@@ -4017,6 +4223,55 @@ sampler_state_words(const struct air_value *init, uint64_t *word, uint64_t *bias
    return false;
 }
 
+/*
+ * A program-scope copy of a function constant: `static bool x = fc;`, which Metal's
+ * compiler writes as a global that one store in an air.static_init function fills from
+ * the function constant's own global, and that the shader then only loads. CoreAnimation's
+ * `fc_has_attachment_N` are such copies, and the branch on one picks a texture or
+ * get_null_texture_2d(). Metal's specialisation folds the copy, and so does this: the
+ * global is planned as the function constant itself, so its loads are constants and a
+ * branch on one is folded (struct block_flow). Anything else done with the global -- a
+ * second store, a store outside the initializer, its address taken -- leaves it memory.
+ * Returns the function constant's index, or -1.
+ */
+static int
+function_constant_copy(struct air_ctx *c, const struct air_global *g)
+{
+   const struct air_inst *store = NULL;
+   for (unsigned fi = 0; fi < c->m->num_functions; fi++) {
+      const struct air_function *f = c->m->functions[fi];
+      for (unsigned bi = 0; bi < f->num_blocks; bi++) {
+         const struct air_block *blk = &f->blocks[bi];
+         for (unsigned ii = 0; ii < blk->num_insts; ii++) {
+            const struct air_inst *in = blk->insts[ii];
+            for (unsigned k = 0; k < in->num_operands; k++) {
+               if (in->operands[k] != &g->base)
+                  continue;
+               if (in->op == AIR_OP_LOAD && k == 0)
+                  continue;
+               if (in->op != AIR_OP_STORE || k != 1 || store || !f->section ||
+                   strcmp(f->section, "air.static_init"))
+                  return -1;
+               store = in;
+            }
+         }
+      }
+   }
+   if (!store)
+      return -1;
+   const struct air_value *v = store->operands[0];
+   if (v->kind != AIR_VALUE_INSTRUCTION)
+      return -1;
+   const struct air_inst *load = (const struct air_inst *)v;
+   if (load->op != AIR_OP_LOAD || !load->num_operands ||
+       load->operands[0]->kind != AIR_VALUE_GLOBAL)
+      return -1;
+   const struct air_global *src = (const struct air_global *)load->operands[0];
+   if (!src->externally_initialized || src->value_type != g->value_type)
+      return -1;
+   return function_constant_index(c, src);
+}
+
 static void
 plan_globals(struct air_ctx *c)
 {
@@ -4085,6 +4340,10 @@ plan_globals(struct air_ctx *c)
             .raster_order_group = -1,
             .argbuf_set = ~0u, .argbuf_id = ~0u,
          };
+      } else if (function_constant_copy(c, g) >= 0) {
+         /* a copy of a function constant that nothing else writes: the constant */
+         pl->class = AIR_PTR_FUNCTION_CONSTANT;
+         pl->binding = (unsigned)function_constant_copy(c, g);
       } else if (g->addrspace == 3) {
          /* a static threadgroup array */
          unsigned align = MAX2(g->align, air_type_abi_align(c->m, g->value_type));
@@ -4206,6 +4465,24 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
       return NULL;
    }
 
+   if (options && options->num_linked) {
+      c.num_linked = options->num_linked;
+      c.linked = rzalloc_array(ctx, const struct air_module *, c.num_linked);
+      c.linked_plan = rzalloc_array(ctx, struct air_global_plan *, c.num_linked);
+      for (unsigned i = 0; i < c.num_linked; i++) {
+         const struct air_linked_bitcode *l = &options->linked[i];
+         const char *lerr = NULL;
+         c.linked[i] = air_module_read(ctx, l->bitcode, l->size, &lerr);
+         if (!c.linked[i]) {
+            if (error)
+               *error = ralloc_asprintf(mem_ctx, "reader: linked function %s: %s",
+                                        l->name ? l->name : "(unnamed)", lerr);
+            ralloc_free(ctx);
+            return NULL;
+         }
+      }
+   }
+
    const struct air_md *entry = NULL;
    int stage = module_stage(c.m, &entry);
    if (stage == -2) {
@@ -4262,6 +4539,7 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
    nir_function *main = nir_function_create(c.nir, "main");
    main->is_entrypoint = true;
    c.b = nir_builder_at(nir_before_impl(nir_function_impl_create(main)));
+   c.b.constant_fold_alu = true;   /* as in translate_callee */
    c.b.impl->structured = false;
    c.const_cursor = nir_before_impl(c.b.impl);
 
@@ -4327,6 +4605,15 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
 
    if (!c.error[0])
       plan_globals(&c);
+   /* The imageblock, after the shader's own threadgroup arrays and before a threadgroup
+    * argument (which the dispatch sizes and places at the end of the static size). */
+   if (!c.error[0] && c.has_imageblock) {
+      c.shared_size = ALIGN_POT(c.shared_size, 16);
+      c.imageblock_base = c.shared_size;
+      c.shared_size += 1024 * c.imageblock_size;
+      c.params[c.imageblock_param]->elems[0]->ptr.offset =
+         nir_imm_int(&c.b, (int)c.imageblock_base);
+   }
    /* A threadgroup ARGUMENT is sized by the dispatch (-setThreadgroupMemoryLength:
     * atIndex:) and placed after the shader's own threadgroup arrays: its base is the
     * static size, rounded to 16, and the runtime asks the GPU for that much more

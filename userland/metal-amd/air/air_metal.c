@@ -3434,12 +3434,12 @@ slot_shapes(nir_shader *cs, struct rwa_slot slots[RWA_MAX_TEXTURES],
    }
 }
 
-struct rwa_compute *
-rwa_compute_create(struct rwa_device *device, const void *bitcode, size_t size,
-                   const char *entry, struct rwa_compute_info *info,
-                   char *why, size_t why_size)
+static struct rwa_compute *
+compute_create(struct rwa_device *device, const void *bitcode, size_t size,
+               const char *entry, const struct rwa_linked_function *linked,
+               unsigned num_linked, struct rwa_compute_info *info,
+               char *why, size_t why_size)
 {
-   RWA_GUARD();
    if (!bitcode || size < 4) {
       say(why, why_size, "%zu bytes is not a shader module", size);
       return NULL;
@@ -3472,6 +3472,8 @@ rwa_compute_create(struct rwa_device *device, const void *bitcode, size_t size,
    const struct air_to_nir_options options = {
       .constants = constants,
       .num_constants = num_constants,
+      .linked = (const struct air_linked_bitcode *)linked,
+      .num_linked = num_linked,
    };
    const char *error;
    compute->nir = air_to_nir(compute->mem_ctx, bitcode, size, entry, &options,
@@ -3593,6 +3595,26 @@ fail:
    ralloc_free(compute->mem_ctx);
    free(compute);
    return NULL;
+}
+
+struct rwa_compute *
+rwa_compute_create(struct rwa_device *device, const void *bitcode, size_t size,
+                   const char *entry, struct rwa_compute_info *info,
+                   char *why, size_t why_size)
+{
+   RWA_GUARD();
+   return compute_create(device, bitcode, size, entry, NULL, 0, info, why, why_size);
+}
+
+struct rwa_compute *
+rwa_compute_create_linked(struct rwa_device *device, const void *bitcode, size_t size,
+                          const char *entry, const struct rwa_linked_function *linked,
+                          unsigned num_linked, struct rwa_compute_info *info,
+                          char *why, size_t why_size)
+{
+   RWA_GUARD();
+   return compute_create(device, bitcode, size, entry, linked, num_linked, info, why,
+                         why_size);
 }
 
 /* Unbound before it is deleted, always. A Gallium context keeps a pointer to the state
@@ -6881,6 +6903,11 @@ vertex_reads_attributes(nir_shader *vs)
  * 168 (48 bytes at offset 120, after 4 of padding for the uint64_t) and the shared-stage
  * flags to 176 (8 at offset 168).
  */
+/* rwa_linked_function is handed to the translator as air_linked_bitcode */
+static_assert(sizeof(struct rwa_linked_function) == sizeof(struct air_linked_bitcode) &&
+              offsetof(struct rwa_linked_function, size) == offsetof(struct air_linked_bitcode, size) &&
+              offsetof(struct rwa_linked_function, name) == offsetof(struct air_linked_bitcode, name),
+              "rwa_linked_function and air_linked_bitcode must have one layout");
 static_assert(sizeof(struct rwa_color_blend) == 32 &&
                  sizeof(struct rwa_render_shape) == 1088 &&
                  offsetof(struct rwa_render_shape, vertex_attribute) == 48 &&
@@ -7425,6 +7452,17 @@ fragment_acquire(struct rwa_render *render, const void *data, size_t size,
       _mesa_blake3_update(&hash, &v->bits, sizeof(v->bits));
       _mesa_blake3_update(&hash, &v->undefined, sizeof(v->undefined));
    }
+   /* and the linked functions a declared call resolves to: the same stage linked to
+    * another [[visible]] function is another shader */
+   for (unsigned i = 0; i < opts->num_linked; i++) {
+      const struct air_linked_bitcode *l = &opts->linked[i];
+      size_t n = l->name ? strlen(l->name) + 1 : 0;
+      _mesa_blake3_update(&hash, &l->size, sizeof(l->size));
+      _mesa_blake3_update(&hash, l->bitcode, l->size);
+      _mesa_blake3_update(&hash, &n, sizeof(n));
+      if (n)
+         _mesa_blake3_update(&hash, l->name, n);
+   }
    _mesa_blake3_final(&hash, key);
    struct rwa_fragment *f = device->fragments;
    while (f && memcmp(key, f->key, sizeof(key)))
@@ -7454,16 +7492,18 @@ fragment_acquire(struct rwa_render *render, const void *data, size_t size,
    return f->nir;
 }
 
-struct rwa_render *
-rwa_render_create(struct rwa_device *device,
-                  const void *vertex_bitcode, size_t vertex_size,
-                  const char *vertex_entry,
-                  const void *fragment_bitcode, size_t fragment_size,
-                  const char *fragment_entry,
-                  const struct rwa_render_shape *shape,
-                  struct rwa_render_info *info, char *why, size_t why_size)
+static struct rwa_render *
+render_create(struct rwa_device *device,
+              const void *vertex_bitcode, size_t vertex_size,
+              const char *vertex_entry,
+              const void *fragment_bitcode, size_t fragment_size,
+              const char *fragment_entry,
+              const struct rwa_render_shape *shape,
+              const struct rwa_linked_function *vertex_linked, unsigned num_vertex_linked,
+              const struct rwa_linked_function *fragment_linked,
+              unsigned num_fragment_linked,
+              struct rwa_render_info *info, char *why, size_t why_size)
 {
-   RWA_GUARD();
    if (!shape) {
       say(why, why_size, "a render pipeline with no attachment description");
       return NULL;
@@ -7630,7 +7670,11 @@ rwa_render_create(struct rwa_device *device,
       air_module_function_constants(render->mem_ctx, fragment_bitcode, fragment_size, &ffc);
    apply_function_constants(ffc, num_ffc, shape->fragment_constants,
                             shape->fragment_constant_count);
-   const struct air_to_nir_options fopts = { .constants = ffc, .num_constants = num_ffc };
+   const struct air_to_nir_options fopts = {
+      .constants = ffc, .num_constants = num_ffc,
+      .linked = (const struct air_linked_bitcode *)fragment_linked,
+      .num_linked = num_fragment_linked,
+   };
    const char *error = NULL;
    int64_t t_translate;
    nir_shader *fs = fragment_acquire(render, fragment_bitcode, fragment_size, fragment_entry,
@@ -7684,7 +7728,11 @@ rwa_render_create(struct rwa_device *device,
          air_module_function_constants(render->mem_ctx, vertex_bitcode, vertex_size, &vfc);
       apply_function_constants(vfc, num_vfc, shape->vertex_constants,
                                shape->vertex_constant_count);
-      const struct air_to_nir_options vopts = { .constants = vfc, .num_constants = num_vfc };
+      const struct air_to_nir_options vopts = {
+         .constants = vfc, .num_constants = num_vfc,
+         .linked = (const struct air_linked_bitcode *)vertex_linked,
+         .num_linked = num_vertex_linked,
+      };
       t_translate = os_time_get_nano();
       vs = air_to_nir(render->mem_ctx, vertex_bitcode, vertex_size, vertex_entry, &vopts,
                       device->nir_options, &render->vinfo, &error);
@@ -7968,6 +8016,40 @@ rwa_render_create(struct rwa_device *device,
 fail:
    rwa_render_destroy(render);
    return NULL;
+}
+
+struct rwa_render *
+rwa_render_create(struct rwa_device *device,
+                  const void *vertex_bitcode, size_t vertex_size,
+                  const char *vertex_entry,
+                  const void *fragment_bitcode, size_t fragment_size,
+                  const char *fragment_entry,
+                  const struct rwa_render_shape *shape,
+                  struct rwa_render_info *info, char *why, size_t why_size)
+{
+   RWA_GUARD();
+   return render_create(device, vertex_bitcode, vertex_size, vertex_entry, fragment_bitcode,
+                        fragment_size, fragment_entry, shape, NULL, 0, NULL, 0, info, why,
+                        why_size);
+}
+
+struct rwa_render *
+rwa_render_create_linked(struct rwa_device *device,
+                         const void *vertex_bitcode, size_t vertex_size,
+                         const char *vertex_entry,
+                         const void *fragment_bitcode, size_t fragment_size,
+                         const char *fragment_entry,
+                         const struct rwa_render_shape *shape,
+                         const struct rwa_linked_function *vertex_linked,
+                         unsigned num_vertex_linked,
+                         const struct rwa_linked_function *fragment_linked,
+                         unsigned num_fragment_linked,
+                         struct rwa_render_info *info, char *why, size_t why_size)
+{
+   RWA_GUARD();
+   return render_create(device, vertex_bitcode, vertex_size, vertex_entry, fragment_bitcode,
+                        fragment_size, fragment_entry, shape, vertex_linked, num_vertex_linked,
+                        fragment_linked, num_fragment_linked, info, why, why_size);
 }
 
 void

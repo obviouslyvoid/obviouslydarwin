@@ -228,6 +228,12 @@ struct rwa_function_constant {
 	const char *name;
 	uint64_t bits;
 };
+/* air_metal.h: one linked function (MTLLinkedFunctions), its AIR and its name */
+struct rwa_linked_function {
+	const void *bitcode;
+	size_t size;
+	const char *name;
+};
 struct rwa_render_shape {
 	unsigned color_format[8];
 	unsigned color_count;
@@ -554,6 +560,17 @@ static struct {
 					    const char *, const void *, size_t, const char *,
 					    const struct rwa_render_shape *,
 					    struct rwa_render_info *, char *, size_t);
+	/* (optional) the same two with each stage's linked functions: rwa_render_create_linked,
+	 * rwa_compute_create_linked */
+	struct rwa_render *(*render_create_linked)(struct rwa_device *, const void *, size_t,
+						   const char *, const void *, size_t, const char *,
+						   const struct rwa_render_shape *,
+						   const struct rwa_linked_function *, unsigned,
+						   const struct rwa_linked_function *, unsigned,
+						   struct rwa_render_info *, char *, size_t);
+	struct rwa_compute *(*compute_create_linked)(struct rwa_device *, const void *, size_t,
+						     const char *, const struct rwa_linked_function *,
+						     unsigned, struct rwa_compute_info *, char *, size_t);
 	void (*render_destroy)(struct rwa_render *);
 	int (*render_draw)(struct rwa_render *, const struct rwa_draw *, char *, size_t);
 	struct rwa_depth_stencil *(*depth_stencil_create)(struct rwa_device *,
@@ -643,6 +660,8 @@ mesa_available(void)
 	 * rather than refusing to exist. */
 	*(void **)&mesa.render_create = dlsym(mesa.handle, "rwa_render_create");
 	*(void **)&mesa.render_destroy = dlsym(mesa.handle, "rwa_render_destroy");
+	*(void **)&mesa.render_create_linked = dlsym(mesa.handle, "rwa_render_create_linked");
+	*(void **)&mesa.compute_create_linked = dlsym(mesa.handle, "rwa_compute_create_linked");
 	*(void **)&mesa.render_draw = dlsym(mesa.handle, "rwa_render_draw");
 	/* Depth likewise: a library that can draw and not test depth is a real state of
 	 * this work, and -newDepthStencilStateWithDescriptor: says so when it is asked
@@ -2653,6 +2672,66 @@ rw_fc_from_record(id values, struct rwa_function_constant *out, unsigned max, NS
 }
 
 /*
+ * The AIR of each function of a stage's MTLLinkedFunctions (functions, then privateFunctions),
+ * into `out` (at most `max`); the count. A stage that calls a [[visible]] function it only
+ * declares -- CoreImage's generated stages call `custom_fn.MTL_VISIBLE_FN_REF` -- is linked
+ * to one of these by the library. binaryFunctions are compiled for Apple's GPUs and have no
+ * AIR to link, so they are said and left out. `keep` holds the data and names alive.
+ */
+static unsigned
+rw_linked_collect(id linked, struct rwa_linked_function *out, unsigned max, NSMutableArray *keep)
+{
+	static SEL bitcode;
+	unsigned n = 0;
+
+	if (bitcode == NULL) {
+		bitcode = sel_getUid("bitcodeData");
+	}
+	if (linked == nil) {
+		return 0;
+	}
+	NSArray *lists[2] = {
+		[linked respondsToSelector:@selector(functions)] ? [linked functions] : nil,
+		[linked respondsToSelector:@selector(privateFunctions)] ? [linked privateFunctions] : nil,
+	};
+	for (unsigned k = 0; k < 2; k++) {
+		for (id f in lists[k]) {
+			NSString *name = [f respondsToSelector:@selector(name)] ? [f name] : nil;
+
+			if (n == max) {
+				RW_ONCE('W', "PSO", "more than %u linked functions in one stage; the rest "
+				    "are not linked\n", max);
+				return n;
+			}
+			if (![f respondsToSelector:bitcode]) {
+				RW_AGAIN('W', "PSO", "linked function %s does not answer bitcodeData, so "
+				    "it cannot be linked\n", name != nil ? [name UTF8String] : "(unnamed)");
+				continue;
+			}
+			NSData *air = ((NSData *(*)(id, SEL))objc_msgSend)(f, bitcode);
+
+			if (air == nil || [air length] == 0) {
+				continue;
+			}
+			[keep addObject:air];
+			if (name != nil) {
+				[keep addObject:name];
+			}
+			out[n++] = (struct rwa_linked_function){
+				.bitcode = [air bytes],
+				.size = [air length],
+				.name = name != nil ? [name UTF8String] : NULL,
+			};
+		}
+	}
+	if ([linked respondsToSelector:@selector(binaryFunctions)] && [[linked binaryFunctions] count]) {
+		RW_ONCE('W', "PSO", "a stage's binaryFunctions are compiled for Apple GPUs and are not "
+		    "linked here\n");
+	}
+	return n;
+}
+
+/*
  * The function's constants as the library takes them, into `out` (at most `max`); the count.
  * Said for the first few distinct specialisations of each function name, with every value
  * that is not zero, so a boot log shows what CoreAnimation asked each pipeline for.
@@ -3622,15 +3701,41 @@ rw_shader_cache_dir(void)
 		}
 	}
 
+	/* each stage's linked functions (MTLLinkedFunctions), which a declared [[visible]] call
+	 * of the stage resolves to */
+	struct rwa_linked_function vertex_linked[32], fragment_linked[32];
+	unsigned num_vertex_linked = 0, num_fragment_linked = 0;
+
+	if ([descriptor respondsToSelector:@selector(vertexLinkedFunctions)]) {
+		num_vertex_linked = rw_linked_collect([descriptor vertexLinkedFunctions], vertex_linked,
+		    32, names);
+	}
+	if ([descriptor respondsToSelector:@selector(fragmentLinkedFunctions)]) {
+		num_fragment_linked = rw_linked_collect([descriptor fragmentLinkedFunctions],
+		    fragment_linked, 32, names);
+	}
+	if ((num_vertex_linked || num_fragment_linked) && mesa.render_create_linked == NULL) {
+		RW_ONCE('W', "PSO", "this pipeline has linked functions and libOneiOSRadeonAir.dylib is "
+		    "older than rwa_render_create_linked, so they are not linked\n");
+	}
+
 	char why[512] = { 0 };
 	struct rwa_render_info info = { 0 };
 	uint64_t t_compile = rw_now_ns();
-	struct rwa_render *render = mesa.render_create(_mesa,
-	    vertex_air != nil ? [vertex_air bytes] : NULL,
-	    vertex_air != nil ? [vertex_air length] : 0,
-	    vertex != nil ? [[vertex name] UTF8String] : NULL,
-	    [fragment_air bytes], [fragment_air length], [[fragment name] UTF8String],
-	    &shape, &info, why, sizeof(why));
+	struct rwa_render *render = mesa.render_create_linked != NULL ?
+	    mesa.render_create_linked(_mesa,
+	        vertex_air != nil ? [vertex_air bytes] : NULL,
+	        vertex_air != nil ? [vertex_air length] : 0,
+	        vertex != nil ? [[vertex name] UTF8String] : NULL,
+	        [fragment_air bytes], [fragment_air length], [[fragment name] UTF8String],
+	        &shape, vertex_linked, num_vertex_linked, fragment_linked, num_fragment_linked,
+	        &info, why, sizeof(why)) :
+	    mesa.render_create(_mesa,
+	        vertex_air != nil ? [vertex_air bytes] : NULL,
+	        vertex_air != nil ? [vertex_air length] : 0,
+	        vertex != nil ? [[vertex name] UTF8String] : NULL,
+	        [fragment_air bytes], [fragment_air length], [[fragment name] UTF8String],
+	        &shape, &info, why, sizeof(why));
 
 	t_compile = rw_now_ns() - t_compile;
 	pthread_mutex_lock(&rw_stats_lock);
@@ -4404,11 +4509,22 @@ rw_shader_cache_dir(void)
 		return [self fail:error with:@"the function has no bitcode"];
 	}
 
+	/* the pipeline's linked functions (MTLComputePipelineDescriptor.linkedFunctions) */
+	struct rwa_linked_function linked[32];
+	NSMutableArray *keep = [NSMutableArray array];
+	unsigned num_linked = 0;
+
+	if (descriptor != nil && [descriptor respondsToSelector:@selector(linkedFunctions)]) {
+		num_linked = rw_linked_collect([descriptor linkedFunctions], linked, 32, keep);
+	}
+
 	char why[512] = { 0 };
 	struct rwa_compute_info info = { 0 };
-	struct rwa_compute *compute = mesa.compute_create(_mesa, [air bytes], [air length],
-							  [[function name] UTF8String], &info,
-							  why, sizeof(why));
+	struct rwa_compute *compute = mesa.compute_create_linked != NULL ?
+	    mesa.compute_create_linked(_mesa, [air bytes], [air length], [[function name] UTF8String],
+				       linked, num_linked, &info, why, sizeof(why)) :
+	    mesa.compute_create(_mesa, [air bytes], [air length], [[function name] UTF8String], &info,
+				why, sizeof(why));
 	if (compute == NULL) {
 		pthread_mutex_lock(&rw_stats_lock);
 		rw_stats.compute_refused++;
@@ -9746,6 +9862,7 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage options:(NSUIntege
 	id _samplers[RW_MAX_BUFFERS];
 	unsigned _highest, _highestTexture, _highestSampler;
 	unsigned _threadgroupLength;
+	NSUInteger _imageblockWidth, _imageblockHeight;   /* -setImageblockWidth:height:, 0 when unset */
 	BOOL _complained;
 }
 
@@ -9864,6 +9981,12 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage options:(NSUIntege
 		         _pipeline == nil ? "no pipeline state" : "a binding this driver refused");
 		[work release];
 		return;
+	}
+	if (_imageblockWidth != 0 && (_imageblockWidth != size.width || _imageblockHeight != size.height)) {
+		RW_AGAIN('W', "ENC", "an imageblock of %lux%lu over threadgroups of %lux%lu: the "
+		    "imageblock is laid out by the threadgroup's width, so its pixels outside the "
+		    "threadgroup land elsewhere\n", (unsigned long)_imageblockWidth,
+		    (unsigned long)_imageblockHeight, (unsigned long)size.width, (unsigned long)size.height);
 	}
 	work->pipeline = _pipeline;
 	work->count = _highest;
@@ -10043,9 +10166,12 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage options:(NSUIntege
 }
 - (void)setImageblockWidth:(NSUInteger)width height:(NSUInteger)height
 {
-	(void)width; (void)height;
-	RW_ONCE('W', "ENC", "imageblocks are not implemented; this kernel's imageblock "
-		"size is ignored\n");
+	/* A kernel's imageblock is threadgroup memory here, addressed by the threadgroup's width
+	 * (the AIR library, air_ctx.has_imageblock): CoreAnimation's blurs and the camera dispatch
+	 * one thread a pixel over an imageblock of the threadgroup's size. Kept, so a dispatch can
+	 * say when the two differ. */
+	_imageblockWidth = width;
+	_imageblockHeight = height;
 }
 /* An entry for this exists in _MTLCommandEncoder and it is one of Apple's abstract ones
  * (tools/metal/protometh.py --verdicts), so inheriting it is an abort rather than a

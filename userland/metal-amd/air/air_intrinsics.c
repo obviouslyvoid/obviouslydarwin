@@ -515,8 +515,11 @@ math_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *n, 
    } else if (!strcmp(op, "fwidth")) {
       r = nir_fadd(&c->b, nir_fabs(&c->b, nir_ddx(&c->b, a[0])),
                    nir_fabs(&c->b, nir_ddy(&c->b, a[0])));
-   } else if (!strcmp(op, "get_simd_width") || !strcmp(op, "get_thread_execution_width")) {
-      r = nir_load_subgroup_size(&c->b);
+   } else if (!strcmp(op, "get_simd_width") || !strcmp(op, "get_thread_execution_width") ||
+              !strcmp(op, "get_simdgroup_size")) {
+      /* get_simdgroup_size is iOS 27's name, typed by its suffix (.i16 in QuartzCore's
+       * blurs), so the width is narrowed to the result's */
+      r = nir_u2uN(&c->b, nir_load_subgroup_size(&c->b), air_nir_bit_size(c, in->base.type));
    } else if (!strcmp(op, "all")) {
       r = nir_ball(&c->b, a[0]);
    } else if (!strcmp(op, "any")) {
@@ -805,6 +808,9 @@ barrier_op(struct air_ctx *c, const struct air_inst *in, mesa_scope exec_scope)
       modes |= nir_var_mem_shared;
    if (flags & 4)
       modes |= nir_var_image;
+   /* 8: imageblock memory, which is threadgroup memory here (air_ctx.has_imageblock) */
+   if (flags & 8)
+      modes |= nir_var_mem_shared;
    if (!modes)
       modes = nir_var_mem_shared;
 
@@ -1040,6 +1046,46 @@ simd_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *n,
                   "implementation has, which is not Metal's 32 lanes", n->part[0]);
       air_set(c, &in->base,
               air_val_ssa(c, nir_shuffle(&c->b, a0, nir_u2u32(&c->b, lane))));
+      return true;
+   }
+
+   if (!strcmp(op, "simd_shuffle_and_fill_down") || !strcmp(op, "simd_shuffle_and_fill_up")) {
+      /* (data, filling_data, delta[, modulo]): the SIMD group split into vectors of
+       * `modulo` lanes (the whole group without it); lane i of a vector takes `data`
+       * from the lane `delta` after it (fill_down) or before it (fill_up), and where
+       * that falls outside the vector, `filling_data` from the lane it wraps to.
+       * CoreAnimation's SIMD blurs (iOS 27) pass the modulo. Two shuffles and a
+       * select, in the SIMD group this implementation has. */
+      bool down = !strcmp(op, "simd_shuffle_and_fill_down");
+      if (in->num_operands != 4 && in->num_operands != 5)
+         return air_error(c, "intrinsic: air.%s with %u arguments", n->part[0],
+                          in->num_operands - 1);
+      nir_def *fill = air_get_ssa(c, in->operands[2]);
+      nir_def *delta = air_get_ssa(c, in->operands[3]);
+      nir_def *mod = in->num_operands == 5 ? air_get_ssa(c, in->operands[4])
+                                           : nir_load_subgroup_size(&c->b);
+      if (!fill || !delta || !mod)
+         return false;
+      delta = nir_u2u32(&c->b, delta);
+      mod = nir_u2u32(&c->b, mod);
+      nir_def *lane = nir_load_subgroup_invocation(&c->b);
+      nir_def *in_vec = nir_umod(&c->b, lane, mod);
+      nir_def *base = nir_isub(&c->b, lane, in_vec);
+      nir_def *src, *inside;
+      if (down) {
+         nir_def *j = nir_iadd(&c->b, in_vec, delta);
+         inside = nir_ult(&c->b, j, mod);
+         src = nir_iadd(&c->b, base, nir_bcsel(&c->b, inside, j, nir_isub(&c->b, j, mod)));
+      } else {
+         inside = nir_uge(&c->b, in_vec, delta);
+         nir_def *j = nir_bcsel(&c->b, inside, nir_isub(&c->b, in_vec, delta),
+                                nir_isub(&c->b, nir_iadd(&c->b, in_vec, mod), delta));
+         src = nir_iadd(&c->b, base, j);
+      }
+      air_note(c, "air.%s works in the SIMD group this implementation has, which is "
+                  "not always Metal's 32 lanes", n->part[0]);
+      nir_def *d = nir_shuffle(&c->b, a0, src), *f = nir_shuffle(&c->b, fill, src);
+      air_set(c, &in->base, air_val_ssa(c, nir_bcsel(&c->b, inside, d, f)));
       return true;
    }
 
@@ -1439,6 +1485,13 @@ tex_handle(struct air_ctx *c, const struct air_inst *in, unsigned operand,
    struct air_val *v = air_get(c, in->operands[operand]);
    if (!v)
       return false;
+   /* a null pointer where a texture belongs (`fc ? texture : nullptr` once the
+    * select is folded) is a null texture, as air.get_null_texture_* gives one */
+   if (want == AIR_PTR_TEXTURE && v->kind == AIR_VAL_PTR && v->ptr.class == AIR_PTR_NONE) {
+      *out = (struct air_ptr){ .class = AIR_PTR_TEXTURE, .binding = UINT32_MAX,
+                               .null_texture = true };
+      return true;
+   }
    if (v->kind != AIR_VAL_PTR || v->ptr.class != want)
       return air_error(c, "intrinsic: argument %u is not a %s", operand - 1,
                        want == AIR_PTR_TEXTURE ? "texture" : "sampler");
@@ -1685,6 +1738,24 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
    struct air_ptr tex;
    if (!tex_handle(c, in, 1, AIR_PTR_TEXTURE, &tex))
       return false;
+
+   /* A null texture (air.get_null_texture_*): Metal's rule for one is that it is null,
+    * reads, samples, gathers and size queries give zero and writes do nothing. */
+   if (tex.null_texture) {
+      const struct air_type *ret = in->base.type;
+      if (!strcmp(t.op, "write") || ret->kind == AIR_TYPE_VOID)
+         return true;
+      if (!strcmp(t.op, "is_null")) {
+         unsigned bits = air_nir_bit_size(c, ret);
+         air_set(c, &in->base, air_val_ssa(c, bits == 1 ? nir_imm_true(&c->b)
+                                                         : nir_imm_intN_t(&c->b, 1, bits)));
+         return true;
+      }
+      const struct air_type *vt = ret->kind == AIR_TYPE_STRUCT ? ret->members[0] : ret;
+      set_tex_result(c, in, nir_imm_zero(&c->b, air_nir_components(vt),
+                                         air_nir_bit_size(c, vt)));
+      return true;
+   }
 
    if (!strcmp(t.op, "is_null"))
       return null_texture_query(c, in, n, &tex);
@@ -2038,6 +2109,185 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
    return true;
 }
 
+/* -- imageblocks in compute kernels -------------------------------------- */
+
+/* The byte offset in threadgroup memory of pixel `coord` (a <2 x i16>) of the
+ * imageblock, at `member_offset` into its element (air_ctx.has_imageblock). */
+static nir_def *
+imageblock_offset(struct air_ctx *c, nir_def *coord, nir_def *member_offset)
+{
+   nir_def *xy = nir_u2u32(&c->b, coord);
+   nir_def *width = nir_channel(&c->b, nir_load_workgroup_size(&c->b), 0);
+   nir_def *pixel = nir_iadd(&c->b, nir_imul(&c->b, nir_channel(&c->b, xy, 1), width),
+                             nir_channel(&c->b, xy, 0));
+   return nir_iadd(&c->b,
+                   nir_iadd_imm(&c->b, nir_imul_imm(&c->b, pixel, c->imageblock_size),
+                                c->imageblock_base),
+                   member_offset);
+}
+
+/* the trailing (i32 0, i16 0) every imageblock access carries in this corpus */
+static bool
+imageblock_zero_args(struct air_ctx *c, const struct air_inst *in, unsigned first,
+                     const char *name)
+{
+   for (unsigned i = first; i < in->num_operands; i++) {
+      uint64_t v;
+      if (!air_const_uint(in->operands[i], &v) || v != 0)
+         return air_error(c, "intrinsic: %s with a non-zero argument %u (a sample or layer "
+                             "this port does not lay out)", name, i - 1);
+   }
+   return true;
+}
+
+/* 16 or 32 from a name's last part: v4f16, v4f32, f16 ... */
+static unsigned
+imageblock_bits(const char *part)
+{
+   return strstr(part, "16") ? 16 : 32;
+}
+
+static bool
+imageblock_op(struct air_ctx *c, const struct air_inst *in, const char *name, bool *handled)
+{
+   *handled = false;
+   bool data = !strcmp(name, "air.imageblock_data");
+   bool load = !strncmp(name, "air.load.implicit_imageblock", 28);
+   bool store = !strncmp(name, "air.store.implicit_imageblock", 29);
+   bool slice = !strncmp(name, "air.write_imageblock_slice_to_texture_2d", 40);
+   if (!data && !load && !store && !slice)
+      return true;
+   *handled = true;
+   if (!c->has_imageblock)
+      return air_error(c, "intrinsic: %s in a shader with no imageblock argument", name);
+
+   if (data) {
+      /* (<2 x i16> pixel, i32 0, i16 0) -> the pixel's element */
+      if (in->num_operands != 4)
+         return air_error(c, "intrinsic: %s with %u arguments", name, in->num_operands - 1);
+      nir_def *coord = air_get_ssa(c, in->operands[1]);
+      if (!coord || !imageblock_zero_args(c, in, 2, name))
+         return false;
+      struct air_ptr p = {
+         .class = AIR_PTR_SHARED,
+         .offset = imageblock_offset(c, coord, nir_imm_int(&c->b, 0)),
+      };
+      air_set(c, &in->base, air_val_ptr(c, p));
+      return true;
+   }
+
+   if (load || store) {
+      /* load: (i32 member, <2 x i16> pixel, i32 0, i16 0) -> value
+       * store: (value, i32 member, <2 x i16> pixel, i32 0, i16 0) */
+      unsigned at = store ? 2 : 1;
+      if (in->num_operands != at + 4)
+         return air_error(c, "intrinsic: %s with %u arguments", name, in->num_operands - 1);
+      uint64_t member;
+      if (!air_const_uint(in->operands[at], &member))
+         return air_error(c, "intrinsic: %s of a member chosen at run time", name);
+      if (member >= c->imageblock_members)
+         return air_error(c, "intrinsic: %s of member %u of %u", name, (unsigned)member,
+                          c->imageblock_members);
+      nir_def *coord = air_get_ssa(c, in->operands[at + 1]);
+      if (!coord || !imageblock_zero_args(c, in, at + 2, name))
+         return false;
+      struct air_ptr p = {
+         .class = AIR_PTR_SHARED,
+         .offset = imageblock_offset(c, coord,
+                                     nir_imm_int(&c->b, c->imageblock_member_offset[member])),
+      };
+      if (store) {
+         nir_def *value = air_get_ssa(c, in->operands[1]);
+         return value && air_store_ptr(c, p, value, 0);
+      }
+      nir_def *v = air_load_ptr(c, p, in->base.type, 0);
+      if (!v)
+         return false;
+      air_set(c, &in->base, air_val_ssa(c, v));
+      return true;
+   }
+
+   /* write_imageblock_slice_to_texture_2d(texture, data, i1, <2 x i16> block origin,
+    * <2 x i16> size, <2 x i16> texture origin, i16 lod, i1, i32): the `size` pixels of
+    * the block from `block origin`, the element member `data` points at, written to the
+    * texture from `texture origin`. One thread makes the call (after a barrier), so it is
+    * a loop over the pixels, in blocks of this unstructured CFG.
+    */
+   if (in->num_operands != 10)
+      return air_error(c, "intrinsic: %s with %u arguments", name, in->num_operands - 1);
+   struct air_val *tv = air_get(c, in->operands[1]);
+   struct air_val *dv = air_get(c, in->operands[2]);
+   if (!tv || !dv)
+      return false;
+   if (tv->kind != AIR_VAL_PTR || tv->ptr.class != AIR_PTR_TEXTURE || !tv->ptr.is_image)
+      return air_error(c, "intrinsic: %s to a texture the interface says is not written",
+                       name);
+   if (dv->kind != AIR_VAL_PTR || dv->ptr.class != AIR_PTR_SHARED || !dv->ptr.offset)
+      return air_error(c, "intrinsic: %s from a pointer that is not the imageblock's", name);
+   uint64_t lod;
+   if (!air_const_uint(in->operands[7], &lod))
+      return air_error(c, "intrinsic: %s to a mip level chosen at run time (an image view is "
+                          "bound per level here)", name);
+   if (lod != 0)
+      return air_error(c, "intrinsic: %s to mip level %u (only 0 is handled)", name,
+                       (unsigned)lod);
+   nir_def *borigin = air_get_ssa(c, in->operands[4]);
+   nir_def *size = air_get_ssa(c, in->operands[5]);
+   nir_def *torigin = air_get_ssa(c, in->operands[6]);
+   if (!borigin || !size || !torigin)
+      return false;
+   const char *last = strrchr(name, '.');
+   unsigned bits = imageblock_bits(last ? last + 1 : name);
+   unsigned binding = tv->ptr.binding;
+   nir_def *data_base = dv->ptr.offset;
+   borigin = nir_u2u32(&c->b, borigin);
+   size = nir_u2u32(&c->b, size);
+   torigin = nir_u2u32(&c->b, torigin);
+   nir_def *w = nir_channel(&c->b, size, 0);
+   nir_def *count = nir_imul(&c->b, w, nir_channel(&c->b, size, 1));
+   nir_def *stride = nir_channel(&c->b, nir_load_workgroup_size(&c->b), 0);
+
+   /* the counter: a register declared at the top of the function */
+   nir_builder top = nir_builder_at(nir_before_impl(c->b.impl));
+   nir_def *reg = nir_decl_reg(&top, 1, 32, 0);
+   nir_store_reg(&c->b, nir_imm_int(&c->b, 0), reg);
+
+   nir_block *blocks[3];
+   for (unsigned i = 0; i < 3; i++) {
+      blocks[i] = nir_block_create(c->b.impl);
+      exec_list_push_tail(&c->b.impl->body, &blocks[i]->cf_node.node);
+      blocks[i]->cf_node.parent = &c->b.impl->cf_node;
+   }
+   nir_block *head = blocks[0], *body = blocks[1], *after = blocks[2];
+   nir_goto(&c->b, head);
+
+   c->b.cursor = nir_after_block(head);
+   nir_def *i = nir_load_reg(&c->b, reg);
+   nir_goto_if(&c->b, body, nir_ult(&c->b, i, count), after);
+
+   c->b.cursor = nir_after_block(body);
+   i = nir_load_reg(&c->b, reg);
+   nir_def *x = nir_umod(&c->b, i, w), *y = nir_udiv(&c->b, i, w);
+   nir_def *bx = nir_iadd(&c->b, nir_channel(&c->b, borigin, 0), x);
+   nir_def *by = nir_iadd(&c->b, nir_channel(&c->b, borigin, 1), y);
+   nir_def *src = nir_iadd(&c->b, data_base,
+                           nir_imul_imm(&c->b, nir_iadd(&c->b, nir_imul(&c->b, by, stride), bx),
+                                        c->imageblock_size));
+   nir_def *value = nir_load_shared(&c->b, 4, bits, src, .base = 0, .align_mul = bits / 8);
+   nir_def *tc = nir_vec4(&c->b, nir_iadd(&c->b, nir_channel(&c->b, torigin, 0), x),
+                          nir_iadd(&c->b, nir_channel(&c->b, torigin, 1), y),
+                          nir_imm_int(&c->b, 0), nir_imm_int(&c->b, 0));
+   nir_image_store(&c->b, nir_imm_int(&c->b, binding), tc, nir_imm_int(&c->b, 0), value,
+                   nir_imm_int(&c->b, 0), .image_dim = GLSL_SAMPLER_DIM_2D,
+                   .image_array = false,
+                   .src_type = bits == 16 ? nir_type_float16 : nir_type_float32);
+   nir_store_reg(&c->b, nir_iadd_imm(&c->b, i, 1), reg);
+   nir_goto(&c->b, head);
+
+   c->b.cursor = nir_after_block(after);
+   return true;
+}
+
 /* -- the dispatcher ----------------------------------------------------- */
 
 bool
@@ -2064,6 +2314,16 @@ air_translate_call(struct air_ctx *c, const struct air_inst *in, const char *nam
       return true;
    }
 
+   /* air.get_null_texture_2d / _3d / ...: Metal's `texture2d<T>()`, no texture at all */
+   if (!strncmp(n.part[0], "get_null_texture", 16) || !strncmp(n.part[0], "get_null_depth", 14)) {
+      if (in->base.type->kind != AIR_TYPE_POINTER)
+         return air_error(c, "intrinsic: %s that does not give a texture", name);
+      struct air_ptr none = { .class = AIR_PTR_TEXTURE, .binding = UINT32_MAX,
+                              .null_texture = true };
+      air_set(c, &in->base, air_val_ptr(c, none));
+      return true;
+   }
+
    if (!strcmp(n.part[0], "is_function_constant_defined"))
       return fc_defined_op(c, in);
    if (n.num >= 2 && !strcmp(n.part[0], "wg") && !strcmp(n.part[1], "barrier"))
@@ -2076,6 +2336,13 @@ air_translate_call(struct air_ctx *c, const struct air_inst *in, const char *nam
       return discard_op(c, in);
 
    bool handled = false;
+   /* before texture_op, which would read write_imageblock_slice_to_texture_2d as a
+    * texture name */
+   if (!imageblock_op(c, in, name, &handled))
+      return false;
+   if (handled)
+      return true;
+
    /* before math_op, which resolves every argument as a number: these take a
     * lane number or nothing at all, and air.simd_sum falls through to it
     */
