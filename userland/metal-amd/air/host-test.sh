@@ -9,6 +9,7 @@
 # The inputs are hand-written LLVM IR (air/tests/*.ll: four of Jesvi-iOS's, tid_store.ll, ptrloop.ll and aggphi.ll ours), assembled here with
 # llvm-as; no Apple metallib, shared-cache extract or capture is read. The checks:
 #   frontend      air2nir on phiconst.ll: the constant on the phi edge survives (`phi b1: ..., b2: ... (0xffff)`)
+#   texture_slots  radeonsi NIR for a query, read and sample with separate texture and sampler bindings
 #   compute       a dispatch of tid_store.ll (4x4 threads) writes 5, 8, 11, 14, 17, 20 into its buffer
 #   ptrloop       ptrloop.ll's pointer stepped through a loop (a pointer phi over a back edge) writes 1 2 3 4 11 12
 #   aggphi        aggphi.ll's struct phi, aggregate call arguments, nested insertvalue into poison, fmax3/fmin3
@@ -33,7 +34,7 @@ AIR2NIR=$B/src/compiler/air/air2nir
 [ -x "$TEST" ] && [ -x "$AIR2NIR" ] || { echo "host-test: FAIL: no $TEST or $AIR2NIR"; exit 1; }
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-for m in phiconst tid_store ptrloop aggphi fragpos argbuf_set argbuf_direct; do
+for m in phiconst tid_store ptrloop aggphi fragpos argbuf_set argbuf_direct texture_slots; do
   llvm-as -o "$W/$m.bc" "$HERE/tests/$m.ll" || { echo "host-test: FAIL: llvm-as $m.ll"; exit 1; }
 done
 
@@ -46,6 +47,19 @@ has() { grep -qE "$2" "$1"; echo $?; }
 
 RWA_SOFTWARE=1 "$AIR2NIR" "$W/phiconst.bc" > "$W/phiconst.out" 2>&1
 check frontend "$(has "$W/phiconst.out" 'phi b1: %[0-9]+, b2: %[0-9]+ \(0xffff\)')" "phiconst's edge constant is 0xffff, not undef"
+
+# Inspect the same pass used on the hardware clone, before softpipe could
+# accept an index-only instruction that would crash si_nir_lower_resource.
+"$AIR2NIR" --radeonsi "$W/texture_slots.bc" > "$W/slots.out" 2>&1 &&
+   grep -Eq 'texture2D air_texture .* 2\)' "$W/slots.out" &&
+   grep -Eq 'sampler air_sampler .* 5\)' "$W/slots.out" &&
+   grep -Eq 'textures_used: .*00000024$' "$W/slots.out" &&
+   grep -Eq '\)txs .*texture_deref' "$W/slots.out" &&
+   grep -Eq '\)txf .*texture_deref' "$W/slots.out" &&
+   grep -Eq '\)tex .*texture_deref.*sampler_deref' "$W/slots.out" &&
+   [ "$(grep -c 'texture_deref' "$W/slots.out")" = 3 ] &&
+   [ "$(grep -c 'sampler_deref' "$W/slots.out")" = 1 ]
+check texture_slots "$?" "texture 2 on query, read and sample, sampler 5 only on sample"
 
 RWA_SOFTWARE=1 "$TEST" "$W/tid_store.bc" > "$W/tid.out" 2>&1
 check compute "$(has "$W/tid.out" 'buffer 0 was written; first six words 00000005 00000008 0000000b 0000000e 00000011 00000014')" \

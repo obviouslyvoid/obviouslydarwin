@@ -4492,3 +4492,57 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
       *error = NULL;
    return c.nir;
 }
+
+/* AIR uses separate, statically assigned texture and sampler slots. radeonsi
+ * takes each binding from a deref variable. Without a deref it assumes a
+ * bindless handle, even for a texture size query or an unfiltered read.
+ */
+static nir_def *
+resource_deref(nir_builder *b, const struct glsl_type *type, unsigned binding)
+{
+   nir_foreach_uniform_variable(var, b->shader) {
+      if (var->type == type && var->data.binding == binding)
+         return &nir_build_deref_var(b, var)->def;
+   }
+
+   nir_variable *var = nir_variable_create(b->shader, nir_var_uniform, type,
+                                           glsl_type_is_texture(type) ? "air_texture" : "air_sampler");
+   var->data.binding = binding;
+   return &nir_build_deref_var(b, var)->def;
+}
+
+static bool
+add_texture_derefs(nir_builder *b, nir_instr *instr, UNUSED void *data)
+{
+   if (instr->type != nir_instr_type_tex)
+      return false;
+
+   nir_tex_instr *tex = nir_instr_as_tex(instr);
+   b->cursor = nir_before_instr(instr);
+   nir_alu_type base = nir_alu_type_get_base_type(tex->dest_type);
+   /* Size and level queries return integers even for floating-point textures. */
+   if (nir_tex_instr_is_query(tex))
+      base = nir_type_float;
+   enum glsl_base_type type = base == nir_type_uint ? GLSL_TYPE_UINT :
+                              base == nir_type_int ? GLSL_TYPE_INT : GLSL_TYPE_FLOAT;
+   nir_tex_instr_add_src(tex, nir_tex_src_texture_deref,
+                         resource_deref(b, glsl_texture_type(tex->sampler_dim, tex->is_array, type),
+                                        tex->texture_index));
+   tex->texture_index = 0;
+   if (nir_tex_instr_need_sampler(tex)) {
+      nir_tex_instr_add_src(tex, nir_tex_src_sampler_deref,
+                            resource_deref(b, tex->is_shadow ? glsl_bare_shadow_sampler_type() :
+                                                               glsl_bare_sampler_type(),
+                                           tex->sampler_index));
+      /* radeonsi uploads one descriptor table covering both slot ranges. */
+      BITSET_SET(b->shader->info.textures_used, tex->sampler_index);
+      tex->sampler_index = 0;
+   }
+   return true;
+}
+
+void
+air_nir_add_texture_derefs(nir_shader *nir)
+{
+   nir_shader_instructions_pass(nir, add_texture_derefs, nir_metadata_control_flow, NULL);
+}

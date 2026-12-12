@@ -13,12 +13,22 @@ into `sgpu` hung and froze the phone. Use `gpuctl amdgpu-info` to inspect the dr
 for AMDGPU submission probes on this phone.
 
 On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
-visible. The Metal compositor boot reached SpringBoard without showing a frame on the panel. See the
+visible. The Metal compositor reached a textured draw, then the graphics queue timed out and reset.
+No guest frame reached the panel. See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
 The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
 and copy damaged regions from the guest frame. The S25 FE host profile still defaults to hosted mode with
 SurfaceFlinger presentation. See [the S25 FE display notes](devices/s25-fe.md#display-the-5-second-surfaceflinger-stall-fixed).
+
+### AIR texture bindings
+
+`[F]` AIR keeps Metal texture and sampler indices separate for slot reflection and softpipe. On the
+radeonsi shader clone, `finalize_for_gallium` converts those indices into uniform variable bindings.
+Every texture instruction needs a texture dereference, including size queries and texel fetches.
+Only operations for which `nir_tex_instr_need_sampler` is true also get a sampler dereference.
+The descriptor table spans both slot ranges. Mesa's `si_nir_lower_resource` treats a missing texture
+dereference as a bindless handle, which index-only AIR instructions lack.
 
 ## Inherited Qualcomm renderer reference
 

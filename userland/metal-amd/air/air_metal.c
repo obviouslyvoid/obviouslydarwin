@@ -549,8 +549,12 @@ widen_16bit_varyings(nir_shader *nir)
 }
 
 static void
-finalize_for_gallium(nir_shader *nir, struct pipe_screen *screen)
+finalize_for_gallium(nir_shader *nir, struct rwa_device *device)
 {
+   struct pipe_screen *screen = device->screen;
+   if (!device->software)
+      air_nir_add_texture_derefs(nir);
+
    /* A fragment shader's [[position]]: the frontend hands it over as a system-value
     * variable, because that is the one form both of the drivers behind this library can
     * be served from (the long version is beside air.position in air_to_nir.c and in
@@ -3610,7 +3614,7 @@ compute_state_for(struct rwa_compute *compute, const unsigned block[3],
    cs->info.workgroup_size[2] = block[2];
    cs->info.workgroup_size_variable = false;
 
-   finalize_for_gallium(cs, device->screen);
+   finalize_for_gallium(cs, device);
    ubo_read_extents(cs, compute->ubo_extent);
    /* RWA_PRINT_NIR=1: a kernel too, as it is handed to the driver, on stderr */
    if (getenv("RWA_PRINT_NIR"))
@@ -6489,7 +6493,7 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color
       retype_integer_outputs(clone, color_format, color_count);
    if (clone->info.stage == MESA_SHADER_FRAGMENT && no_depth)
       drop_depth_outputs(clone);
-   finalize_for_gallium(clone, device->screen);
+   finalize_for_gallium(clone, device);
    /* RWA_PRINT_NIR=1: every stage as it is handed to the driver, on stderr */
    if (getenv("RWA_PRINT_NIR"))
       nir_print_shader(clone, stderr);

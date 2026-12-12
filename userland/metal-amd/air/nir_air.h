@@ -384,6 +384,9 @@ nir_shader *air_to_nir(void *mem_ctx, const void *bitcode, size_t size,
                        const nir_shader_compiler_options *nir_options,
                        struct air_shader_info *info, const char **error);
 
+/* Convert static AIR texture indices on the driver clone after slot reflection. */
+void air_nir_add_texture_derefs(nir_shader *nir);
+
 /* The function constants the module declares, with .bits zero: a caller
  * fills in the values it will specialize with. Returns how many there are.
  */

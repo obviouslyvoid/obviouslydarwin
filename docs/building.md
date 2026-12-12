@@ -1671,6 +1671,11 @@ IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --buil
 # out/metal-amd-24B156/OneiOSRadeonMetal.gpuaddon and out/metal-amd-24B156/ios/oneios-amdgpu-probe
 ```
 
+For a host check of the AIR texture bindings, run `userland/metal-amd/air/host-test.sh`.
+With a rebuilt host tree, use `AIR_HOST_BUILD="$PWD/out/metal-amd/host-build"` to skip setup.
+Its `src/compiler/air/air2nir --radeonsi FILE [FUNCTION]` prints the NIR with the same texture
+dereferences as the hardware path. This checks the driver input without submitting GPU work.
+
 The tool runs `userland/metal-amd/build.sh` without showing its output; when it fails with only an exit status, run
 `ONEIOS_RADEON_BUILD=24B156 METAL_AMD_OUT=... IOS_TBD=... bash userland/metal-amd/build.sh all` to see why. On a
 Linux host the build also needs, besides `IOS_TBD`:

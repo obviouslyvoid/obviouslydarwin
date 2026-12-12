@@ -1686,6 +1686,9 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
    if (have_sampler) {
       if (!tex_handle(c, in, arg, AIR_PTR_SAMPLER, &samp))
          return false;
+      if (samp.binding >= 32)
+         return air_error(c, "intrinsic: air.%s sampler %u exceeds the 32 descriptor slots",
+                          n->part[0], samp.binding);
       arg++;
    }
 

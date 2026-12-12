@@ -7,6 +7,7 @@
  * air2nir: the frontend from the command line, as spirv2nir is for SPIR-V.
  *
  *   air2nir FILE [FUNCTION]          translate and print the NIR
+ *   air2nir --radeonsi FILE [FUNC]  print NIR with radeonsi texture bindings
  *   air2nir --ll FILE [FUNCTION]     print what the bitcode reader read, as LLVM assembly
  *   air2nir --list FILE.metallib     the functions of a container
  *   air2nir --report FILE...         one line per module, for tools/air/corpus.py
@@ -521,11 +522,13 @@ report_one(const struct module_ref *mod)
 int
 main(int argc, char **argv)
 {
-   enum { TRANSLATE, LL, LIST, REPORT, EVAL, INTERFACE } mode = TRANSLATE;
+   enum { TRANSLATE, RADEONSI, LL, LIST, REPORT, EVAL, INTERFACE } mode = TRANSLATE;
    int i = 1;
    while (i < argc && !strcmp(argv[i], "--library"))
       library_wrapper = true, i++;
-   if (i < argc && !strcmp(argv[i], "--ll"))
+   if (i < argc && !strcmp(argv[i], "--radeonsi"))
+      mode = RADEONSI, i++;
+   else if (i < argc && !strcmp(argv[i], "--ll"))
       mode = LL, i++;
    else if (i < argc && !strcmp(argv[i], "--list"))
       mode = LIST, i++;
@@ -538,7 +541,7 @@ main(int argc, char **argv)
    if (i >= argc) {
       fprintf(stderr,
               "usage: air2nir [--library] "
-              "[--ll | --list | --report | --eval | --interface] "
+              "[--radeonsi | --ll | --list | --report | --eval | --interface] "
               "FILE [FUNCTION]\n");
       return 2;
    }
@@ -615,6 +618,10 @@ main(int argc, char **argv)
          fprintf(stderr, "air2nir: %s: %s\n", mods[k].name, err);
          status = 1;
          continue;
+      }
+      if (mode == RADEONSI) {
+         air_nir_add_texture_derefs(nir);
+         nir_validate_shader(nir, "after AIR texture derefs");
       }
       nir_print_shader(nir, stdout);
    }
