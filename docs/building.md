@@ -1665,6 +1665,9 @@ patches, linux and vdrm (51 of 51 checks) pass. Not run in iOS; nothing places t
 The same build entry point can build the experimental S25 FE Metal bundle and AMDGPU probe for iOS 27.2.1.
 Use an absolute path for `IOS_TBD` and generate those stubs from the `24B156` SystemOS shared cache.
 This arm64e target skips the build-specific A56 OpenGL ES plug-in.
+The plug-in step reads QuartzCore's framebuffer addresses from `userland/metal/hooks/iPhone18,2-24B156.json`
+with `oneios-tool json`, and stops when the file does not give all ten. A target without a hooks file, such as
+20F66, builds without them.
 
 ```sh
 IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --build 24B156

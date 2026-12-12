@@ -13,8 +13,9 @@ into `sgpu` hung and froze the phone. Use `gpuctl amdgpu-info` to inspect the dr
 for AMDGPU submission probes on this phone.
 
 On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
-visible. The Metal compositor reached a textured draw, then the graphics queue timed out and reset.
-No guest frame reached the panel. See the
+visible. With the Metal compositor, backboardd and SpringBoard drew for 270 s without a GPU timeout.
+No guest frame reached the panel, because backboardd swapped half-float `RGhA` frames that the guest narrows into
+the boot framebuffer, which xnuhost does not count toward `session/ready`. See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
 The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
@@ -48,6 +49,18 @@ Every texture instruction needs a texture dereference, including size queries an
 Only operations for which `nir_tex_instr_need_sampler` is true also get a sampler dereference.
 The descriptor table spans both slot ranges. Mesa's `si_nir_lower_resource` treats a missing texture
 dereference as a bindless handle, which index-only AIR instructions lack.
+
+### Textures over buffers and the framebuffer format
+
+- `[F]` radeonsi lays a texture over a buffer in place only when its rows are a multiple of 256 bytes
+  (GFX9 to GFX11, `ac_surface_get_pitch_align`). Any other row length is served as a copy, refreshed from the
+  buffer at each commit and written back after a command buffer that may write it (`redwoodmetal.m`,
+  `-newTextureWithDescriptor:offset:bytesPerRow:`). Booted on the S25 FE.
+- `[F]` Texture usage bits 0x4000 and 0x10000 are Metal's private `NoConcurrentAccess` and `BlockWritesOnly`
+  hints (`MTLTextureUsageString`, 24B156). The AIR library accepts them. `[U]` Not booted.
+- In backboardd, the plug-in holds QuartzCore's EDR headroom, FP16 threshold, EDR mirroring and IsVirtualDevice
+  answer so that the render server swaps 8-bit `BGRA`, as the Adreno plug-in does. The addresses come from
+  `userland/metal/hooks/<target>.json` and are checked against QuartzCore's code before any write. `[U]` Not booted.
 
 ## Inherited Qualcomm renderer reference
 

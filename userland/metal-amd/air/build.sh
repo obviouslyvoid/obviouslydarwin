@@ -174,10 +174,34 @@ plugin() {
   oneios_tool "$ROOT"
   local obj=$OUT/plugin-obj bundle=$OUT/OneiOSRadeonMetal.bundle P=$AMD/plugin
   mkdir -p "$obj"
+  # QuartzCore's framebuffer options for the target, from its hooks file (userland/metal/hooks/<target>.json, the
+  # Adreno plug-in's): the render server's framebuffer is held at 8-bit BGRA (plugin/redwoodmetal.m,
+  # rw_ca_framebuffer_bgra). A target with no hooks file (20F66) builds without them.
+  local hooks=$ROOT/userland/metal/hooks/${TARGET_ID/ /-}.json ca=()
+  if [ -f "$hooks" ]; then
+    local up val name num
+    ca+=(-DONEIOS_CA_RENDER_SERVER_START="$("$ONEIOS_TOOL" json get "$hooks" anchor.value)"
+      -DONEIOS_CA_FB_BRANCH="$("$ONEIOS_TOOL" json get "$hooks" branch.address)"
+      -DONEIOS_CA_FB_BRANCH_WORD="$("$ONEIOS_TOOL" json get "$hooks" branch.word)")
+    while IFS=$'\t' read -r up val; do
+      case $up in
+        0x1e7021014) ca+=(-DONEIOS_CA_EDR_HEADROOM="$val") ;;
+        0x1e7021104) ca+=(-DONEIOS_CA_FP16_MIN_HEADROOM="$val") ;;
+        0x1e702116c) ca+=(-DONEIOS_CA_DEBUG_OPTIONS="$val") ;;
+        0x1e701bdd9) ca+=(-DONEIOS_CA_IS_VIRTUALIZED="$val") ;;
+        0x1e7020780) ca+=(-DONEIOS_CA_IS_VIRTUALIZED_ONCE="$val") ;;
+      esac
+    done < <("$ONEIOS_TOOL" json lines "$hooks" replace upstream value)
+    while IFS=$'\t' read -r name num; do
+      ca+=(-DONEIOS_CA_OPTION_"$name"="$num")
+    done < <("$ONEIOS_TOOL" json lines "$hooks" options.bool name value)
+    [ "${#ca[@]}" -eq 10 ] || { echo "metal-amd: $hooks: expected 10 QuartzCore constants, got ${#ca[@]}" >&2; exit 1; }
+    say "QuartzCore's framebuffer options from $hooks"
+  fi
   # No ARC (Jesvi's driver manages its own references) and -lobjc: most of what it answers is MTLDeviceSPI,
   # whose header no SDK has. Linked against Metal's private _OBJC_CLASS_$__MTLDevice, which the 20F66 stubs export.
   "$BIN/clang" -O2 -fno-objc-arc -Wall -Wno-unused-function -Wno-deprecated-declarations \
-    -Wno-unguarded-availability-new -bundle \
+    -Wno-unguarded-availability-new -bundle "${ca[@]}" \
     -framework Foundation -framework IOKit -framework Metal -framework IOSurface -lobjc \
     -o "$obj/OneiOSRadeonMetal" "$P/redwoodmetal.m"
   rm -rf "$bundle"

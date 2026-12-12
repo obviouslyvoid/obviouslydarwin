@@ -947,6 +947,9 @@ enum {
 enum {   /* MTLTextureUsage, a mask */
    RWA_USAGE_SHADER_READ = 0x1, RWA_USAGE_SHADER_WRITE = 0x2,
    RWA_USAGE_RENDER_TARGET = 0x4, RWA_USAGE_PIXEL_FORMAT_VIEW = 0x10,
+   /* Metal's private bits, named by MTLTextureUsageString in 24B156's Metal.framework (bit 14 and
+    * bit 16): hints that narrow how the caller uses the texture, so they allow nothing more */
+   RWA_USAGE_NO_CONCURRENT_ACCESS = 0x4000, RWA_USAGE_BLOCK_WRITES_ONLY = 0x10000,
 };
 
 enum {   /* MTLSamplerAddressMode -- and see sampler_state_from_air about its numbering */
@@ -1530,7 +1533,8 @@ texture_of_shape(struct rwa_device *device, const struct rwa_texture_shape *shap
     * given the sampled binding.
     */
    unsigned known = RWA_USAGE_SHADER_READ | RWA_USAGE_SHADER_WRITE |
-                    RWA_USAGE_RENDER_TARGET | RWA_USAGE_PIXEL_FORMAT_VIEW;
+                    RWA_USAGE_RENDER_TARGET | RWA_USAGE_PIXEL_FORMAT_VIEW |
+                    RWA_USAGE_NO_CONCURRENT_ACCESS | RWA_USAGE_BLOCK_WRITES_ONLY;
    if (shape->usage & ~known) {
       say(why, why_size, "usage bits 0x%x are not MTLTextureUsage's, and this library will "
                          "not guess what they allow", shape->usage & ~known);
@@ -1761,8 +1765,9 @@ texture_of_shape(struct rwa_device *device, const struct rwa_texture_shape *shap
           */
          if (import->kind != NULL) {
             say(why, why_size, "%s would not lay a %ux%u %s of %s with %u bytes a row over "
-                               "the %s from offset %u (its linear layout: "
-                               "pan_image_layout_init)", rwa_device_name(device), width, height,
+                               "the %s from offset %u (radeonsi's import: on GFX9 to GFX11 "
+                               "ac_surface_override_offset_stride takes linear rows of "
+                               "256-byte multiples only)", rwa_device_name(device), width, height,
                 type_name, fmt->name, import->row_bytes, import->kind, import->offset);
             free(texture);
             return NULL;

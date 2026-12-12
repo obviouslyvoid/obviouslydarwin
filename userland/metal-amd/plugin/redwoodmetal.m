@@ -1450,6 +1450,84 @@ rw_exception_seen(id exception)
 	return rw_exception_previous != NULL ? rw_exception_previous(exception) : exception;
 }
 
+#if defined(ONEIOS_CA_RENDER_SERVER_START) && defined(__arm64e__)
+#include <ptrauth.h>
+/*
+ * The render server's framebuffer in 8-bit BGRA, as the Adreno plug-in has it on the S24 Ultra
+ * (external/NativeMetal NativeAdrenoMetalPlugin.mm; userland/metal/DisplayWide.inc). QuartzCore's
+ * CA::WindowServer::IOMFBDisplay::framebuffer_pixel_format takes half-float 'RGhA' when the display's EDR
+ * headroom is above CA_FP16_MIN_HEADROOM, when CA_ALLOW_EDR_MIRRORING or CA_FORCE_FP16_FRAMEBUFFER is set, or
+ * when CADeviceIsVirtualized answers yes. backboardd on Metal swapped 'RGhA' on the S25 FE (2026-12-12), which
+ * the guest's display narrows to 8-bit on the CPU into the boot framebuffer: xnuhost never counts that buffer as
+ * a frame of the guest's own, so session/ready never came and the boot screen stayed at step 10. With CPU
+ * composition the same backboardd swaps 'BGRA', which is scanned out through virtio-gpu.
+ *
+ * The options are set in the environment for a read after this, and their stored values written for a read
+ * before it; QuartzCore's IsVirtualDevice answer is held at 0 and its once token marked done. The addresses are
+ * the target's (userland/metal/hooks/<target>.json, passed by air/build.sh), slid by CARenderServerStart's
+ * slide, and nothing is written unless framebuffer_pixel_format's branch holds the hooks file's word there, so
+ * a QuartzCore of another build is left alone. With oneios-display-wide=1 (display-format=rgba16f) the display
+ * takes half floats as they are and nothing is changed.
+ */
+static int
+rw_bootarg(const char *key)
+{
+	char args[1100] = { 0 };
+	size_t size = sizeof(args) - 1;
+
+	return sysctlbyname("kern.bootargs", args, &size, NULL, 0) == 0 && strstr(args, key) != NULL;
+}
+
+static int
+rw_task_write(uintptr_t address, const void *data, size_t size)
+{
+	return vm_write(mach_task_self(), (vm_address_t)address, (vm_offset_t)data, (mach_msg_type_number_t)size) ==
+	    KERN_SUCCESS;
+}
+
+__attribute__((constructor)) static void
+rw_ca_framebuffer_bgra(void)
+{
+	if (strcmp(getprogname(), "backboardd") != 0 || rw_bootarg("oneios-display-wide=1")) {
+		return;
+	}
+	setenv("CA_DISPLAY_EDR_HEADROOM", "1", 1);
+	setenv("CA_FP16_MIN_HEADROOM", "1e30", 1);
+	setenv("CA_ALLOW_EDR_MIRRORING", "0", 1);
+
+	void *start = dlsym(RTLD_DEFAULT, "CARenderServerStart");
+	if (start == NULL) {
+		m2m_log('W', "DISP", "framebuffer: no CARenderServerStart in this process; QuartzCore's stored options left as they are\n");
+		return;
+	}
+	const uintptr_t slide = (uintptr_t)ptrauth_strip(start, ptrauth_key_function_pointer) -
+	    (uintptr_t)ONEIOS_CA_RENDER_SERVER_START;
+	uint32_t word = 0;
+	vm_size_t got = 0;
+	if (vm_read_overwrite(mach_task_self(), (vm_address_t)(ONEIOS_CA_FB_BRANCH + slide), sizeof(word),
+	    (vm_address_t)&word, &got) != KERN_SUCCESS || got != sizeof(word) || word != (uint32_t)ONEIOS_CA_FB_BRANCH_WORD) {
+		m2m_log('W', "DISP", "framebuffer: QuartzCore's framebuffer_pixel_format holds %#x where the hooks file has %#x: "
+		    "another build; its stored options left as they are (the environment is set)\n", word,
+		    (unsigned)ONEIOS_CA_FB_BRANCH_WORD);
+		return;
+	}
+	const float one = 1.0f, never = 1e30f;
+	const uint8_t off = 0;
+	const int64_t once_done = -1;
+	int headroom = rw_task_write(ONEIOS_CA_EDR_HEADROOM + slide, &one, sizeof(one));
+	int threshold = rw_task_write(ONEIOS_CA_FP16_MIN_HEADROOM + slide, &never, sizeof(never));
+	int mirroring = rw_task_write(ONEIOS_CA_DEBUG_OPTIONS + ONEIOS_CA_OPTION_CA_ALLOW_EDR_MIRRORING + slide, &off,
+	    sizeof(off));
+	int virtualized = rw_task_write(ONEIOS_CA_IS_VIRTUALIZED + slide, &off, sizeof(off)) &&
+	    rw_task_write(ONEIOS_CA_IS_VIRTUALIZED_ONCE + slide, &once_done, sizeof(once_done)) &&
+	    rw_task_write(ONEIOS_CA_IS_VIRTUALIZED + slide, &off, sizeof(off));
+	m2m_log('I', "DISP", "framebuffer: 8-bit BGRA asked of the render server (EDR headroom 1 %s, FP16 threshold 1e30 %s, "
+	    "EDR mirroring off %s, IsVirtualDevice 0 %s)\n", headroom ? "written" : "NOT written",
+	    threshold ? "written" : "NOT written", mirroring ? "written" : "NOT written",
+	    virtualized ? "written" : "NOT written");
+}
+#endif
+
 __attribute__((constructor)) static void
 rw_exception_install(void)
 {
@@ -2813,6 +2891,7 @@ rw_note_view(const struct rwa_texture_shape *from, NSUInteger format, NSUInteger
 	NSUInteger _userRowBytes;
 	void (^_userDeallocator)(void *, NSUInteger);
 	NSUInteger _userLength;
+	BOOL _bufferCopy;                /* a texture over a buffer served as a copy of _userBytes (the buffer's memory) */
 }
 - (void)redwoodMirrorUserBytes:(const void *)bytes length:(NSUInteger)length rowBytes:(NSUInteger)row
 		   deallocator:(void (^)(void *, NSUInteger))deallocator;
@@ -2821,6 +2900,8 @@ rw_note_view(const struct rwa_texture_shape *from, NSUInteger format, NSUInteger
 - (void)redwoodCountedAt:(uint64_t)t;
 /* laid over `buffer`'s memory from `offset`, `bytesPerRow` a row (rwa_texture_from_buffer) */
 - (void)redwoodSetBuffer:(id)buffer offset:(NSUInteger)offset bytesPerRow:(NSUInteger)bytesPerRow;
+/* the texture over a buffer is a copy of the buffer's memory (rows the GPU cannot address in place) */
+- (void)redwoodMarkBufferCopy;
 /* a view (rwa_texture_view) of `parent`, at its level and slice */
 - (instancetype)initWithRedwoodParent:(RedwoodMetalTexture *)parent
 			      texture:(struct rwa_texture *)texture
@@ -4902,6 +4983,38 @@ rm_offered(const char *process, char *why, size_t why_size)
 	if (_mesa != NULL && mesa.texture_from_buffer != NULL) {
 		texture = mesa.texture_from_buffer(_mesa, &shape, offset, bytesPerRow, why, sizeof(why));
 	}
+	if (texture == NULL && _mesa != NULL && _contents != NULL && shape.type == 2 /* MTLTextureType2D */ &&
+	    shape.mip_levels <= 1 && shape.sample_count <= 1 && (shape.array_length <= 1) && shape.height != 0 &&
+	    offset <= _length && (uint64_t)bytesPerRow * shape.height <= _length - offset) {
+		/*
+		 * Rows radeonsi cannot lay over the buffer in place. On GFX9 to GFX11 a linear image's
+		 * pitch must be a multiple of 256 bytes (ac_surface_get_pitch_align; GFX10.3's
+		 * descriptor carries a custom pitch only at that granularity, ac_descriptors.c), and
+		 * Metal lets a caller pick any row of -minimumLinearTextureAlignmentForPixelFormat:
+		 * multiples or less: CoreAnimation in backboardd asks for a 129x158 BGRA8 image at
+		 * 576 bytes a row (2026-12-12, S25 FE), and a nil here left its draws sampling a
+		 * texture slot nothing was bound to. Served the way an IOSurface whose rows the GPU
+		 * cannot import is served: a texture of our own, filled from the buffer's memory each
+		 * time a command buffer uses it (-mesaTexture, at commit) and, when the GPU may write
+		 * it, written back after the command buffer (-redwoodWriteBackCopy). What a GPU
+		 * command earlier in the same command buffer wrote to the buffer is not seen.
+		 */
+		RedwoodMetalTexture *copy = [_owner newTextureWithDescriptor:descriptor];
+		if (copy != nil) {
+			RW_AGAIN('W', "RES", "texture over a buffer of %lu bytes: %s %ux%u format %u usage %#x at offset %lu, "
+			    "%lu bytes a row, which the GPU cannot address in place (%s); served as a copy, refreshed "
+			    "at each use\n", (unsigned long)_length, rw_texture_type_name(shape.type), shape.width,
+			    shape.height, shape.pixel_format, shape.usage, (unsigned long)offset,
+			    (unsigned long)bytesPerRow, why);
+			[copy redwoodMirrorUserBytes:(const uint8_t *)_contents + offset
+					      length:(NSUInteger)bytesPerRow * shape.height
+					    rowBytes:bytesPerRow
+					 deallocator:NULL];
+			[copy redwoodSetBuffer:self offset:offset bytesPerRow:bytesPerRow];
+			[copy redwoodMarkBufferCopy];
+			return copy;
+		}
+	}
 	if (texture == NULL) {
 		RW_AGAIN('E', "RES", "texture over a buffer of %lu bytes: %s %ux%u format %u usage %#x at offset %lu, %lu bytes a "
 		    "row: %s; nil\n", (unsigned long)_length, rw_texture_type_name(shape.type), shape.width, shape.height,
@@ -5099,7 +5212,9 @@ rm_offered(const char *process, char *why, size_t why_size)
 	pthread_mutex_unlock(&rw_stats_lock);
 }
 
-- (BOOL)redwoodIsCopy { return _copied && _iosurface != NULL; }
+- (void)redwoodMarkBufferCopy { _bufferCopy = YES; }
+
+- (BOOL)redwoodIsCopy { return (_copied && _iosurface != NULL) || (_bufferCopy && _userBytes != NULL); }
 
 /*
  * The other direction of -redwoodRefreshCopy: what the GPU wrote into the copy, read back into
@@ -5127,6 +5242,19 @@ rm_offered(const char *process, char *why, size_t why_size)
 		*(void **)&base_of_plane = dlsym(RTLD_DEFAULT, "IOSurfaceGetBaseAddressOfPlane");
 		*(void **)&row_of_plane = dlsym(RTLD_DEFAULT, "IOSurfaceGetBytesPerRowOfPlane");
 		looked = 1;
+	}
+	if (_bufferCopy && _userBytes != NULL && _texture != NULL && mesa.texture_read != NULL) {
+		/* a texture over a buffer served as a copy: the GPU's result goes back into the buffer's
+		 * memory, at the rows the caller asked for */
+		const unsigned origin[3] = { 0, 0, 0 };
+		const unsigned size[3] = { _shape.width, _shape.height, 1 };
+
+		if (mesa.texture_read(_texture, 0, 0, origin, size, (void *)_userBytes, _userRowBytes, why,
+		    sizeof(why)) != 0) {
+			RW_AGAIN('E', "RES", "a texture over a buffer served as a copy: the GPU's result could not be "
+			    "read back into the buffer: %s\n", why);
+		}
+		return;
 	}
 	if (!_copied || _iosurface == NULL || _texture == NULL || lock == NULL || unlock == NULL ||
 	    base_of == NULL || row_of == NULL || mesa.texture_read == NULL) {

@@ -62,6 +62,8 @@ starts from the same idea (hosted, 2D, 1080x2340@120) and adds the phone's measu
 - `[F]` On the test boot with OneOS 0.5.156, the rebuilt boot screen posted in 490 ms and the lock screen was seen
   on the panel. USB ADB to the Android host stayed online after `system_server` stopped. A `phone return` request
   restored One UI in place in 58 seconds, with the same boot ID and KernelSU root still available.
+- `[F]` Holding Volume Up + Volume Down for about 3 seconds ended a Metal session and restored One UI in place
+  (2026-12-12, runtime `0.1.74-uf1`), with USB adb back afterwards.
 
 ## Display: the 5-second SurfaceFlinger stall (fixed)
 
@@ -255,20 +257,37 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     for `session/ready`. No GPU reset was observed before the requested stop at 78973.669, only
     seven seconds after pipeline 2. This short window cannot establish that the previous hang is fixed.
     One UI returned in place. The previous add-on and trust file were restored and verified.
-  - `[F]` The earlier full backboardd error identifies a 129x158 BGRA8Unorm texture, usage 0x1,
-    offset 0, 576 bytes per row in a 94208-byte buffer. The size fits (91008 bytes). In
-    `air/air_metal.c`, the 64-byte row check passes. The import via `resource_from_handle` fails.
-    In Mesa, `si_texture.c` passes 576 / 4 = 144 texels to `ac_surface_override_offset_stride`.
-    For a linear GFX10.3 surface, `ac_surface_get_pitch_align` in `ac_surface.c` requires
-    256 / 4 = 64 texels. 144 is not a multiple of 64. The plug-in advertises 256 bytes via
-    `minimumLinearTextureAlignmentForPixelFormat:`. The newer kernel messages truncate after the
-    matching buffer size and dimensions.
-  - `[U]` Does this failed import prevent the first frame? Compare the same image with 576-byte
-    and 768-byte rows in an offscreen draw and read back the pixels. Check the draw fence and
-    host reset log separately. Changing just the declared pitch would misaddress rows.
+  - Fixed: CoreAnimation's 129x158 BGRA8Unorm texture over a 94208-byte buffer (usage 0x1, offset 0,
+    576 bytes a row) was refused, and the GPU hung on backboardd's draws soon after. radeonsi cannot lay
+    those rows over the buffer: on GFX9 to GFX11 `ac_surface_get_pitch_align` (`ac_surface.c`) takes a
+    linear pitch of 256-byte multiples only (576 / 4 = 144 texels, not a multiple of 64), and GFX10.3's
+    descriptor carries a custom pitch only at that granularity (`ac_descriptors.c`). Metal lets a caller
+    pick such rows, so the plug-in now serves the texture as a copy, as it does an IOSurface whose rows
+    the GPU cannot import. A texture of its own is filled from the buffer's memory when a command buffer
+    uses it (at commit). When the GPU may write it, the result goes back into the buffer after the command
+    buffer. A GPU write to the buffer earlier in the same command buffer is not seen `[I]`.
+  - `[F]` Booted on 2026-12-12 with that (24B156, runtime `0.1.74-uf1`, patch 0009): 6 such textures
+    `served as a copy`, none refused. In 270 s no fence timeout, GPU reset or backboardd crash. backboardd
+    compiled and drew CoreAnimation's pipelines (up to 69 frames and 180 submissions in 10 s), and SpringBoard
+    and iconservicesagent compiled `uber`. The boot screen still stayed at step 10. The phone was returned
+    with Volume Up + Volume Down after USB adb dropped. The rest of that boot's log:
+    - backboardd swaps half-float `RGhA` (`oneios-display: the compositor swaps format 'RGhA' ... narrowed
+      to 8-bit sRGB by the CPU`), where CPU composition swaps `BGRA`. The guest's display writes narrowed
+      frames into the boot framebuffer, which xnuhost never counts as a frame of the guest's own
+      ([booter.md](../booter.md) 2.8, the ready rule). No `guest ready` line came, so the display helper
+      held the boot screen and copied 0 frames. The Adreno plug-in avoids `RGhA` on the S24 Ultra by holding
+      QuartzCore's EDR headroom at 1, its FP16 threshold at 1e30, EDR mirroring off and its IsVirtualDevice
+      answer at 0. The Radeon plug-in now does the same in backboardd (`rw_ca_framebuffer_bgra`), with the
+      addresses of `userland/metal/hooks/iPhone18,2-24B156.json` passed by `air/build.sh`. It writes nothing
+      unless QuartzCore holds the hooks file's word at `framebuffer_pixel_format`'s branch, and nothing with
+      `oneios-display-wide=1`. Its log line is `I DISP framebuffer: 8-bit BGRA asked ...`. `[U]` Not yet booted.
+    - backboardd refused textures with usage bit `0x10000` (74 times). Metal's `MTLTextureUsageString` names
+      bit 14 `MTLTextureUsageNoConcurrentAccess` and bit 16 `MTLTextureUsageBlockWritesOnly`. Both only
+      narrow how the caller uses the texture, so the AIR library now accepts them. `[U]` Not yet booted.
+    - `SBRendererService` got no GPU screen (`IOAcceleratorES: CONTEXT_INIT failed (0xe00002ca)`) and
+      aborted `[U]` why.
 
 ## Open questions
 
-- `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` What prevents the first Metal frame with patch 0009 (GPU bring-up above).
+- `[U]` Whether the render server swaps `BGRA` on Metal once the plug-in holds QuartzCore's framebuffer options, and whether the first Metal frame then reaches the panel (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
