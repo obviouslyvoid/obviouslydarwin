@@ -78,7 +78,19 @@ the getter now produces a read-only token. The translator consumes it and the of
 extended 2D read, leaving the original integer fetch signature intact. Neither read binds a sampler
 descriptor. The host test exercises both forms alongside a sampled texture. With the saved QuartzCore
 library, all 16 previously rejected read-sampler functions translate, including `compute_average_luma`.
-The 46 imageblock refusals are separate. The translator also maps `llvm.umax.i32` to unsigned
+The 46 imageblock refusals are separate: all are compute kernels of CoreAnimation's blurs (`compute_simd_blur_*`,
+`downsample_*`, `narrow_blur_*`, `blur_copy_compute`, `backdrop_capture_compute_tile_*`), each taking an
+explicit-layout `air.imageblock` argument, writing it with `air.imageblock_data` and storing it to a texture with
+`air.write_imageblock_slice_to_texture_2d` from one thread after a barrier. On a GPU without tile memory that maps
+to threadgroup memory sized by `-setImageblockWidth:height:`, which the plug-in ignores today. `[F]` No backboardd
+process asked for one in the 12-minute S25 FE session; only cameracaptured's `VCPRender` was refused for an
+imageblock there. The two `air.get_null_texture_2d` refusals (`fixed_frag_lph_cph`/`_cpf`) choose
+`fc_has_attachment_N ? argument : null texture` with function constants; `[I]` Metal's specialisation folds that
+branch, since the same pipeline compiled on the phone. `[F]` In that session iconservicesagent's render pipelines
+(`_MTLFunctionInternal`, 4.5 and 5 KB of AIR) were refused with "a call of `custom_fn.MTL_VISIBLE_FN_REF`, which
+the module only declares": the definition comes from the pipeline's linked functions (`MTLLinkedFunctions`), which
+neither the plug-in nor the AIR library reads yet. Supporting it means passing each linked function's AIR with the
+stage and resolving the declaration across modules. The translator also maps `llvm.umax.i32` to unsigned
 NIR maximum. The host compute test compares a value with its high bit set against 1 so a signed
 comparison would give different output.
 
