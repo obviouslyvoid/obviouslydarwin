@@ -78,7 +78,9 @@ the getter now produces a read-only token. The translator consumes it and the of
 extended 2D read, leaving the original integer fetch signature intact. Neither read binds a sampler
 descriptor. The host test exercises both forms alongside a sampled texture. With the saved QuartzCore
 library, all 16 previously rejected read-sampler functions translate, including `compute_average_luma`.
-The 46 imageblock refusals are separate.
+The 46 imageblock refusals are separate. The translator also maps `llvm.umax.i32` to unsigned
+NIR maximum. The host compute test compares a value with its high bit set against 1 so a signed
+comparison would give different output.
 
 Every Metal shader is translated on the phone (AIR -> NIR in the AIR library, then radeonsi and ACO), because
 Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
@@ -104,7 +106,16 @@ Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
   Only the driver clone is linked to vertex outputs. Releasing the last pipeline frees the translation.
   A cache hit reports zero fragment translation time.
   [F] The 24B156 phone log showed 15 such backboardd pipeline records. The first A3Xghfc draw
-  took 18.4 s in Gallium with 136 ms in the command buffer's final wait. The driver finalisation and key lookup are separate.
+  took 18.4 s in Gallium with 136 ms in the command buffer's final wait.
+  Those 15 shared stages still spent 2,653.4 ms total in the fragment lowering timer (up to 485.7 ms
+  each), including cloning and serialising NIR. This measures work before the following optimisation.
+- The linked fragment lookup now runs before cloning. The key includes the fragment translation key,
+  depth attachment presence, each target's integer signedness, and the vertex output names and slots
+  in order. Generated vertices have a separate key. Hits reuse the live driver stage and its uniform
+  buffer extents, increment the reference count and report zero fragment lowering time. Misses still
+  compare serialised NIR after linking. Keep this key in sync with edits in `make_stage_cso`.
+  [F] All 14 host checks pass, including a format change from RGBA32Float to RGBA16Float, release
+  of the second pipeline and a draw through the first. [U] Time saved on the phone.
 - `[F]` Mesa's disk cache is on (`-Dshader-cache=enabled`, build id from the Mesa pin and the patches,
   [building](building.md)). The plug-in sets `MESA_SHADER_CACHE_DIR` before the device opens to a `radeonsi` folder
   in Metal's own shader cache folder for the process (`MTLGetShaderCachePath`), else `confstr`'s

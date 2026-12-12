@@ -82,6 +82,7 @@ check render "$(has "$W/fragpos.out" 'the same function at format 115: fragment 
   "a second pipeline of the same function shares the fragment stage"
 
 check render "$(has "$W/fragpos.out" 'reused unlinked fragment IR')" "repeat pipeline skips AIR translation"
+check render "$(has "$W/fragpos.out" 'reused linked fragment before clone')" "repeat pipeline skips cloning and serialisation"
 
 RWA_SOFTWARE=1 "$TEST" --argbufs "$W/argbuf_set.bc" > "$W/argbufs.out" 2>&1
 check argbufs "$(has "$W/argbufs.out" 'encodedLength 40 +alignment 8 +5 members')" "argbuf_set declares 5 members, 40 bytes"

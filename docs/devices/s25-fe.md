@@ -197,9 +197,10 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     `max3`/`min3`/`median3`); `nir_lower_returns` before inlining a callee that returns from several places;
     insertvalue into a member of a poison nested array. `air/tests/aggphi.ll` covers them (`host-test.sh`:
     10 of 10).
-    - [F] With [read sampler support](../gpu.md#shader-compile-cost), 199 of 249 QuartzCore functions
-      translated through the host radeonsi resource pass, up from 183. Remaining refusals are
-      `input air.imageblock` (46), `llvm.umax.i32` (2) and `air.get_null_texture_2d` (2).
+    - [F] With [read sampler support](../gpu.md#shader-compile-cost) and `llvm.umax.i32`, 201 of 249 QuartzCore functions
+      translated through the host radeonsi resource pass, up from 183. The sampler added 16 and
+      unsigned maximum added both `stroke_arc_instanced_vert` variants. Remaining refusals are
+      `input air.imageblock` (46) and `air.get_null_texture_2d` (2).
   - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on rebuilt): every SpringBoard pipeline compiles
     (`uber` in all its variants `ok`); the only refusals left are `cameracaptured`'s `VCPRender` (imageblock) and
     `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still
@@ -382,7 +383,11 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   experiment, the battery rose from 33.3 °C to 42.2 °C. A trial scheduler clamp at 41 °C applied
   to all eight vCPUs at 41.2 °C. Heating continued. The clamp and threshold override were removed.
   The 0.1.74-fe2 host binary with fault-around passed host detection and the staging checks.
-  [U] No boot of that binary has been measured.
+  The battery still read 43.1 °C after returning to One UI. The staged Metal add-on includes read
+  samplers and unlinked fragment reuse. The later linked fragment lookup and unsigned maximum
+  have only run on the host.
+  [U] No boot of the fe2 binary has been measured. The Metal Lock Screen and sustained temperature
+  remain unverified. The first content timestamp measures the logo, not a usable interface.
 - `[F]` With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C,
   against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C
   in 61 s). `[U]` The relative contributions of compilation, kernel work and GPU execution remain unmeasured.

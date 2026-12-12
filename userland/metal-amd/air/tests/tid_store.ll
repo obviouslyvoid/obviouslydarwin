@@ -20,9 +20,15 @@
 target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v16:16:16-v24:32:32-v32:32:32-v48:64:64-v64:64:64-v96:128:128-v128:128:128-v192:256:256-v256:256:256-v512:512:512-v1024:1024:1024-n8:16:32"
 target triple = "air64-apple-ios16.5.0"
 
+declare i32 @llvm.umax.i32(i32, i32)
+
 define void @tid_store(ptr addrspace(1) %0, i32 %1) local_unnamed_addr {
   %3 = mul i32 %1, 3
-  %4 = add i32 %3, 5
+  ; The high bit makes signed max choose the wrong operand.
+  %high = or i32 %3, -2147483648
+  %chosen = call i32 @llvm.umax.i32(i32 %high, i32 1)
+  %low = xor i32 %chosen, -2147483648
+  %4 = add i32 %low, 5
   %5 = zext i32 %1 to i64
   %6 = getelementptr inbounds i32, ptr addrspace(1) %0, i64 %5
   store i32 %4, ptr addrspace(1) %6, align 4

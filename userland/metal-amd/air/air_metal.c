@@ -215,6 +215,8 @@ struct rwa_device {
 /* One driver stage shared by the pipelines whose NIR is the same (rwa_device.stages). */
 struct rwa_stage {
    struct rwa_stage *next;
+   blake3_hash fragment_key;
+   bool has_fragment_key;
    blake3_hash key;
    void *cso;
    unsigned refs;
@@ -6581,6 +6583,39 @@ stage_release(struct rwa_device *device, mesa_shader_stage stage, void *cso)
    }
 }
 
+/* Before copying a large fragment, check the inputs to the three edits
+ * below. Only integer target signedness affects the output type. Keep the
+ * serialised NIR comparison as a fallback for different but equivalent links. */
+static void
+fragment_stage_key(const struct rwa_render *render, const unsigned *formats,
+                   unsigned count, bool no_depth, blake3_hash key)
+{
+   struct mesa_blake3 hash;
+   _mesa_blake3_init(&hash);
+   _mesa_blake3_update(&hash, render->fragment->key, BLAKE3_OUT_LEN);
+   _mesa_blake3_update(&hash, &no_depth, sizeof(no_depth));
+   uint8_t targets[PIPE_MAX_COLOR_BUFS] = { 0 };
+   for (unsigned i = 0; i < count; i++) {
+      const struct rwa_pixel_format *pf = pixel_format(formats[i]);
+      if (pf)
+         targets[i] = util_format_is_pure_uint(pf->pipe) ? 1 :
+                      util_format_is_pure_sint(pf->pipe) ? 2 : 0;
+   }
+   _mesa_blake3_update(&hash, targets, sizeof(targets));
+   bool generated = render->generated_vertex;
+   _mesa_blake3_update(&hash, &generated, sizeof(generated));
+   for (unsigned i = 0; !generated && i < render->vinfo.num_varyings; i++) {
+      const struct air_varying *v = &render->vinfo.varyings[i];
+      unsigned slot = v->slot;
+      size_t len = v->name ? strlen(v->name) + 1 : 0;
+      _mesa_blake3_update(&hash, &slot, sizeof(slot));
+      _mesa_blake3_update(&hash, &len, sizeof(len));
+      if (len)
+         _mesa_blake3_update(&hash, v->name, len);
+   }
+   _mesa_blake3_final(&hash, key);
+}
+
 static void *
 make_stage_cso(struct rwa_device *device, nir_shader *nir, const struct rwa_render *link,
                const unsigned *color_format,
@@ -6588,6 +6623,19 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const struct rwa_rend
                uint64_t *driver_ns, unsigned *shared, char *why, size_t why_size)
 {
    int64_t t_finalize = os_time_get_nano();
+   blake3_hash fragment_key;
+   if (link) {
+      fragment_stage_key(link, color_format, color_count, no_depth, fragment_key);
+      for (struct rwa_stage *s = device->stages; s; s = s->next) {
+         if (!s->has_fragment_key || memcmp(s->fragment_key, fragment_key, BLAKE3_OUT_LEN))
+            continue;
+         memcpy(ubo_extent, s->ubo_extent, sizeof(s->ubo_extent));
+         s->refs++;
+         *shared = 1;
+         *finalize_ns = *driver_ns = 0;
+         return s->cso;
+      }
+   }
    nir_shader *clone = nir_shader_clone(NULL, nir);
    if (!clone) {
       say(why, why_size, "out of memory compiling a shader stage");
@@ -6595,7 +6643,7 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const struct rwa_rend
    }
    /* Only the driver clone may be linked. Another vertex function can
     * assign entirely different slots to the same fragment inputs. */
-   if (link)
+   if (link && !link->generated_vertex)
       link_varyings_by_name(clone, &link->finfo, &link->vinfo);
    if (clone->info.stage == MESA_SHADER_FRAGMENT && color_format != NULL)
       retype_integer_outputs(clone, color_format, color_count);
@@ -6651,6 +6699,10 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const struct rwa_rend
    struct rwa_stage *s = calloc(1, sizeof(*s));
    if (s) {   /* without the record the stage is simply not shared */
       memcpy(s->key, key, BLAKE3_OUT_LEN);
+      if (link) {
+         memcpy(s->fragment_key, fragment_key, sizeof(fragment_key));
+         s->has_fragment_key = true;
+      }
       s->cso = cso;
       s->refs = 1;
       s->has_extent = ubo_extent != NULL;
@@ -7724,7 +7776,7 @@ rwa_render_create(struct rwa_device *device,
    /* Compile both stages now. A failure here is a creation failure and says so; the
     * stages are linked later, at the draw.
     */
-   render->fs_cso = make_stage_cso(device, fs, render->generated_vertex ? NULL : render,
+   render->fs_cso = make_stage_cso(device, fs, render,
                                    shape->color_format, shape->color_count,
                                    !shape->depth_format, render->fs_ubo_extent,
                                    &out.fragment_finalize_ns, &out.fragment_driver_ns,
