@@ -320,6 +320,17 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       the session ended. Sharing driver stages between pipelines cut the first frame from 228 s to 218 s, and radeonsi's disk
       cache, filled by an earlier boot, to 142 s (boots started at 32 °C; that wait fell from 80.7 s to 30.3 s; the rest is not a cache miss, [Shader compile cost](../gpu.md#shader-compile-cost)).
       Boots started at 38 °C reached 46.5 °C in about 190 s, before the first frame.
+    - `[F]` A 12-minute session with the cache filled (add-on built from commit f182d8bb, started by hand,
+      returned by hand at 46.7 °C) never reached the Lock Screen. A boot spinner appeared after about 5 minutes.
+      At 6 min 47 s backboardd aborted (SIGABRT) right after CoreAnimation's compute pipeline
+      `compute_average_luma` was refused (`air.get_read_sampler` is not translated) and CoreAnimation logged
+      `Metal failed to build compute pipeline`. SpringBoard restarted with it, and the second backboardd had not
+      brought the UI back when the session ended. The same refusal (`lkt_solver_prepare_matrices`, `reciprocal`,
+      `DeepZoomStandardAssembleResidual`) made cameracaptured abort about every 15 s, 20 times in the session,
+      each restart creating its pipelines again. SBRendererService stopped with SIGTRAP in CoreImage after the
+      wallpaper's prominent-colour analysis timed out; `[U]` why. iconservicesagent's commits waited 2 to 5.6 s
+      on the GPU each, for minutes. `[I]` Translating `air.get_read_sampler` is the next fix for reaching the Lock
+      Screen, and it would also stop the cameracaptured loop, part of the heat.
     - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
       device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`
       (backboardd's is `/var/mobile/tmp/com.apple.backboardd/`), removed at a normal exit when empty.
