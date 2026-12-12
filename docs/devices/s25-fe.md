@@ -46,18 +46,6 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
   In one 30 s interval, 575,732 of 1,036,852 faults were filled directly from page tables.
   [I] Mapping eligible neighbours together should reduce repeated host transitions. [U] Boot cost
   and temperature with this setting on the S25 FE. The row retains the default CPU policy.
-- The same `boot-args-add` names 20 launchd jobs in `oneios-disable-jobs-add` (hosted 0125, in every kernel since
-  0.1.72): the S26's vetted list (PerfPowerServices, mediaanalysisd, intelligenceflowd/platformd, biomed,
-  modelcatalogd, analyticsd, photoanalysisd, suggestd, siriknowledged, spotlightknowledged, tipsd, triald,
-  tailspind, followupd, gamed, parsec-fbf) plus momentsd. `[F]` In the 12-minute Metal session (log
-  `s25-fe-metal-cache3/user1`, not committed) the guest's `oneios-cpu` report read "all 800 %" (every vCPU busy) in
-  nearly every 10 s sample for about nine minutes. Its top users, summed over the session's top-eight lists:
-  kernel_task, SpringBoard, backboardd, MTLCompilerService, BackgroundShortcutRunner, ReportCrashService,
-  locationd, healthd, dasd, iconservicesagent, IntelligencePlatform, cameracaptured; listed jobs such as searchd,
-  PerfPowerServices, suggestd, modelcatalogd and biomed appear throughout. The seed's own policy
-  (`userland/config/daemons.toml`) leaves group `base` off, so these ran. `[U]` Effect on temperature and
-  time to the Lock Screen until booted. Costs: Siri suggestions, Spotlight knowledge, Photos analysis, Memories,
-  and power/analytics reports; none is needed to reach the Lock Screen.
 - `ONEIOS_CPU_FAST_FIRST=1` selects fast-first vCPU placement. `[F]`
 - `takeover: false`.
 
