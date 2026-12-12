@@ -71,6 +71,12 @@ dereference as a bindless handle, which index-only AIR instructions lack.
 
 ### Shader compile cost
 
+[F] A refused pipeline can also stop boot. In QuartzCore's `compute_average_luma`, disassembling the AIR
+shows that `air.get_read_sampler()` supplies the second argument to `air.read_texture_2d.v4f16`, ahead of
+the integer coordinate, zero offset and two zero scalars. In `userland/metal-amd/air/air_intrinsics.c`
+the getter is unknown and the read path expects the coordinate immediately after the texture.
+Both signatures need handling. The upstream Vulkan compute cache does not change this Radeon path.
+
 Every Metal shader is translated on the phone (AIR -> NIR in the AIR library, then radeonsi and ACO), because
 Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
 
@@ -342,6 +348,11 @@ Core Animation's work-interval deadlines; nothing of that reached KGSL here.
   `frames 548, at the top 548; up +0 down +0`, frames 2.3 ms at the top and 1.8 ms at the governor's), and every
   vCPU and iOS thread carried drm2kgsl's `uclamp.min 1024` for most of the session (section 2.2: it follows the
   constraint).
+  In deadline mode, a cold render-server frame that exceeds the Governor fit margin is also
+  remembered separately from the cold moving average. The next cold start can request Mid (or
+  Top if there is no Mid) without an earlier idle history hiding that miss. After eight cold
+  renders fitting at a boosted level, the miss is forgotten and normal cold prediction can
+  retry Governor. This does not change `gpu-level=hold` or `gpu-level=governor`.
   The 10 s line says the ratio in use: `the governor's N us (xR of the top's, measured|guessed)`. Easy frames
   (clock ticks, a still screen's redraws, typing, light animations) leave the clock to KGSL's governor; heavy ones (a
   120 Hz scroll of 3 ms frames) keep the top for as long as they come. Nothing new is written anywhere: KGSL's own

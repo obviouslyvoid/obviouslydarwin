@@ -636,8 +636,9 @@ stage.
 | `ioslog-show` | H | `source`, `out` (a file; without it the entries come as `line`s), `format` (`text`, `csv`, `jsonl`), `boot`, `since`, `until`, `proc` (a list), `pid`, `subsystem`, `category`, `type`, `grep`, `sort`, `volume` | `read` | `ioslog show`. `row` `shown`: `entries` (written), `of` (read). `ok`: `entries`, and with a file `out`, `bytes` |
 | `log-list` | | | | the stage's logs by name (`phone log --list` on the phone itself): `row` `log`: `name`, `path`, `bytes`, `changed`; a log that is not there: `"missing":true`. `ok`: `logs` |
 | `log` | | `file` (`xnuhost` (default), `switch`, `return`, `outcome`, `display`, `bootui`, `watchdog`, `usb`, or `logs/xnuhost-EPOCH.log`), `tail`, `grep` (a list), `filters` (a list of `panic`, `display`, `gpu`, `wifi`, `hid`, `mem`), `markers`, `since`, `out` (a file, optional) | | `phone log` on the phone itself: the named file of the stage, read once (no follow), filtered; the lines as `line`s or into `out`. `ok`: `lines`, `matched`, `bytes` |
-| `log-bundle` | | `report` (a text, optional), `include` (a list of `log-list`'s ids, or `session`/`feeder`; default: the session's log, the five newest earlier sessions', the update logs, ioslog, switch, return, display, the feeder, usb), `redact` (default true), `max_bytes` (default 64 MiB), optional `challenge_nonce` / `challenge_sig` / `challenge_expires` / `challenge_difficulty` | | the stage's logs collected, redacted (`log redact`'s engine, one engine over the bundle; the check runs before anything is packed) and packed into one zip — what the OneOS app calls for a bug report. The zip is streamed as `row` `b64`: `n` (from 0), `text` (about 64 KiB of base64 per row, 48 KiB raw). `ok`: `bytes`, `raw_bytes`, `sha256`, `files` (`name`, `bytes` per log), `redactions` (the counts), `missing`, `summary` (the session log's `log summary` text), `metrics` / `metrics_json` (structured FPS, temperature, battery discharge, and kernel/host fault telemetry), and `attestation` (SHA-256 PoW bound to `device_fp`, `bundle_sha256`, and `metrics_sha256`) when a challenge is supplied |
-| `report-attest` | | `challenge_nonce`, `challenge_sig`, `challenge_expires`, `challenge_difficulty` | | solves the tracker's SHA-256 PoW challenge for a text-only report (no bundle) and extracts latest session telemetry from `session/xnuhost.log` when present. `ok`: `attestation`, optional `metrics` / `metrics_json` |
+| `log-bundle` | | `report` (a text, optional), `include` (a list of `log-list`'s ids, or `session`/`feeder`; default: the session's log, the five newest earlier sessions', the update logs, ioslog, switch, return, display, the feeder, usb), `redact` (default true), `max_bytes` (default 0, destination limit only), optional `challenge_nonce` / `challenge_sig` / `challenge_expires` / `challenge_difficulty` | | the stage's logs collected, redacted (`log redact`'s engine, one engine over the bundle; the check runs before anything is packed) and packed into one zip — what the OneOS app calls for a bug report. The zip is streamed as `row` `b64`: `n` (from 0), `text` (about 64 KiB of base64 per row, 48 KiB raw). `ok`: `bytes`, `raw_bytes`, `sha256`, `files` (`name`, `bytes` per log), `redactions` (the counts), `missing`, `summary` (the session log's `log summary` text), `metrics` / `metrics_json` (structured FPS, temperature, battery discharge, and kernel/host fault telemetry), and `attestation` (SHA-256 PoW bound to `device_fp`, `bundle_sha256`, and `metrics_sha256`) when a challenge is supplied |
+| `telemetry-sessions` | | | | lists up to 32 retained closed sessions, latest first, with opaque local deduplication fingerprints and the recorded runtime version when available. `ok`: `sessions` (`id`, nullable `runtime_version`, `fingerprint`). No logs are returned. |
+| `report-attest` | | `challenge_nonce`, `challenge_sig`, `challenge_expires`, `challenge_difficulty`, optional `include_metrics`, `performance_only`, `session_id`, `session_fingerprint` | | solves the tracker's SHA-256 PoW challenge for a text-only report (no bundle). By default attaches the latest diagnostic metrics; `include_metrics: false` attests without them. With `performance_only: true`, only numeric measurements and the recorded version for a closed log from `telemetry-sessions` are attached. `ok`: `attestation`, optional `metrics` / `metrics_json`, and a local `fingerprint` in performance mode. |
 | `cpu` | | | | `phone cpu` on the phone itself, from named files only (the CPUs 0 to 7 by name, Android's four cpusets, in a session xnuhost's own `cmdline`, `status`, `cpuset` and `stat`; the per-thread list stays with the adb form, which asks `ps`). `row` `cpu`: `n`, `core`, `capacity`, `related`, `governor`, `max_khz`, `scaling_max_khz`, `cur_khz`, `capped`; the report as `line`s. `ok`: `cpus` |
 
 Not in `serve`: `phone` (the adb forms), `app`, `cycle` (they start `adb` or gradle), `--apfs fuse` (it starts
@@ -2422,8 +2423,9 @@ whole bundle), runs the redact `--check` over every member before it is packed (
 writes one zip: one file per log under its usual name (`xnuhost-session.log`, `xnuhost-<epoch>.log`, `switch.log`,
 `return.outcome`, ...), `report.md` when a report draft was given (cut at 32 KiB on a character boundary),
 `redaction-manifest.txt` (counts per log and in total, never values) and `summary.txt` (the per-log byte counts
-and the session log's `log summary` health, computed from the redacted text). `--max-bytes` (default 64 MiB)
-refuses instead of truncating; logs that are not there are named, not an error. The zip is the crate's own writer
+and the session log's `log summary` health, computed from the redacted text). `--max-bytes` sets a source
+byte limit for private exports and refuses instead of truncating. Omit it or pass 0 to leave private
+exports uncapped. Missing logs are listed in the result. The zip is the crate's own writer
 (deflate members through `flate2`, UTF-8 names, unix 0644) — GitHub and the app open it without help. The name
 table of the stage's logs moved to `oneios-common::logs` for this (2026-12-09): one list for `phone log`,
 `log-list`, `log-summary`, `log redact` and `log bundle`. Tested: the 8 unit tests of `bundle.rs` (the zip
@@ -2433,6 +2435,40 @@ over-cap refusal, the name-collision refusal, the DOS-time clamp) and serve's
 `the_log_bundle_collects_redacts_and_packs` (the `b64` rows reassemble to the zip, the SHA-256 matches, the
 redaction counts, a refusal at `max_bytes: 10`); a CLI smoke run on a synthetic stage opened with the system
 `unzip`, identifiers gone, manifest and summary in place. The zip has not been through the app's reader yet.
+
+Tracker submissions use the same `log-bundle` request with all four challenge fields. They preserve all
+selected log text except identifier redaction, and use lossless DEFLATE. The combined source logs are bounded at 256 MiB. The unpacked redacted ZIP, including the report, manifest
+and summary, has the same 256 MiB scan limit. The compressed ZIP may be up to 100,000,000 bytes.
+A positive `max_bytes` below this limit caps the ZIP. An omitted or zero `max_bytes` uses the tracker limit. Unredactable logs are rejected explicitly rather than omitted. The redactor covers
+the tracker's 40-hex and Luhn digit checks even
+when a value touches letters or underscores, and redacts the report draft before packing.
+For explicit sharing choices, use `history_scope: "latest"` for the current session and its live diagnostics,
+or `history_scope: "all"` for all retained xnuhost logs within the limits. An
+explicit `include: ["logs/xnuhost-<epoch>.log"]` shares only the selected historical runtime log, without
+current-session diagnostics or config. Each session in a redacted ZIP gets a `summary.txt` entry with its
+recorded runtime version and safe performance switches. Older logs only show switches they already
+recorded; no current settings are substituted. `include_metrics: false` excludes structured telemetry and
+the current config; the diagnostics still include their own startup settings and original timing and
+temperature lines. Binary members are
+omitted whenever redaction is requested, including for local file sharing.
+
+Each metrics series includes up to 300 points, sampled across the recorded readings with both endpoints
+retained. Aggregates use all eligible readings. The tracker receives elapsed seconds in `duration_s` and
+in each sample's `t`. The series use the following fields.
+
+| Object | Aggregates | Sample fields |
+|---|---|---|
+| `fps` | `avg`, `min`, `max` | `t`, `v` (display flushes per second) |
+| `temp` | `soc_avg_c`, `soc_max_c`, `case_max_c`, `battery_max_c` | `t`, optional `soc`, `case`, `bat` (°C) |
+| `battery` | `discharge_avg_ma`, `discharge_peak_ma` | `t`, `ma` (signed mA) |
+
+Unavailable aggregates are null. `faults` contains counts for `panics`, `kernel_faults`,
+`host_faults`, `host_call_faults`, `host_thread_faults`, `jetsam`, and `crashes`.
+`host_faults` is the sum of the two host fault counts. Performance-only reports also include
+the recorded `runtime_version`. The attestation binds the exact `metrics_json` string, which may be up to 64 KiB. Diagnostic metrics
+also carry `temp.peak_level`, `battery.samples[].state` (with nullable `ma`),
+`faults.exit_reason`, `faults.first_panic`, `worked` (subsystem names), `failed` (objects with `part` and
+`detail`), and `config` (redacted setting lines where available).
 
 ```sh
 ONEIOS_LOG_DIR=<folder with *.log> tools/oneios-tool/tests/log/run.sh

@@ -326,11 +326,21 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       `compute_average_luma` was refused (`air.get_read_sampler` is not translated) and CoreAnimation logged
       `Metal failed to build compute pipeline`. SpringBoard restarted with it, and the second backboardd had not
       brought the UI back when the session ended. The same refusal (`lkt_solver_prepare_matrices`, `reciprocal`,
-      `DeepZoomStandardAssembleResidual`) made cameracaptured abort about every 15 s, 20 times in the session,
-      each restart creating its pipelines again. SBRendererService stopped with SIGTRAP in CoreImage after the
-      wallpaper's prominent-colour analysis timed out; `[U]` why. iconservicesagent's commits waited 2 to 5.6 s
-      on the GPU each, for minutes. `[I]` Translating `air.get_read_sampler` is the next fix for reaching the Lock
-      Screen, and it would also stop the cameracaptured loop, part of the heat.
+      `DeepZoomStandardAssembleResidual`) appeared in all 16 cameracaptured processes that launchd
+      recorded exiting with SIGABRT in the saved iOS log. Many ran for 12 to 18 s and recreated
+      pipelines on restart. All 16 also refused `VCPRender` for a separate reason (`input air.imageblock`).
+      SBRendererService stopped with SIGTRAP in CoreImage after the wallpaper's prominent-colour analysis
+      timed out. The cause is unknown.
+    - `[F]` In that log, iconservicesagent reported 40 slow commits totalling 114.2 s. Of that, 81.0 s
+      was inside `mesa.finish` (flush and wait, not a measurement of GPU busy time). In 23 commits the wait
+      was at least 2 s, peaking at 5.6 s. A separate slow draw for `plane_color` spent 5.0 s in Gallium.
+      `[U]` The share of battery heating
+      attributable to each workload and whether fixing the [texture read](../gpu.md#shader-compile-cost)
+      alone will stop either crash are unverified.
+    - `[F]` The 0.1.74-uf1 image's `kernel.kc` digest matches the build record for 24B156
+      `53fdcda649a7`. Its XNU input matches the 0.1.74 release manifest. The first kernel listed in
+      `runtime.conf` (24A446) is not the one used by this image. The [release pins](../../kernel/release-kernel.txt)
+      select 24B156 `529782de4370` for new builds. Changing the Metal sidecar leaves the kernel collection intact.
     - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
       device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`
       (backboardd's is `/var/mobile/tmp/com.apple.backboardd/`), removed at a normal exit when empty.
@@ -340,5 +350,17 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 ## Open questions
 
 - `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). Every IOSurface is served as a copy, so each frame drawn into the swap surface is uploaded (about 250 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU take turns; drawing into the surface's own memory would remove both copies.
-- `[F]` Metal sessions reach 46 to 48 °C within 3 to 5 minutes; the rise starts at about step 10, and radeonsi's compiler threads run up to 8 at once (about 800% of 1000 host CPU). With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C, against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C in 61 s). `[I]` The compile adds to the heat but is not most of it before the first frame. `[U]` What the rest is.
+- `[F]` In the 12-minute Metal session, the battery rose from 30.7 °C to 41.4 °C in 210 s.
+  The first cameracaptured abort was at 238 s. At 90 s the host used 816% of 1000% CPU, with 469%
+  in system time and 376% attributed to xnuhost (overlapping counters). The peak 30 s battery
+  sample was 46.9 °C. `[I]` Repeated camera restarts cannot explain the initial rise.
+- `[F]` The Samsung thermal backend reported zero SoC zones. The SM-S731B exposes `BIG`, `MIDH`,
+  `MIDL`, `LITTLE` and `G3D` with live temperatures. The S26 Exynos change matches `CPUCL0` through
+  `CPUCL2` and `MIF` in `Group::of`, missing all five. Case and battery readings worked. At 46.1 °C
+  case and 45.8 °C battery the guest received `trapping` by case while the host stayed at CPU step 0.
+  The runtime's `cap_for` applies its CPU limit at 50 °C case or battery under the default thresholds.
+  SoC readings inform the guest separately. This log does not establish how Android throttled the hardware.
+- `[F]` With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C,
+  against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C
+  in 61 s). `[U]` The relative contributions of compilation, kernel work and GPU execution remain unmeasured.
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.

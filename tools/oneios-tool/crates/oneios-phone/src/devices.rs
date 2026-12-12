@@ -86,7 +86,7 @@ fn device_tested(name: &str) -> bool {
 
 fn device_images(name: &str) -> &'static [&'static str] {
     match name {
-        "galaxy-a56" | "galaxy-a55" => &["20F66"],
+        "galaxy-a56" | "galaxy-a55" | "galaxy-a35" => &["20F66"],
         _ => &["24B156", "24A446"],
     }
 }
@@ -103,6 +103,7 @@ fn device_note(name: &str) -> Option<&'static str> {
         "galaxy-s22-plus" => Some("The Snapdragon Galaxy S22+ (SM-S906 / g0q / SM8450) has an experimental hosted-only profile. Boot and graphics are unverified on hardware; takeover is not supported."),
         "galaxy-s26" | "galaxy-s26-exynos" => Some("On the Galaxy S26 this app makes and starts iOS 27.2.1 (24B156) with OneiOS's galaxy-s26 / galaxy-s26-exynos host row (1080x2340@120 fallback); another fork reports a session and a return in place on the SC-51G, but this switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S26 here. A return that fails restarts the phone into One UI."),
         "galaxy-s25-fe" => Some("The Galaxy S25 FE (SM-S731 / r13s, Exynos 2400) has an experimental hosted-only profile: iOS 27 composited on the CPU (2D, a 720x1560 frame at 60 Hz scaled to the 1080x2340 panel). Boot to the lock screen and an in-place return have been observed on SM-S731B. A return that fails restarts the phone into One UI."),
+        "galaxy-a35" => Some("Experimental hosted-only Galaxy A35 5G (SM-A356B, Exynos 1380): iOS 16.5 (20F66), 2D display. A contributor reached the lock screen; touch and return to One UI still need verification."),
         "galaxy-a56" => Some("On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27. iOS 16.5 reached the lock screen there only in another fork (Musicalista/OneiOS-A56), and touch did not work there; this app's A56 path has not run on an A56 yet. A return that fails restarts the phone into One UI."),
         _ => None,
     }
@@ -158,6 +159,7 @@ mod tests {
     #[test]
     fn a55_only_offers_ios_16() {
         assert_eq!(device_images("galaxy-a55"), &["20F66"]);
+        assert_eq!(device_images("galaxy-a35"), &["20F66"]);
     }
 
     #[test]

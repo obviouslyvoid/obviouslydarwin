@@ -1,0 +1,18 @@
+# Galaxy A35 compatibility record. No hardware test in obviouslydarwin.
+# [F] Upstream defaults from runtime/bridges/hw/host_device.rs, documented in docs/devices/a35.md.
+# The model must match exactly and both the codename and SoC must agree.
+[host]
+name = "galaxy-a35"
+label = "Galaxy A35 5G (SM-A356B, Exynos 1380)"
+models = ["SM-A356B"]
+devices = ["a35x"]
+socs = ["s5e8835"]
+platforms = ["s5e8835", "erd8835"]
+takeover = false
+
+[panel]
+fallback = "1080x2340@120"
+frame = "720x1560@2x, 60 Hz"
+
+[gpu]
+backend = "2d"

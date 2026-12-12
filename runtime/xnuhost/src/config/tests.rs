@@ -1540,6 +1540,21 @@ fn s25_plus_gpsd_workaround_is_scoped_and_reversible() {
 }
 
 #[test]
+fn a35_host_profile_allows_only_hosted_2d() {
+    let dir = testdir("a35-hosted");
+    let image = image_set(&dir, "image");
+    let meminfo = dir.join("meminfo");
+    write(&meminfo, "MemTotal: 7600000 kB\nMemAvailable: 6500000 kB\n");
+    let rig = HostRig { image, meminfo: meminfo.display().to_string(), root: dir.display().to_string() };
+    let c = rig.finish(None, Some("galaxy-a35"), Some("gpu=auto")).unwrap();
+    assert_eq!(c.session_mode, SessionMode::Hosted);
+    assert_eq!(c.gpu, Gpu::TwoD);
+    assert!(rig.finish(None, Some("galaxy-a35"), Some("gpu=3d")).is_err());
+    assert!(rig.finish(None, Some("galaxy-a35"), Some("session-mode=takeover")).is_err());
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn a55_serial_follows_host_image_and_cli_precedence() {
     let dir = testdir("a55-serial");
     let image = image_set(&dir, "image");
@@ -3823,7 +3838,8 @@ fn s24_takeover_drm_performance_defaults_are_scoped_and_overridable() {
     for model in ["SM-S928B", "SM-S928U1"] {
         let props = host_props(&dir, model, model, "SM8650");
         let drm = rig.finish(Some(&props), None, Some("display=drm")).unwrap();
-        assert!(drm.display_drm_gpu_blit && drm.gpu_kgsl_ui_rb);
+        assert!(!drm.display_drm_gpu_blit && drm.gpu_kgsl_ui_rb);
+        assert!(drm.display_ack_send);
         assert_eq!((drm.gpu_level, drm.gpu_anim_hold_ms, drm.cpu_ui_hold_ms), (GpuLevel::Hold, 1200, 250));
         let old_switch = rig.finish(Some(&props), None, None).unwrap();
         assert_eq!(old_switch.display, DisplayBackend::Shm);
@@ -3832,17 +3848,17 @@ fn s24_takeover_drm_performance_defaults_are_scoped_and_overridable() {
             .finish_sets(
                 Some(&props),
                 None,
-                &["display=drm", "gpu-kgsl-ui-rb=0", "display-drm-gpu-blit=0", "display-hz=60", "gpu-level=deadline"],
+                &["display=drm", "gpu-kgsl-ui-rb=0", "display-drm-gpu-blit=1", "display-hz=60", "gpu-level=deadline"],
             )
             .unwrap();
-        assert!(!overrides.display_drm_gpu_blit && !overrides.gpu_kgsl_ui_rb);
+        assert!(overrides.display_drm_gpu_blit && !overrides.gpu_kgsl_ui_rb);
         assert_eq!((overrides.hz, overrides.gpu_level), (60, GpuLevel::Deadline));
         write(
             PathBuf::from(&image).join("xnuhost.conf"),
-            "display=drm\ndisplay-drm-gpu-blit=0\ngpu-kgsl-ui-rb=0\ncpu-ui-hold-ms=175\n",
+            "display=drm\ndisplay-drm-gpu-blit=1\ngpu-kgsl-ui-rb=0\ncpu-ui-hold-ms=175\n",
         );
         let image_override = rig.finish(Some(&props), None, None).unwrap();
-        assert!(!image_override.display_drm_gpu_blit && !image_override.gpu_kgsl_ui_rb);
+        assert!(image_override.display_drm_gpu_blit && !image_override.gpu_kgsl_ui_rb);
         assert_eq!(image_override.cpu_ui_hold_ms, 175);
         fs::remove_file(PathBuf::from(&image).join("xnuhost.conf")).unwrap();
     }

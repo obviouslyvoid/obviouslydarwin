@@ -1,5 +1,14 @@
 # Releases
 
+## Unreleased reporting changes
+
+- [OneOS app](https://github.com/akshaynexus/OneOS/commit/2f859b5b) streams verified private ZIP uploads.
+  Local exports have no default size cap. Tracker uploads allow 100 MB compressed and 256 MiB expanded.
+- [Tracker](https://github.com/akshaynexus/iOSOnAnd/commit/3d86c8a) shows admins up to 300 samples per
+  opt-in session series and a fault breakdown. Public responses keep aggregate metrics.
+- The tracker key (`ONEIOS_TRACKER_KEY`) is optional for fork builds. Without it the APK offers the GitHub
+  fallback and cannot upload reports or opt-in telemetry to the tracker.
+
 ## obviouslydarwin releases
 
 obviouslydarwin publishes its own releases on `obviouslyvoid/obviouslydarwin`. The OneOS app (branch `app`) reads

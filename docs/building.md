@@ -107,15 +107,20 @@ kernel/fetch.sh                        # the kernel's sources at the commits of 
 **Cleaning up (2026-12-05).** `./clean.sh` (repo root) removes build outputs and caches. Without `--yes` it is a dry
 run that lists each path and its size. Categories: `build` (the default: cargo `target/` and `target-*` dirs, the
 runtime's and the app's `build/` and `.gradle`), `kernel` (`out/kernel*`, `out/hosted-*`, `out/prelink*`), `tests`,
-`release`, `logs` (`logs/`, `out/session-logs`), `images` (`out/image*`, only when named), `worktrees` (only those
-merged into `origin/main` with no uncommitted changes), `all` (everything but `images` and `worktrees`). It never
+`release`, `logs` (`logs/`, `out/session-logs`), `images` (`out/image*`, only when named), `worktrees` (since
+2026-12-12 every worktree of the repo, wherever it is: under `out/`, T3 Code's `~/.t3/worktrees/OneiOS`, or elsewhere;
+removed only with no tracked changes and its commits safe on origin: merged into `origin/main`, or the branch pushed
+and its pull request merged (squash merges count), or pushed, or detached on an origin branch, and unused for 2
+days; untracked files are archived to `out/worktree-archive-DATE/` first; folders in `~/.t3/worktrees/OneiOS` that
+are no longer worktrees are reported, never removed), `all` (everything but `images` and `worktrees`). It never
 touches `inputs/`, `secrets/`, `external/`, `Firmware/`, tracked files or a directory that holds one. It checks
 each path with git, the `app/` submodule's paths with that submodule's git.
 
 ```sh
 ./clean.sh                  # what `build` would remove (2026-12-05 on the laptop: 33 GB in OneiOS-120fix)
 ./clean.sh --yes build kernel
-./clean.sh worktrees        # merged, clean worktrees and their branches; --yes removes them
+./clean.sh worktrees        # finished worktrees (also ~/.t3/worktrees/OneiOS) and their branches; --yes removes them
+                            # (2026-12-12 on the laptop: 24G, five T3 worktrees of merged PRs #135-#137, #174, #175)
 ```
 
 ## 1. The iOS 27 image set
@@ -1977,11 +1982,46 @@ oneios-tool log redact xnuhost.log ioslog.txt --out redacted --check  # files or
 The same job in one step for the app (2026-12-09): `oneios-tool log bundle [--stage DIR] [--include ID]... [--report
 FILE] [--no-redact] [--max-bytes B] [--out FILE]` collects a stage's logs, redacts them with one engine, runs the
 redact `--check` over every member before it is packed, and writes one zip — the logs under their usual names plus
-`report.md`, `redaction-manifest.txt` and `summary.txt`. Over `--max-bytes` (default 64 MiB) it refuses instead of
-truncating. This is the engine of `serve`'s `log-bundle` request, which the OneOS app calls for a bug report (the
-zip streamed as ~64 KiB base64 rows); the app-side wiring lands in the OneOS repo. The stage's log-name table
+`report.md`, `redaction-manifest.txt` and `summary.txt`. Over `--max-bytes` the local CLI and
+private ZIP export refuse instead of truncating. Omit the option or use 0 to leave private exports uncapped.
+With a tracker challenge, `serve log-bundle` packs complete redacted logs with lossless compression. The
+combined source logs are bounded at 256 MiB, and the same limit applies to the unpacked redacted ZIP,
+including the report, manifest and summary. The compressed ZIP may be up to 100 MB (100,000,000 bytes).
+Attested metrics JSON may be up to 64 KiB. The ZIP is streamed as ~64 KiB base64 rows. The stage's log-name table
 moved to `oneios-common::logs` for this: one list for `phone log`, `log-list`, `log-summary`, `log redact` and
 `log bundle` (README "log bundle" has the rules and the tests).
+The app can request only the latest session, all retained sessions within the size budget, or select a single
+archived runtime log. A selected archive never includes the current iOS log or settings. Each redacted ZIP
+indexes the selected sessions in `summary.txt`, with the runtime version and allowlisted performance
+switches recorded at that launch. Missing history is marked as not recorded, never guessed from current
+settings. The report can omit structured telemetry independently of the redacted diagnostics.
+
+For opt-in performance sharing, `serve`'s `telemetry-sessions` lists up to 32 closed retained sessions,
+newest first. `report-attest` with `performance_only: true` and one listed `session_id` returns attested
+FPS, temperatures, battery current and fault counts, and the version recorded for that boot. It never
+returns logs, process names, diagnostic messages, or settings. Include the listed
+`session_fingerprint` to catch a selection that changed after listing. Oversized logs (over 32 MiB)
+and logs without recorded version or performance data are not submitted. The runtime does not upload
+anything: OneOS asks the user before sending. A diagnostic-only text report can use
+`include_metrics: false` to attest without sharing measurements.
+
+Each metrics series includes up to 300 points, sampled across the recorded readings with both endpoints
+retained. Aggregates use all eligible readings. The tracker receives elapsed seconds in `duration_s` and
+in each sample's `t`. The series use the following fields.
+
+| Object | Aggregates | Sample fields |
+|---|---|---|
+| `fps` | `avg`, `min`, `max` | `t`, `v` (display flushes per second) |
+| `temp` | `soc_avg_c`, `soc_max_c`, `case_max_c`, `battery_max_c` | `t`, optional `soc`, `case`, `bat` (°C) |
+| `battery` | `discharge_avg_ma`, `discharge_peak_ma` | `t`, `ma` (signed mA) |
+
+Unavailable aggregates are null. `faults` contains counts for `panics`, `kernel_faults`,
+`host_faults`, `host_call_faults`, `host_thread_faults`, `jetsam`, and `crashes`.
+`host_faults` is the sum of the two host fault counts. Performance-only reports also include
+the recorded `runtime_version`. The attestation binds the exact `metrics_json` string. Diagnostic metrics
+also carry `temp.peak_level`, `battery.samples[].state` (with nullable `ma`),
+`faults.exit_reason`, `faults.first_panic`, `worked` (subsystem names), `failed` (objects with `part` and
+`detail`), and `config` (redacted setting lines where available).
 
 A user crash's neighbourhood in the dyld shared cache (`sym find` from the index, `sym callers` reading the cache;
 tools/oneios-tool/README.md "sym"): which image defines a name or sends a selector, and which branches reach an

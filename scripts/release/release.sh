@@ -24,6 +24,9 @@
 #   apk      app/ as it is checked out (its commit must be on the fork's origin/oneios): the guest app, then
 #            ./gradlew test assembleFullDebug signed with secrets/oneios-debug.keystore, .github/scripts/check-apk.sh,
 #            and the APK's signer must be that key;
+#            the APK carries the iOSOnAnd tracker key (report:write, ONEIOS_TRACKER_KEY or ~/.oneios-tracker-key; optional,
+#            but refused without one on rogstrixlaptop and Akshays-MacBook-Air unless ONEIOS_ALLOW_NO_TRACKER_KEY=1) so reports and opt-in telemetry reach POST /api/reports
+#            and /api/telemetry instead of only the GitHub fallback;
 #   tests    .github/scripts/check-tracked-files.sh, .github/scripts/check-invariants.sh and the host tests CI runs (each in its own temporary folder).
 #   kit      the SAPD kit the phone fetches without a PC (docs/history.md#releases, "The SAPD kit"): `oneios-tool build kit
 #            VERSION --out FILES --work KIT`, which runs the builders the lane always ran (`build guest sapd
@@ -373,11 +376,39 @@ lane_apk() {
   local bt=$SDK/build-tools/37.0.0 src=app/app-android/app/build/outputs/apk/full/debug/app-full-debug.apk
   app/scripts/build-guest-manager.sh --debug
   rm -f "$src"
+  # The iOSOnAnd tracker key (report:write) the app files reports and opt-in telemetry with. Without it the APK
+  # silently falls back to "copy and open GitHub" and nothing reaches POST /api/reports (every APK up to v0.1.80).
+  local tracker_key=${ONEIOS_TRACKER_KEY:-}
+  [ -n "$tracker_key" ] || tracker_key=$(tr -d '[:space:]' < "$HOME/.oneios-tracker-key" 2>/dev/null || true)
+  # Optional everywhere (forks and contributors build without one), required only on the owner's release machines
+  # (the build laptop rogstrixlaptop and Akshays-MacBook-Air), whose APKs are the published ones.
+  local host; host=$(hostname -s 2>/dev/null || hostname); host=${host%.local}
+  if [ -z "$tracker_key" ]; then
+    case "$host" in
+      rogstrixlaptop | Akshays-MacBook-Air)
+        if [ "${ONEIOS_ALLOW_NO_TRACKER_KEY:-}" != 1 ]; then
+          echo "no tracker key on $host: put the report:write key in ~/.oneios-tracker-key (chmod 600) or ONEIOS_TRACKER_KEY;"
+          echo "  make one with: node cli.mjs keys-create --name 'OneOS app' --scopes report:write (iOSOnAnd, TRACKER_URL=https://hackios.appaiproxy.com)"
+          echo "  ONEIOS_ALLOW_NO_TRACKER_KEY=1 builds an APK that cannot send reports or telemetry"
+          return 1
+        fi ;;
+    esac
+    echo "apk: no tracker key: this APK offers only Copy & open GitHub, no tracker reports or telemetry"
+  fi
   local apk_workers=${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}
-  ( cd app/app-android && ./gradlew --no-daemon --max-workers="$apk_workers" test assembleFullDebug \
+  ( cd app/app-android && ONEIOS_TRACKER_KEY="$tracker_key" ./gradlew --no-daemon --max-workers="$apk_workers" test assembleFullDebug \
       -Pandroid.injected.signing.store.file="$KEYSTORE" -Pandroid.injected.signing.store.password=android \
       -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android )
   [ -s "$src" ] || { echo "no $src"; return 1; }
+  if [ -n "$tracker_key" ]; then
+    # grep -c reads the whole stream: grep -q would stop at the first match, unzip would die of SIGPIPE and
+    # pipefail would fail the check although the key is there (v0.1.81's first run).
+    local key_hits
+    key_hits=$(unzip -p "$src" 'classes*.dex' | grep -a -c -F "$tracker_key" || true)
+    [ "${key_hits:-0}" -gt 0 ] \
+      || { echo "the APK does not carry the tracker key (BuildConfig.ONEIOS_TRACKER_KEY is empty)"; return 1; }
+    echo "apk: tracker key ${tracker_key:0:12}... embedded (reports and telemetry go to the tracker)"
+  fi
   local badging vname vcode name signer
   badging=$("$bt/aapt2" dump badging "$src" | sed -n 1p)
   echo "$badging"
