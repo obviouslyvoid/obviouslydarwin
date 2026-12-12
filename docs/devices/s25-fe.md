@@ -280,14 +280,35 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       answer at 0. The Radeon plug-in now does the same in backboardd (`rw_ca_framebuffer_bgra`), with the
       addresses of `userland/metal/hooks/iPhone18,2-24B156.json` passed by `air/build.sh`. It writes nothing
       unless QuartzCore holds the hooks file's word at `framebuffer_pixel_format`'s branch, and nothing with
-      `oneios-display-wide=1`. Its log line is `I DISP framebuffer: 8-bit BGRA asked ...`. `[U]` Not yet booted.
+      `oneios-display-wide=1`. Its log line is `I DISP framebuffer: 8-bit BGRA asked ...`.
+      `[F]` Booted 2026-12-12 (two sessions, about 3 and 6 minutes): the line said all four writes were
+      made. backboardd's swap surface became 720x1560 at 3072 bytes a row, so 8-bit, and its pipelines are
+      `PBGRA...` and `P0071...` where they were `PRGhA...`. No swap came in either session, because backboardd
+      never committed a command buffer before it crashed.
     - backboardd refused textures with usage bit `0x10000` (74 times). Metal's `MTLTextureUsageString` names
       bit 14 `MTLTextureUsageNoConcurrentAccess` and bit 16 `MTLTextureUsageBlockWritesOnly`. Both only
-      narrow how the caller uses the texture, so the AIR library now accepts them. `[U]` Not yet booted.
+      narrow how the caller uses the texture, so the AIR library now accepts them. `[F]` No such refusal
+      in the BGRA boots.
     - `SBRendererService` got no GPU screen (`IOAcceleratorES: CONTEXT_INIT failed (0xe00002ca)`) and
       aborted `[U]` why.
+  - `[F]` With BGRA, CoreAnimation compiles other shader variants (`...A3Xghfc`, a 93 KB fragment shader,
+    1 to 3 s each in ACO: 31 pipelines took 23.8 s, where the RGhA boot's 66 took 2.7 s). Then backboardd
+    aborts (signal 6) about 160 s after it starts, and again after each restart (pids 63, 336, 377). The
+    plug-in's crash line, symbolized with the unstripped `libOneiOSRadeonAir.dylib`, is `abort` from ACO's
+    `visit_intrinsic` (`aco_select_nir_intrinsics.cpp`, `isel_err(..., "Unimplemented intrinsic instr")`) in
+    `aco_compile_shader`. The pipeline it was compiling is `TimgA3Xhf_Isrc` with `fc_framebuffer_fetch=1`.
+    ACO's message goes to stderr, which is `/dev/null` for backboardd, so which intrinsic it was is `[U]`.
+    - Of the intrinsics the AIR frontend emits, `load_point_coord` is the one that nothing in radeonsi,
+      amd/common or ACO handles. radeonsi takes the point coordinate as the input `VARYING_SLOT_PNTC`
+      (`PT_SPRITE_TEX`, no `fs_point_is_sysval`), so `finalize_for_gallium` now lowers it to that varying
+      as it does `[[position]]`. Whether it was this crash's intrinsic is `[U]`.
+    - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
+      device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`
+      (backboardd's is `/var/mobile/tmp/com.apple.backboardd/`), removed at a normal exit when empty.
+      A first version called `dup2` onto fd 2: fd 2 is guarded in backboardd, which was killed at once
+      (exit reason namespace 25) about every 10 s until the session ended. Do not touch fd 2.
 
 ## Open questions
 
-- `[U]` Whether the render server swaps `BGRA` on Metal once the plug-in holds QuartzCore's framebuffer options, and whether the first Metal frame then reaches the panel (GPU bring-up above).
+- `[U]` Which intrinsic ACO cannot select in backboardd's BGRA shaders, and whether the first Metal frame reaches the panel once backboardd survives (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.

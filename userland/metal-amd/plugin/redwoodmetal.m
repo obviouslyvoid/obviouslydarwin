@@ -120,6 +120,8 @@
 #include <string.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 /* The contract with Mesa's side, copied here rather than included: this file is built by
  * userland/build.sh, which knows nothing of Mesa's tree, and the declarations are few.
@@ -1527,6 +1529,53 @@ rw_ca_framebuffer_bgra(void)
 	    virtualized ? "written" : "NOT written");
 }
 #endif
+
+/*
+ * Mesa's own messages to a file. ACO and radeonsi write their errors to the C library's stderr (aco_validate.cpp
+ * aco_log: "ACO ERROR: ... Unimplemented intrinsic instr" and the NIR instruction, then abort), and a daemon's
+ * stderr is /dev/null: backboardd aborted in ACO's instruction selection three times a boot on the S25 FE
+ * (2026-12-12) with nothing to say which intrinsic. When fd 2 is a character device (not a terminal), the FILE
+ * stderr names is replaced by one over <the process's temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr,
+ * unbuffered, so a crash leaves the message behind; it is removed at a normal exit if nothing was written.
+ * fd 2 itself is left alone: it is guarded in backboardd, and dup2 onto it got backboardd killed at once
+ * (exit reason namespace 25, 2026-12-12). Copy the file out of the Data store with `oneios-tool image apfs-copy`.
+ */
+static char rw_stderr_path[PATH_MAX];
+static FILE *rw_stderr_file;
+
+static void
+rw_stderr_drop_empty(void)
+{
+	struct stat st;
+
+	if (rw_stderr_file != NULL && fstat(fileno(rw_stderr_file), &st) == 0 && st.st_size == 0) {
+		unlink(rw_stderr_path);
+	}
+}
+
+__attribute__((constructor)) static void
+rw_stderr_to_file(void)
+{
+	struct stat st;
+
+	if (isatty(2) || fstat(2, &st) != 0 || !S_ISCHR(st.st_mode)) {
+		return;
+	}
+	@autoreleasepool {
+		NSString *path = [NSString stringWithFormat:@"%@oneios-radeonmetal-%s-%d.stderr", NSTemporaryDirectory(),
+		    getprogname(), getpid()];
+
+		strlcpy(rw_stderr_path, [path fileSystemRepresentation], sizeof(rw_stderr_path));
+	}
+	rw_stderr_file = fopen(rw_stderr_path, "a");
+	if (rw_stderr_file == NULL) {
+		return;
+	}
+	setvbuf(rw_stderr_file, NULL, _IONBF, 0);
+	stderr = rw_stderr_file;
+	atexit(rw_stderr_drop_empty);
+	m2m_log('I', "DEV", "Mesa's stderr goes to %s\n", rw_stderr_path);
+}
 
 __attribute__((constructor)) static void
 rw_exception_install(void)

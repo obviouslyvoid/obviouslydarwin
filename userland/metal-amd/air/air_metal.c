@@ -564,13 +564,19 @@ finalize_for_gallium(nir_shader *nir, struct rwa_device *device)
     * variable becomes an input varying here -- and then needs a driver_location, which
     * nothing else would give it.
     */
-   if (nir->info.stage == MESA_SHADER_FRAGMENT && !screen->caps.fs_position_is_sysval) {
-      static const struct nir_lower_sysvals_to_varyings_options pos_opts = {
-         .frag_coord = true,
+   /* [[point_coord]] is the same question: radeonsi does not set fs_point_is_sysval and takes
+    * the point sprite's coordinate as the input VARYING_SLOT_PNTC (si_state_shaders.cpp,
+    * PT_SPRITE_TEX), and a load_point_coord left for it reached ACO's instruction selection,
+    * which has no case for it: "Unimplemented intrinsic instr", then abort(). */
+   if (nir->info.stage == MESA_SHADER_FRAGMENT &&
+       (!screen->caps.fs_position_is_sysval || !screen->caps.fs_point_is_sysval)) {
+      const struct nir_lower_sysvals_to_varyings_options opts = {
+         .frag_coord = !screen->caps.fs_position_is_sysval,
+         .point_coord = !screen->caps.fs_point_is_sysval,
       };
-      if (nir_lower_sysvals_to_varyings(nir, &pos_opts)) {
+      if (nir_lower_sysvals_to_varyings(nir, &opts)) {
          nir_foreach_shader_in_variable(var, nir)
-            if (var->data.location == VARYING_SLOT_POS)
+            if (var->data.location == VARYING_SLOT_POS || var->data.location == VARYING_SLOT_PNTC)
                var->data.driver_location = nir->num_inputs++;
       }
    }
