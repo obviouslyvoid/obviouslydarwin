@@ -200,9 +200,9 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     - [F] With [read sampler support](../gpu.md#shader-compile-cost) and `llvm.umax.i32`, 201 of 249 QuartzCore functions
       translated through the host radeonsi resource pass, up from 183. The sampler added 16 and
       unsigned maximum added both `stroke_arc_instanced_vert` variants. With compute imageblocks, null
-      textures and function-constant folding ([Shader compile cost](../gpu.md#shader-compile-cost)) 242 translate;
-      the 7 left are three `variable_blur_*` kernels (an imageblock slice to a run-time mip level) and four
-      null-pointer loads that only the host check's all-zero function constants make. `[U]` Not booted.
+      textures and function-constant folding ([Shader compile cost](../gpu.md#shader-compile-cost)) and image
+      slots per mip level, 245 translate; the 4 left are null-pointer loads that only the host check's all-zero
+      function constants make. `[U]` Not booted.
   - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on rebuilt): every SpringBoard pipeline compiles
     (`uber` in all its variants `ok`); the only refusals left are `cameracaptured`'s `VCPRender` (imageblock) and
     `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still

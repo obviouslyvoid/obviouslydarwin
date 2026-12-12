@@ -163,6 +163,13 @@ struct air_resource {
     */
    unsigned argbuf_set;
    unsigned argbuf_id;
+
+   /* An image slot that is a view of the texture bound at [[texture(level_of)]] at that texture's
+    * mip level `level` (counted from its own first): the slots write_imageblock_slice_to_texture_2d
+    * picks from by a level chosen at run time, since an image view shows one level. ~0u for every
+    * other resource. */
+   unsigned level_of;
+   unsigned level;
 };
 
 struct air_varying {

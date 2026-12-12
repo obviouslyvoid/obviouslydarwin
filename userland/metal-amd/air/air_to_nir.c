@@ -960,6 +960,7 @@ add_resource(struct air_ctx *c, enum air_resource_kind kind, unsigned index, uns
       .raster_order_group = has_group ? (int)group : -1,
       /* a direct argument: Metal names it by .index and there is no set */
       .argbuf_set = ~0u, .argbuf_id = ~0u,
+      .level_of = ~0u,
    };
    return &info->resources[info->num_resources++];
 }
@@ -4339,6 +4340,7 @@ plan_globals(struct air_ctx *c)
              * argbuf_set as "member 0 of the set at Metal index 0" */
             .raster_order_group = -1,
             .argbuf_set = ~0u, .argbuf_id = ~0u,
+            .level_of = ~0u,
          };
       } else if (function_constant_copy(c, g) >= 0) {
          /* a copy of a function constant that nothing else writes: the constant */
@@ -4780,6 +4782,70 @@ air_to_nir(void *mem_ctx, const void *bitcode, size_t size, const char *entry_po
    return c.nir;
 }
 
+/* The image slots of the texture written at [[texture(binding)]]'s mip levels 1 to *levels - 1,
+ * made the first time a shader writes it at a level chosen at run time: *first is level 1's slot
+ * (level 0 is `binding` itself). An image view shows one level, so each level is a slot of its own
+ * that the runtime binds to a view of the same texture (air_resource.level_of), taken from the
+ * texture slots no argument uses, at most AIR_IMAGE_LEVELS levels in all.
+ */
+#define AIR_IMAGE_SLOTS 16   /* the texture and image slots the runtime fills (RWA_MAX_TEXTURES) */
+#define AIR_IMAGE_LEVELS 12
+
+bool
+air_image_level_slots(struct air_ctx *c, unsigned binding, unsigned *first, unsigned *levels)
+{
+   struct air_shader_info *info = c->info;
+   unsigned next = 0, have = 0, have_first = ~0u;
+   int parent = -1;
+
+   for (unsigned i = 0; i < info->num_resources; i++) {
+      const struct air_resource *r = &info->resources[i];
+      if (r->kind == AIR_RESOURCE_TEXTURE || r->kind == AIR_RESOURCE_IMAGE)
+         next = MAX2(next, r->index + 1);
+      if (r->level_of == binding) {
+         have++;
+         if (r->level == 1)
+            have_first = r->index;
+      } else if (r->kind == AIR_RESOURCE_IMAGE && r->index == binding && r->level_of == ~0u &&
+                 r->argbuf_set == ~0u) {
+         parent = (int)i;
+      }
+   }
+   if (have) {
+      *first = have_first;
+      *levels = have + 1;
+      return true;
+   }
+   if (parent < 0)
+      return air_error(c, "intrinsic: a write at a mip level chosen at run time to texture %u, "
+                          "which is not a written texture argument of its own (an argument "
+                          "buffer's member has no slots for its levels here)", binding);
+   unsigned n = next < AIR_IMAGE_SLOTS ? MIN2(AIR_IMAGE_LEVELS, AIR_IMAGE_SLOTS - next + 1) : 1;
+   if (n < 2)
+      return air_error(c, "intrinsic: a write at a mip level chosen at run time to texture %u, "
+                          "and no texture slot is left for a second level (%u in use of %u)",
+                       binding, next, AIR_IMAGE_SLOTS);
+   const unsigned param = info->resources[parent].param;
+   const char *name = info->resources[parent].name;
+   info->resources = reralloc(c->mem_ctx, info->resources, struct air_resource,
+                              info->num_resources + n - 1);
+   for (unsigned k = 1; k < n; k++) {
+      info->resources[info->num_resources++] = (struct air_resource) {
+         .kind = AIR_RESOURCE_IMAGE, .index = next + k - 1, .write = true,
+         .param = param, .name = name,
+         .raster_order_group = -1,
+         .argbuf_set = ~0u, .argbuf_id = ~0u,
+         .level_of = binding, .level = k,
+      };
+   }
+   air_note(c, "texture %u is written at a mip level chosen at run time: levels 1 to %u are "
+               "image slots %u to %u, and a write to a level past them is dropped",
+            binding, n - 1, next, next + n - 2);
+   *first = next;
+   *levels = n;
+   return true;
+}
+
 /* AIR uses separate, statically assigned texture and sampler slots. radeonsi
  * takes each binding from a deref variable. Without a deref it assumes a
  * bindless handle, even for a texture size query or an unfiltered read.
@@ -4828,8 +4894,94 @@ add_texture_derefs(nir_builder *b, nir_instr *instr, UNUSED void *data)
    return true;
 }
 
+/* The same for an image: the frontend's image_load/store/size/atomic name the slot by index, and
+ * radeonsi (si_nir_lower_resource) and ACO take only the deref and bindless forms -- an index-form
+ * image intrinsic reaches ACO unlowered and aborts it ("Unimplemented intrinsic instr"). A slot known
+ * while translating gets a variable at that binding; one chosen at run time (a mip level's view,
+ * write_imageblock_slice_to_texture_2d) indexes an array of images from binding 0, which
+ * deref_to_index clamps to the shader's images. */
+
+static bool
+add_image_derefs(nir_builder *b, nir_intrinsic_instr *in, UNUSED void *data)
+{
+   switch (in->intrinsic) {
+   case nir_intrinsic_image_load:
+   case nir_intrinsic_image_sparse_load:
+   case nir_intrinsic_image_store:
+   case nir_intrinsic_image_atomic:
+   case nir_intrinsic_image_atomic_swap:
+   case nir_intrinsic_image_size:
+   case nir_intrinsic_image_samples:
+      break;
+   default:
+      return false;
+   }
+   b->cursor = nir_before_instr(&in->instr);
+   nir_alu_type t = nir_intrinsic_has_src_type(in) ? nir_intrinsic_src_type(in)
+                  : nir_intrinsic_has_dest_type(in) ? nir_intrinsic_dest_type(in) : nir_type_float;
+   nir_alu_type base = nir_alu_type_get_base_type(t);
+   enum glsl_base_type type = base == nir_type_uint ? GLSL_TYPE_UINT :
+                              base == nir_type_int ? GLSL_TYPE_INT : GLSL_TYPE_FLOAT;
+   const struct glsl_type *image = glsl_image_type(nir_intrinsic_image_dim(in),
+                                                   nir_intrinsic_image_array(in), type);
+   nir_def *deref;
+   if (nir_src_is_const(in->src[0])) {
+      unsigned binding = nir_src_as_uint(in->src[0]);
+      nir_variable *found = NULL;
+      nir_foreach_image_variable(var, b->shader) {
+         if (var->type == image && var->data.binding == binding)
+            found = var;
+      }
+      if (!found) {
+         found = nir_variable_create(b->shader, nir_var_image, image, "air_image");
+         found->data.binding = binding;
+      }
+      deref = &nir_build_deref_var(b, found)->def;
+   } else {
+      const struct glsl_type *array = glsl_array_type(image, AIR_IMAGE_SLOTS, 0);
+      nir_variable *found = NULL;
+      nir_foreach_image_variable(var, b->shader) {
+         if (var->type == array && var->data.binding == 0)
+            found = var;
+      }
+      if (!found) {
+         found = nir_variable_create(b->shader, nir_var_image, array, "air_images");
+         found->data.binding = 0;
+      }
+      deref = &nir_build_deref_array(b, nir_build_deref_var(b, found),
+                                     nir_u2u32(b, in->src[0].ssa))->def;
+   }
+   /* nir_rewrite_image_intrinsic makes the bindless and heap forms but not this one, so as it does:
+    * IMAGE_DIM, IMAGE_ARRAY, FORMAT and ACCESS lead both forms' indices, and what follows them
+    * (the index form's RANGE_BASE first) is set again after the opcode changes. */
+   nir_alu_type data_type = nir_type_invalid;
+   if (nir_intrinsic_has_src_type(in))
+      data_type = nir_intrinsic_src_type(in);
+   if (nir_intrinsic_has_dest_type(in))
+      data_type = nir_intrinsic_dest_type(in);
+   nir_atomic_op atomic_op = nir_intrinsic_has_atomic_op(in) ? nir_intrinsic_atomic_op(in) : 0;
+   switch (in->intrinsic) {
+   case nir_intrinsic_image_load:        in->intrinsic = nir_intrinsic_image_deref_load; break;
+   case nir_intrinsic_image_sparse_load: in->intrinsic = nir_intrinsic_image_deref_sparse_load; break;
+   case nir_intrinsic_image_store:       in->intrinsic = nir_intrinsic_image_deref_store; break;
+   case nir_intrinsic_image_atomic:      in->intrinsic = nir_intrinsic_image_deref_atomic; break;
+   case nir_intrinsic_image_atomic_swap: in->intrinsic = nir_intrinsic_image_deref_atomic_swap; break;
+   case nir_intrinsic_image_size:        in->intrinsic = nir_intrinsic_image_deref_size; break;
+   default:                              in->intrinsic = nir_intrinsic_image_deref_samples; break;
+   }
+   if (nir_intrinsic_has_src_type(in))
+      nir_intrinsic_set_src_type(in, data_type);
+   if (nir_intrinsic_has_dest_type(in))
+      nir_intrinsic_set_dest_type(in, data_type);
+   if (nir_intrinsic_has_atomic_op(in))
+      nir_intrinsic_set_atomic_op(in, atomic_op);
+   nir_src_rewrite(&in->src[0], deref);
+   return true;
+}
+
 void
 air_nir_add_texture_derefs(nir_shader *nir)
 {
    nir_shader_instructions_pass(nir, add_texture_derefs, nir_metadata_control_flow, NULL);
+   nir_shader_intrinsics_pass(nir, add_image_derefs, nir_metadata_control_flow, NULL);
 }

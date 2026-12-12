@@ -3619,7 +3619,8 @@ compute_create(struct rwa_device *device, const void *bitcode, size_t size,
           * that Gallium wants it as an image view and not a sampler view
           * (air_to_nir.c), which is why the two are counted apart as well.
           */
-         compute->caps.textures = MAX2(compute->caps.textures, r->index + 1);
+         if (r->level_of == ~0u)   /* a level slot is no argument the caller binds */
+            compute->caps.textures = MAX2(compute->caps.textures, r->index + 1);
          if (r->index < RWA_MAX_TEXTURES) {
             compute->slots[r->index].stored = true;
             compute->slots[r->index].read |= r->read;
@@ -4203,6 +4204,10 @@ check_bindings(const struct air_shader_info *info, const struct rwa_slot *slots,
                                "library fills", name, r->index, RWA_MAX_TEXTURES);
             return -1;
          }
+         /* a level's view of another argument's texture: that argument is checked, and a level
+          * the texture lacks gets the placeholder (bind_stage) */
+         if (r->level_of != ~0u)
+            break;
          if (!member && (r->index >= bindings->texture_count ||
                          !bindings->textures[r->index])) {
             /* is_null_texture asks about this slot: empty is an answer, not an error */
@@ -4462,8 +4467,14 @@ bind_stage(struct rwa_device *device, mesa_shader_stage stage,
             break;
          case AIR_RESOURCE_TEXTURE:
          case AIR_RESOURCE_IMAGE:
-            t = r->index < bindings->texture_count ? bindings->textures[r->index] : NULL;
+         {
+            /* a level slot binds a view of the texture at the argument it belongs to */
+            unsigned at = r->level_of != ~0u ? r->level_of : r->index;
+            t = at < bindings->texture_count ? bindings->textures[at] : NULL;
+            if (t && r->level_of != ~0u && r->level >= t->levels)
+               t = NULL;
             break;
+         }
          case AIR_RESOURCE_SAMPLER:
             if (!r->inline_sampler && r->index < bindings->sampler_count)
                sm = bindings->samplers[r->index];
@@ -4668,7 +4679,7 @@ bind_stage(struct rwa_device *device, mesa_shader_stage stage,
                       (r->write ? PIPE_IMAGE_ACCESS_WRITE : 0),
             .shader_access = (r->read ? PIPE_IMAGE_ACCESS_READ : 0) |
                              (r->write ? PIPE_IMAGE_ACCESS_WRITE : 0),
-            .u.tex.level = t->base_level,
+            .u.tex.level = t->base_level + (r->level_of != ~0u ? r->level : 0),
             .u.tex.first_layer = t->shape.type == RWA_TYPE_3D ? 0 : t->base_layer,
             .u.tex.last_layer = t->shape.type == RWA_TYPE_3D
                                    ? u_minify(t->res->depth0, t->base_level) - 1
@@ -5176,7 +5187,8 @@ count_resources(const struct air_shader_info *info, struct rwa_slot slots[RWA_MA
          }
          break;
       case AIR_RESOURCE_IMAGE:
-         *textures = MAX2(*textures, r->index + 1);
+         if (r->level_of == ~0u)   /* a level slot is no argument the caller binds */
+            *textures = MAX2(*textures, r->index + 1);
          if (r->index < RWA_MAX_TEXTURES) {
             slots[r->index].stored = true;
             slots[r->index].read |= r->read;

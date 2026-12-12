@@ -121,10 +121,19 @@ All are host-tested only (`host-test.sh`, 17 of 17); `[U]` none has run on the p
 - Also: `air.thread_index_in_quadgroup`, `air.quadgroup_index_in_threadgroup`, `air.get_simdgroup_size`,
   `simd_shuffle_and_fill_down/up`.
 
-`[F]` On the saved QuartzCore library on the host (`air2nir --radeonsi`, every function constant 0), 242 of 249
-functions translate, up from 201. The 7 left: the three `variable_blur_*` kernels write an imageblock slice to a
-mip level chosen at run time, which needs the runtime to bind an image per level; four are loads through a pointer
-that is null only because the host check sets every function constant to 0 (the phone specialises them).
+- **Image slots and levels.** radeonsi (`si_nir_lower_resource`) and ACO take an image only as a deref or a bindless
+  handle; an index-form `image_store` reaches ACO unlowered, which aborts on an intrinsic it does not implement.
+  `air_nir_add_texture_derefs` now gives every image intrinsic a deref too: a slot known at translation is a
+  variable at that binding, one chosen at run time indexes `air_images[16]` from binding 0. An image view shows one
+  mip level, so a kernel that writes an imageblock slice at a level chosen at run time (CoreAnimation's
+  `variable_blur_*`) gets image slots for levels 1 to 11 from the texture slots no argument uses
+  (`air_image_level_slots`, `air_resource.level_of`); the runtime binds each to a one-level view of the argument's
+  texture, a placeholder past its last level, and leaves them out of the texture count the caller fills.
+
+`[F]` On the saved QuartzCore library on the host (`air2nir --radeonsi`, every function constant 0), 245 of 249
+functions translate, up from 201, and every image store is in deref form (49, none by index). The 4 left are loads
+through a pointer that is null only because the host check sets every function constant to 0 (the phone
+specialises them).
 The translator also maps `llvm.umax.i32` to unsigned
 NIR maximum. The host compute test compares a value with its high bit set against 1 so a signed
 comparison would give different output.

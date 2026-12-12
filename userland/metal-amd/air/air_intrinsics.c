@@ -2224,13 +2224,26 @@ imageblock_op(struct air_ctx *c, const struct air_inst *in, const char *name, bo
                        name);
    if (dv->kind != AIR_VAL_PTR || dv->ptr.class != AIR_PTR_SHARED || !dv->ptr.offset)
       return air_error(c, "intrinsic: %s from a pointer that is not the imageblock's", name);
+   /* The level: 0 is the texture's own slot; any other, constant or chosen at run time, is one of
+    * the slots air_image_level_slots gives its levels (an image view shows one level), picked by
+    * the level, and a level past them writes nothing. */
+   unsigned binding = tv->ptr.binding;
    uint64_t lod;
-   if (!air_const_uint(in->operands[7], &lod))
-      return air_error(c, "intrinsic: %s to a mip level chosen at run time (an image view is "
-                          "bound per level here)", name);
-   if (lod != 0)
-      return air_error(c, "intrinsic: %s to mip level %u (only 0 is handled)", name,
-                       (unsigned)lod);
+   nir_def *image = NULL, *level_ok = NULL;
+   if (air_const_uint(in->operands[7], &lod) && lod == 0) {
+      image = nir_imm_int(&c->b, binding);
+   } else {
+      unsigned first, levels;
+      if (!air_image_level_slots(c, binding, &first, &levels))
+         return false;
+      nir_def *l = air_get_ssa(c, in->operands[7]);
+      if (!l)
+         return false;
+      l = nir_u2u32(&c->b, l);
+      image = nir_bcsel(&c->b, nir_ieq_imm(&c->b, l, 0), nir_imm_int(&c->b, binding),
+                        nir_iadd_imm(&c->b, l, (int64_t)first - 1));
+      level_ok = nir_ult_imm(&c->b, l, levels);
+   }
    nir_def *borigin = air_get_ssa(c, in->operands[4]);
    nir_def *size = air_get_ssa(c, in->operands[5]);
    nir_def *torigin = air_get_ssa(c, in->operands[6]);
@@ -2238,13 +2251,14 @@ imageblock_op(struct air_ctx *c, const struct air_inst *in, const char *name, bo
       return false;
    const char *last = strrchr(name, '.');
    unsigned bits = imageblock_bits(last ? last + 1 : name);
-   unsigned binding = tv->ptr.binding;
    nir_def *data_base = dv->ptr.offset;
    borigin = nir_u2u32(&c->b, borigin);
    size = nir_u2u32(&c->b, size);
    torigin = nir_u2u32(&c->b, torigin);
    nir_def *w = nir_channel(&c->b, size, 0);
    nir_def *count = nir_imul(&c->b, w, nir_channel(&c->b, size, 1));
+   if (level_ok)
+      count = nir_bcsel(&c->b, level_ok, count, nir_imm_int(&c->b, 0));
    nir_def *stride = nir_channel(&c->b, nir_load_workgroup_size(&c->b), 0);
 
    /* the counter: a register declared at the top of the function */
@@ -2277,7 +2291,7 @@ imageblock_op(struct air_ctx *c, const struct air_inst *in, const char *name, bo
    nir_def *tc = nir_vec4(&c->b, nir_iadd(&c->b, nir_channel(&c->b, torigin, 0), x),
                           nir_iadd(&c->b, nir_channel(&c->b, torigin, 1), y),
                           nir_imm_int(&c->b, 0), nir_imm_int(&c->b, 0));
-   nir_image_store(&c->b, nir_imm_int(&c->b, binding), tc, nir_imm_int(&c->b, 0), value,
+   nir_image_store(&c->b, image, tc, nir_imm_int(&c->b, 0), value,
                    nir_imm_int(&c->b, 0), .image_dim = GLSL_SAMPLER_DIM_2D,
                    .image_array = false,
                    .src_type = bits == 16 ? nir_type_float16 : nir_type_float32);
