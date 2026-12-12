@@ -8,7 +8,7 @@
 #        -Doneios-air-screen (radeonsi when MESA_SRC defines oneios_radeonsi_screen_create, else none), builds
 #        MESA_BUILD/src/gallium/targets/air-metal/libOneiOSRadeonAir.dylib (.so for a Linux build)
 #   userland/metal-amd/air/build.sh host                   the host test's Mesa: external/mesa-droidvm at its pin +
-#        patches/mesa/*.patch (0001-0008 then 5xxx), softpipe only, in out/metal-amd/host-build (air_metal_test, air2nir; host-test.sh runs them)
+#        patches/mesa/*.patch (0001-0009 then 5xxx), softpipe only, in out/metal-amd/host-build (air_metal_test, air2nir; host-test.sh runs them)
 #        A repeat build checks the complete patch series in reverse before applying any individual patch.
 #   userland/metal-amd/air/build.sh mesa-ios               the same Mesa cross-built for arm64-apple-ios16.5, softpipe only
 #        (no GPU screen), in out/metal-amd/mesa-ios: a library to build the bundle with before the guest Mesa stage's

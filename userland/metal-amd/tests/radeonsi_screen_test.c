@@ -13,6 +13,9 @@
  *   3. Failure cases (unsupported DRM minor 3.40; unknown family 999) return NULL and report the
  *      Darwin screen failure in both the caller's why buffer and os_log.
  *
+ *   4. S25 FE registration, MGFX2 and ordinary register layouts, and compilation and submission
+ *      of a filtered graphics blit to the fake host.
+ *
  * Built and run by userland/metal-amd/host-test.sh.
  *
  * Copyright 2026 OneiOS contributors
@@ -36,6 +39,8 @@
 #include "oneios_radeonsi.h"
 #include "pipe/p_context.h"
 #include "pipe/p_screen.h"
+#include "util/u_inlines.h"
+#include "gfx/si_gfx.h"
 #define ENABLE_DRM_AMDGPU 1
 #include "virtio/vdrm/DroidVMVirtgpuABI.h"
 #include "virtio/vdrm/vdrm.h"
@@ -132,6 +137,7 @@ static struct {
    uint64_t fences[FAKE_RINGS];
    unsigned ctx_creates;
    unsigned va_ops;
+   unsigned submits;
    unsigned bo_allocs;
    unsigned fw_queries;
    unsigned mem_queries;
@@ -337,6 +343,7 @@ host_ccmd(const struct vdrm_ccmd_req *req)
       break;
    }
    case AMDGPU_CCMD_CS_SUBMIT:
+      k.submits++;
       r->ret = 0;
       break;
    case AMDGPU_CCMD_CS_QUERY_FENCE_STATUS: {
@@ -521,6 +528,99 @@ a56_profile(void)
    };
 }
 
+/* Register addresses here are dword offsets relative to their packet
+ * spaces. Check both packet builders and an ordinary stream afterwards. */
+static void
+test_registers(bool mgfx2)
+{
+   uint32_t words[12] = {0};
+   struct ac_cmdbuf cs = { .buf = words, .max_dw = 12, .mgfx2 = mgfx2 };
+   ac_cmdbuf_begin(&cs);
+   ac_cmdbuf_set_ctx_reg(R_028B54_VGT_SHADER_STAGES_EN, 1);
+   ac_cmdbuf_set_sh_reg(R_00B320_SPI_SHADER_PGM_LO_ES, 2);
+   ac_cmdbuf_set_ctx_reg(R_028C70_CB_COLOR0_INFO, 3);
+   ac_cmdbuf_set_ucfg_reg(CIK_UCONFIG_REG_OFFSET + 0x261 * 4, 4);
+   ac_cmdbuf_end();
+   check(cs.cdw == 12 && words[1] == (mgfx2 ? 0x2a6 : 0x2d5) &&
+         words[4] == (mgfx2 ? 0x086 : 0x0c8) && words[7] == (mgfx2 ? 0x360 : 0x31c) &&
+         words[10] == (mgfx2 ? 0x262 : 0x261),
+         "%s draw register offsets", mgfx2 ? "MGFX2" : "standard");
+   check(ac_titan_run_split(mgfx2, SI_CONTEXT_REG_OFFSET, 0xb4, 4) == mgfx2 &&
+         !ac_titan_run_split(mgfx2, SI_CONTEXT_REG_OFFSET, 0xb4, 2),
+         "%s viewport Z ranges", mgfx2 ? "interleaved" : "contiguous");
+
+   struct radeon_info info = { .gfx_level = GFX10_3, .gfx11_shader_core = mgfx2 };
+   struct ac_pm4_state state = {0};
+   ac_pm4_clear_state(&state, &info, false, false);
+   ac_pm4_set_reg(&state, R_028B54_VGT_SHADER_STAGES_EN, 1);
+   ac_pm4_set_reg(&state, R_00B320_SPI_SHADER_PGM_LO_ES, 2);
+   ac_pm4_finalize(&state);
+   check(state.ndw == 6 && state.pm4[1] == words[1] && state.pm4[4] == words[4],
+         "%s preamble agrees with draw", mgfx2 ? "MGFX2" : "standard");
+}
+
+/* Exercise radeonsi's graphics path directly. A generic blit may choose
+ * compute or a copy engine. The fake host accepts submissions but never
+ * executes the shaders, so this cannot verify pixels. */
+static void
+test_textured_draw(struct pipe_screen *screen)
+{
+   struct pipe_context *ctx = screen->context_create(screen, NULL, 0);
+   check(ctx != NULL, "Xclipse 940 creates a graphics context");
+   if (!ctx)
+      return;
+
+   const struct pipe_resource image = {
+      .target = PIPE_TEXTURE_2D, .format = PIPE_FORMAT_R8G8B8A8_UNORM,
+      .width0 = 32, .height0 = 32, .depth0 = 1, .array_size = 1,
+      .bind = PIPE_BIND_SAMPLER_VIEW | PIPE_BIND_RENDER_TARGET,
+   };
+   struct pipe_resource *src = screen->resource_create(screen, &image);
+   struct pipe_resource *dst = screen->resource_create(screen, &image);
+   check(src && dst, "Xclipse 940 allocates the source and destination");
+   if (src && dst) {
+      const struct pipe_blit_info blit = {
+         .src = { .resource = src, .box = {0, 0, 0, 16, 16, 1}, .format = image.format },
+         .dst = { .resource = dst, .box = {0, 0, 0, 32, 32, 1}, .format = image.format },
+         .mask = PIPE_MASK_RGBA, .filter = PIPE_TEX_FILTER_LINEAR,
+      };
+      unsigned before = k.submits;
+      si_gfx_blit(ctx, &blit);
+      const struct ac_cmdbuf *cs = &((struct si_context *)ctx)->gfx_cs.current;
+      bool draw = false, color = false, stages = false;
+      for (unsigned off = 0; off < cs->cdw;) {
+         uint32_t header = cs->buf[off];
+         if (header == 0xffff1000 || (header >> 30) == 2) {
+            off++;
+            continue;
+         }
+         unsigned len = PKT_COUNT_G(header) + 2;
+         if ((header >> 30) != 3 || len > cs->cdw - off)
+            break;
+         unsigned op = PKT3_IT_OPCODE_G(header);
+         if (op == PKT3_SET_CONTEXT_REG) {
+            unsigned reg = cs->buf[off + 1] & 0xffff;
+            color |= reg <= 0x360 && reg + len - 2 > 0x360;
+            stages |= reg <= 0x2a6 && reg + len - 2 > 0x2a6;
+         }
+         if (op == PKT3_DRAW_INDEX_AUTO || op == PKT3_DRAW_INDEX_2)
+            draw = true;
+         off += len;
+      }
+      check(cs->mgfx2 && draw && color && stages,
+            "MGFX2 stream %u dwords, draw=%d CB_COLOR0_INFO=%d VGT_SHADER_STAGES_EN=%d",
+            cs->cdw, draw, color, stages);
+      struct pipe_fence_handle *fence = NULL;
+      ctx->flush(ctx, &fence, 0);
+      bool done = fence && screen->fence_finish(screen, ctx, fence, 2000000000ull);
+      check(done && k.submits > before, "textured draw submitted to the fake host");
+      screen->fence_reference(screen, &fence, NULL);
+   }
+   pipe_resource_reference(&src, NULL);
+   pipe_resource_reference(&dst, NULL);
+   ctx->destroy(ctx);
+}
+
 int
 main(void)
 {
@@ -575,8 +675,15 @@ main(void)
    reset_host(s25_fe);
    screen = oneios_radeonsi_screen_create(why, sizeof(why));
    check(screen != NULL, "S25 FE Xclipse 940 (GFX 10.0, DRM 3.42.0) initializes (why=\"%s\")", why);
-   if (screen)
+   if (screen) {
+      const struct radeon_info *info = &((struct si_screen *)screen)->info;
+      check(info->gfx_level == GFX10_3 && info->gfx11_shader_core && info->desc_gfx_level == GFX11,
+            "Xclipse 940 uses GFX10.3 packets and GFX11 shaders and descriptors");
+      test_registers(true);
+      test_registers(false);
+      test_textured_draw(screen);
       screen->destroy(screen);
+   }
 
    struct host_profile a56_342 = a56_profile();
    a56_342.drm_minor = 42;

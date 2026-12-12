@@ -21,6 +21,25 @@ The optional DRM presenter tracks scanout ownership until KMS confirms completio
 and copy damaged regions from the guest frame. The S25 FE host profile still defaults to hosted mode with
 SurfaceFlinger presentation. See [the S25 FE display notes](devices/s25-fe.md#display-the-5-second-surfaceflinger-stall-fixed).
 
+### Xclipse 940 graphics state
+
+`[F]` Mesa patch 0009 selects MGFX2 for the virtio Xclipse 940 (family 147, device
+`0x73a0`, external revision `0x02600200`, GFX10.3 command path). The device ID alone also
+matches the A56. The screen carries the shader generation and each command buffer carries
+its own register-map flag. The renderer string can still say `rembrandt`.
+
+- Keep GFX10.3 packets. Map context, shader and user configuration registers in both the
+  preamble and draw paths. Split writes where adjacent source registers move apart. Initialize
+  context state explicitly and skip shader and vertex descriptor CP DMA prefetch.
+- Use GFX11 instruction and texture descriptor formats, packed local IDs and GFX11 color
+  export conventions. Keep the older export instruction bits and disable dual issue and
+  `s_delay_alu` in this port.
+
+The patch adapts [JimVulkan's radeonsi 530 path](https://github.com/JimVulkan/radeonsi-xclipse/tree/de14709fcdbb948d0fd302f075e1dc919122e4ac)
+using the [940 hardware description in RADV](https://github.com/JimVulkan/radv-xclipse/blob/1fb017bd6fd0509b82f08463b89b53d05409b35f/src/amd/common/ac_gpu_info.c).
+The two trees have identical `ac_titan_kmap.h` and `ac_xclipse_ctxinit.h` tables. Both tables
+are in the patch. The build uses the project's existing Mesa pin and needs neither checkout.
+
 ### AIR texture bindings
 
 `[F]` AIR keeps Metal texture and sampler indices separate for slot reflection and softpipe. On the

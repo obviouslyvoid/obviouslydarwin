@@ -99,18 +99,20 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   blocks forever in `drm_gem_prime_fd_to_handle`, and the phone froze some minutes later and had to be restarted
   (2026-12-10). Never run `gpuctl amdgpu` without `--heap` on this phone. Sessions use the DMA heap (`ram-heap=1`).
 - The guest's Metal: Mesa patch `0008-amdgpu-xclipse940.patch` accepts DRM 3.42 for this GPU over virtio and gives
-  the address library Van Gogh's GFX10.3 rules. An experimental `24B156` build of the Radeon Metal plug-in
+  the address library Van Gogh's GFX10.3 rules. Patch 0009 selects the
+  [MGFX2 graphics path](../gpu.md#xclipse-940-graphics-state) on the 940. An experimental `24B156` build of the Radeon Metal plug-in
   (`oneios-tool build guest radeon --build 24B156`) is not in releases.
 - `[F]` Metal boot, system UI on the CPU (`gpu=3d ram-heap=1`, that plug-in merged into the boot add-on with
   `oneios-tool ios addon --merge`, staged with `phone addon`, 2026-12-10): xnuhost picks AMDGPU
   (`oneios-gpu-amd=1`), iOS publishes the accelerator, and `cameracaptured` opens a Metal device on radeonsi
-  (`screen Samsung Xclipse 940 (73a0) (radeonsi, rembrandt ...)` since 2026-12-11; the `rembrandt` path is still
-  the A56's). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
+  (`screen Samsung Xclipse 940 (73a0) (radeonsi, rembrandt ...)` since 2026-12-11; the name alone does not
+  identify the shader encoding). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
   `VCPRender`). The lock screen shows as in 2D.
 - `[F]` Metal boot, compositor on Metal (the same plus `boot-args-add=oneios-gpu-amd-cpu=`): backboardd,
   SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), and the boot stops at
   step 10 (backboardd) with no first frame on the panel. With runtime `0.1.74-uf1` and the 2026-12-12
-  plug-in, the first textured composition reaches the GPU and the graphics queue times out. Build the
+  plug-in before patch 0009, the first textured composition reaches the GPU and the graphics queue times out.
+  With patch 0009 the display still waits at step 10. Build the
   combined add-on with `oneios-tool ios addon OUT --merge <runtime kernel/gpuaddon> --metal OneiOSRadeonMetal.bundle`.
   The following results distinguish earlier failures from the current blocker.
   - Fixed: SpringBoard aborted on every launch in `+[MTLLoader sliceIDForDevice:legacyDriverVersion:airntDriverVersion:]`
@@ -242,19 +244,31 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     the return request, about 23 seconds after pipeline 2. The display helper still waited for `session/ready`.
     The plug-in reported three two-second draw timeouts. The host logged repeated `gfx_0.0.0` timeouts
     for xnuhost and successful GPU resets. A retired fence after a reset does not prove a successful draw.
-    One UI returned in place. Avoid repeated Metal boots until the graphics command stream is checked.
-  - `[I]` Compare the Rembrandt path with [radv-xclipse at 1fb017b](https://github.com/JimVulkan/radv-xclipse/tree/1fb017bd6fd0509b82f08463b89b53d05409b35f/src/amd/common).
-    Its 940 row uses TITAN register offsets, GFX11 shader and descriptor encodings with a GFX10.3 command
-    processor, and disables CP DMA prefetch. Patch 0008 handles address layout and DRM version checks.
-    It does not implement those differences. `[U]` Which difference causes this hang. Isolate a single
-    offscreen draw and verify its pixels before retrying the compositor.
-  - `[F]` In both boots, CoreAnimation asked for a 129x158 BGRA texture over a buffer with
-    576-byte rows (`nil linear texture from buffer`); the plug-in refuses rows that are not 256-aligned, while it
-    answers 256 for `minimumLinearTextureAlignmentForPixelFormat:` -- so CoreAnimation does not honour that
-    answer for this texture, or asks something else. Not yet looked into.
+    One UI returned in place.
+  - `[F]` With patch 0009, the Linux screen test compiles a textured blit and submits it to a fake
+    host. The 1499-dword stream contains a draw and the mapped color and shader stage registers.
+    Separate checks cover the preamble, split viewport ranges and ordinary GFX10.3 offsets.
+    The fake host cannot check pixel values or detect a GPU hang.
+  - `[F]` Patch 0009 on the same 24B156 runtime reached backboardd pipeline 2 at guest log time
+    78966.720. Buffer texture errors bracketed it at 78966.454 and 78967.586. The last ten-second
+    report counted 51 submissions, 25 fenced, zero fence timeouts. The display helper still waited
+    for `session/ready`. No GPU reset was observed before the requested stop at 78973.669, only
+    seven seconds after pipeline 2. This short window cannot establish that the previous hang is fixed.
+    One UI returned in place. The previous add-on and trust file were restored and verified.
+  - `[F]` The earlier full backboardd error identifies a 129x158 BGRA8Unorm texture, usage 0x1,
+    offset 0, 576 bytes per row in a 94208-byte buffer. The size fits (91008 bytes). In
+    `air/air_metal.c`, the 64-byte row check passes. The import via `resource_from_handle` fails.
+    In Mesa, `si_texture.c` passes 576 / 4 = 144 texels to `ac_surface_override_offset_stride`.
+    For a linear GFX10.3 surface, `ac_surface_get_pitch_align` in `ac_surface.c` requires
+    256 / 4 = 64 texels. 144 is not a multiple of 64. The plug-in advertises 256 bytes via
+    `minimumLinearTextureAlignmentForPixelFormat:`. The newer kernel messages truncate after the
+    matching buffer size and dimensions.
+  - `[U]` Does this failed import prevent the first frame? Compare the same image with 576-byte
+    and 768-byte rows in an offscreen draw and read back the pixels. Check the draw fence and
+    host reset log separately. Changing just the declared pitch would misaddress rows.
 
 ## Open questions
 
 - `[U]` Whether the Volume Up + Volume Down return chord works with `gpio_keys_flex` / `s2mps27-power-keys_flex`.
-- `[U]` Which Xclipse 940 draw state causes the graphics queue timeout before the first Metal frame (GPU bring-up above).
+- `[U]` What prevents the first Metal frame with patch 0009 (GPU bring-up above).
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.

@@ -1671,6 +1671,10 @@ IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --buil
 # out/metal-amd-24B156/OneiOSRadeonMetal.gpuaddon and out/metal-amd-24B156/ios/oneios-amdgpu-probe
 ```
 
+Run `userland/metal-amd/host-test.sh` on Linux for the S25 FE and A56 screen tests.
+The S25 FE check compiles a filtered graphics blit with ACO, checks the register offsets and
+submits to a fake IOKit host. Its fence does not establish that the GPU rendered pixels.
+
 For a host check of the AIR texture bindings, run `userland/metal-amd/air/host-test.sh`.
 Repeat runs check the applied Mesa patches together because later patches modify earlier hunks.
 With a rebuilt host tree, use `AIR_HOST_BUILD="$PWD/out/metal-amd/host-build"` to skip setup.

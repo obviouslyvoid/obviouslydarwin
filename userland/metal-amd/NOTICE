@@ -1,6 +1,12 @@
 OneiOS's Metal plug-in for the Galaxy A56 (OneiOSRadeonMetal.bundle) and its AIR Metal layer
 ================================================================================================
 
+The Xclipse 940 graphics patch (patches/mesa/0009-amdgpu-xclipse940-draw.patch) adapts
+JimVulkan/radeonsi-xclipse de14709fcdbb948d0fd302f075e1dc919122e4ac and uses the 940 model
+information from JimVulkan/radv-xclipse 1fb017bd6fd0509b82f08463b89b53d05409b35f.
+Copyright (c) 2026 JimVulkan and The Mesa 3D Graphics Library authors, as listed in each source file.
+The patch contains the MIT license and copyright notice.
+
 The files under userland/metal-amd/air/ and userland/metal-amd/plugin/ were taken from
 jesvi-eulah/Jesvi-iOS at commit a13e406 ("Recover S20 fast charging after a temporary fallback"),
 the iOS 16.5 port to the Galaxy S20 (Exynos 990, Mali-G77) built on HakiOS. They are under the MIT

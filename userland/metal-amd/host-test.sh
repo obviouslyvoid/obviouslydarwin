@@ -17,6 +17,7 @@
 #              full radeonsi + amdgpu_winsys + addrlib + ACO stack, driven by a fake IOKit host returning the exact
 #              Galaxy A56 (SM-A566E, Xclipse 540, DRM 3.49.0, family 147, 0x73a0, GB_ADDR_CONFIG 0x142, 0 SDMA) values,
 #              plus failure reporting into why and os_log and an import check for stderr redirection.
+#              The S25 FE case exercises MGFX2 register encoding and submits a textured blit to the fake host.
 # One line each at the end (pass or FAIL); the exit status is the number of FAILs. Needs: the Linux libdrm (2.4.133 or
 # newer, with libdrm_amdgpu), meson, ninja, bison, flex, python3 with mako and PyYAML (Mesa's build), cc.
 set -u
@@ -118,6 +119,7 @@ screen() {
       $flags -DHAVE_VDRM_DARWIN -DHAVE_AMDGPU_VIRTIO -DENABLE_DRM_AMDGPU \
       -I"$HERE/tests/fake-iokit" -I"$SRC/src/oneios" -I"$SRC/src" -I"$SRC/src/amd/common" -I"$SRC/src/virtio" \
       -I"$SRC/src/gallium/targets/oneios-radeonsi" -I"$SRC/src/gallium/winsys/amdgpu/drm" \
+      -I"$SRC/src/gallium/drivers/radeonsi" -I"$BUILD/src/gallium/drivers/radeonsi" \
       "$src" >> "$t/build.log" 2>&1 || { head -40 "$t/build.log"; return 1; }
     objs="$objs $o"
   done
