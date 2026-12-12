@@ -99,9 +99,13 @@ Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
   backboardd sets Metal's folder to its system data container before its device opens, so its cache is
   `/private/var/containers/Data/System/<UUID>/Library/Caches/radeonsi`. chronod's and cameracaptured's are under
   `/var/mobile/Library/Caches/com.apple.<daemon>/com.apple.metal/radeonsi`. Read back from the Data store with
-  `oneios-tool image apfs-ls --newest --volume Data` after two boots: backboardd's `mesa_shader_cache` held 33
-  entries of the small shaders. `[U]` Whether a boot that finishes the general shader's compile then skips it on
-  the next one.
+  `oneios-tool image apfs-ls --newest --volume Data`: after a boot that finished the general shaders, backboardd's
+  `mesa_shader_cache` held two 60 KB entries next to the small ones.
+- `[F]` The next boot (both started at 32 °C, same add-on) loaded them: backboardd's first command buffer waited
+  30.3 s instead of 80.7 s, and the first frame came at 142 s instead of 194 s. radeonsi caches only a shader's
+  main part (`si_init_shader_selector_async`); monolithic and optimised variants built at a draw are not stored.
+  `[U]` What the remaining 30 s at the first `A3Xghfc` draw compile: no Mesa log reaches the guest log yet, so
+  `AMD_DEBUG=cache_stats` cannot show it.
 
 ## Inherited Qualcomm renderer reference
 

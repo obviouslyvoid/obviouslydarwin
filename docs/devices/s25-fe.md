@@ -317,7 +317,8 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       pipelines ([Shader compile cost](../gpu.md#shader-compile-cost)). The frames posted after it are dark: in a
       330 s boot SpringBoard made its first Metal call about a minute after backboardd's first frame, and the
       wallpaper renderer (`MercuryPosterExtension`) 13 s after that, so the Lock Screen had not been drawn when
-      the session ended. Sharing driver stages between pipelines cut the first frame from 228 s to 218 s.
+      the session ended. Sharing driver stages between pipelines cut the first frame from 228 s to 218 s, and radeonsi's disk
+      cache, filled by an earlier boot, to 142 s (boots started at 32 °C; that wait fell from 80.7 s to 30.3 s).
       Boots started at 38 °C reached 46.5 °C in about 190 s, before the first frame.
     - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
       device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`
@@ -327,6 +328,6 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 
 ## Open questions
 
-- `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[U]` How fast it commits once its shaders are compiled or cached. Every IOSurface is served as a copy, so each frame drawn into the swap surface is uploaded (about 250 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU take turns; drawing into the surface's own memory would remove both copies.
-- `[I]` The heat in Metal sessions (46 to 48 °C within 3 to 5 minutes, starting at step 10) comes mostly from radeonsi's compiler threads, up to 8 at once, at about 800% of 1000 host CPU. `[U]` How much is left once shaders come from the disk cache.
+- `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). Every IOSurface is served as a copy, so each frame drawn into the swap surface is uploaded (about 250 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU take turns; drawing into the surface's own memory would remove both copies.
+- `[F]` Metal sessions reach 46 to 48 °C within 3 to 5 minutes; the rise starts at about step 10, and radeonsi's compiler threads run up to 8 at once (about 800% of 1000 host CPU). With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C, against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C in 61 s). `[I]` The compile adds to the heat but is not most of it before the first frame. `[U]` What the rest is.
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
