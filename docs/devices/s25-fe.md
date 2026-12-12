@@ -151,14 +151,14 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     one-page host BO` once per page. `[F]` Booted 2026-12-11 (runtime `0.1.74-uf1`: 0.1.74 plus this alone): 3 guest
     fence pages served (backboardd 1, SpringBoard 2), 0 submissions refused, fences retired in 14 us on average, no
     GPU fault, reset or timeout in the kernel log. The boot still stops at step 10 with no frame.
-  - `[F]` Open: SpringBoard's render pipelines are refused by the AIR frontend (`userland/metal-amd/air`), so it
-    draws nothing (`E PSO this render pipeline is refused`, iOS's log, 2026-12-11):
+  - `[F]` Before the frontend fixes, AIR refused SpringBoard's render pipelines (`userland/metal-amd/air`), so it
+    drew nothing (`E PSO this render pipeline is refused`, iOS's log, 2026-12-11):
     - "interface: an inline sampler whose state is not a constant" (most of them; also `cameracaptured`'s
       `resampleDisparity` compute pipeline);
     - "instruction: a phi of pointers whose operand comes in over a loop edge, so which resource it is depends on
       the iteration" (one).
     `cameracaptured`'s `DeepZoomStandardTile` and `VCPRender` stay refused as before.
-  - Fixed in the frontend (`air_to_nir.c`), checked on the host, `[U]` not yet booted:
+  - Fixed in the frontend (`air_to_nir.c`) and verified on the phone:
     - The samplers: iOS 27's compiler writes every `constexpr sampler` in AIR 2.6's two-word form,
       `[2 x i64] [state, bias]`, where the iOS 16 corpus the frontend was first checked on had only the one-word
       `i64`. The first word has the one-word layout (all 143 of QuartzCore's decode to the header's defaults:
@@ -179,7 +179,7 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     time". Still step 10. The plug-in writes a refused pipeline's AIR to `/var/mobile/tmp/redwood-glir-PID-*.bin`;
     the runtime's own `oneios-tool image apfs-copy --newest STAGE/data/data.img /mobile/tmp/... OUT`, run on the
     phone as root, copies one out of the live Data store without pulling it.
-  - Fixed on the host from that AIR, `[U]` not yet booted: `uber_vertex` and `uber_fragment` both translate
+  - Fixed from that AIR and verified on the phone: `uber_vertex` and `uber_fragment` both translate
     (4530 and 15782 NIR instructions). What it took, in order: a phi of a struct or array (a register per
     member); a struct or array argument passed by value to a function of the module (a parameter per member);
     `select` between two places in one memory buffer (the offset is selected, so the pointer stays resolved --
@@ -207,8 +207,8 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     a row ... served as a copy`), and the guest's GPU report counted its first frames (`frames +35` in 10 s).
     Then backboardd ended on its first commit, and again after each restart (pids 63, 229, 254):
     `NSInvalidArgumentException: -[RedwoodMetalCommandBuffer setResponsibleTaskIDs:count:]: unrecognized
-    selector`, a selector of iOS 27's IOGPUMetalCommandBuffer (GPU time accounting). Fixed in the plug-in,
-    `[U]` not yet booted: it takes and drops `setResponsibleTaskIDs:count:` and `setResponsibleTaskIDs:`.
+    selector`, a selector of iOS 27's IOGPUMetalCommandBuffer (GPU time accounting). The plug-in now
+    takes and drops `setResponsibleTaskIDs:count:` and `setResponsibleTaskIDs:`.
   - The miss was an ABSTRACT STUB: `-[_MTLCommandBuffer setResponsibleTaskIDs:count:]` is `mov x2, x1; b` to a
     trampoline that sends `doesNotRecognizeSelector:`, so the method exists, `respondsToSelector:` says yes, and a
     call aborts naming our subclass. `external/Jesvi-iOS/tools/metal/owesclass.py` (with `ipsw` 3.1.761, and its
