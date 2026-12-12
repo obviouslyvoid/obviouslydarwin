@@ -383,7 +383,7 @@ pub const TABLE: &[HostDevice] = &[
             "return-graceful-ms=4000",
             "astc=0",
             "ram-heap=1",
-            "boot-args-add=oneios-fault-around=8",
+            "boot-args-add=oneios-fault-around=8 oneios-disable-jobs-add=com.apple.PerfPowerServices,com.apple.mediaanalysisd,com.apple.mediaanalysisd.service,com.apple.intelligenceflowd,com.apple.intelligenceplatformd,com.apple.biomed,com.apple.modelcatalogd,com.apple.analyticsd,com.apple.photoanalysisd,com.apple.suggestd,com.apple.siriknowledged,com.apple.spotlightknowledged,com.apple.spotlightknowledged.updater,com.apple.tipsd,com.apple.triald,com.apple.tailspind,com.apple.followupd,com.apple.gamed,com.apple.parsec-fbf,com.apple.momentsd",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,
@@ -613,7 +613,9 @@ mod tests {
         // S24 / S24+ share s5e9945/erd9945 and stay unknown.
         assert_eq!(name(&facts("SM-S731B", "r13s", "erd9945", "s5e9945")), "galaxy-s25-fe");
         let fe = facts("SM-S731B", "r13s", "erd9945", "s5e9945");
-        assert!(matched(&fe).unwrap().0.config.contains(&"boot-args-add=oneios-fault-around=8"));
+        assert!(matched(&fe).unwrap().0.config.iter().any(|c| c
+            .starts_with("boot-args-add=oneios-fault-around=8 oneios-disable-jobs-add=com.apple.PerfPowerServices,")
+            && c.ends_with(",com.apple.momentsd")));
         assert_eq!(name(&facts("", "r13s", "", "")), "unknown");
         assert_eq!(name(&facts("SM-S921B", "e1s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("SM-S926B", "e2s", "erd9945", "s5e9945")), "unknown");

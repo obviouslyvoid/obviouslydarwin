@@ -674,6 +674,9 @@ static TABLE: [HostDevice; 15] = [
     // drm_gem_prime_fd_to_handle and the phone froze minutes later (sgpu calls dma_buf->ops->get_flags, which a udmabuf
     // lacks). The guest's RAM is dma-bufs of /dev/dma_heap/system instead: GPU and CPU are coherent on them (gpuctl
     // amdgpu --heap --coherence), and gpu=2d and gpu=3d sessions both reached the lock screen with it.
+    // boot-args-add: oneios-fault-around=8, and oneios-disable-jobs-add (hosted 0125) with the S26 row's vetted list plus
+    // momentsd: [F] a 12-minute Metal session kept every guest CPU busy ("all 800 %") for about nine minutes with such
+    // background jobs among the top users (docs/devices/s25-fe.md, "The host row"). [U] temperature effect.
     HostDevice {
         name: "galaxy-s25-fe",
         label: "Galaxy S25 FE (SM-S731, Exynos 2400)",
@@ -691,7 +694,7 @@ static TABLE: [HostDevice; 15] = [
             "return-graceful-ms=4000",
             "astc=0",
             "ram-heap=1",
-            "boot-args-add=oneios-fault-around=8",
+            "boot-args-add=oneios-fault-around=8 oneios-disable-jobs-add=com.apple.PerfPowerServices,com.apple.mediaanalysisd,com.apple.mediaanalysisd.service,com.apple.intelligenceflowd,com.apple.intelligenceplatformd,com.apple.biomed,com.apple.modelcatalogd,com.apple.analyticsd,com.apple.photoanalysisd,com.apple.suggestd,com.apple.siriknowledged,com.apple.spotlightknowledged,com.apple.spotlightknowledged.updater,com.apple.tipsd,com.apple.triald,com.apple.tailspind,com.apple.followupd,com.apple.gamed,com.apple.parsec-fbf,com.apple.momentsd",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,

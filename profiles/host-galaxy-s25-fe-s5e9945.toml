@@ -38,3 +38,12 @@ backend = "2d"
 # [F] ram-heap=1, as the A55: a udmabuf PRIME import into sgpu blocks and froze the phone (2026-12-10); the guest's RAM is
 # /dev/dma_heap/system dma-bufs, coherent with the GPU.
 ram_heap = true
+
+[boot]
+# [F] In a 12-minute Metal session (runtime 0.1.74-uf1, 24B156) every guest CPU stayed busy ("all 800 %") for about
+# nine minutes; background daemons were among the top users. The row adds the S26's vetted oneios-disable-jobs-add
+# list (hosted 0125) plus momentsd. [U] Effect on the S25 FE's temperature until booted.
+disable_jobs_add = ["PerfPowerServices", "mediaanalysisd", "mediaanalysisd.service", "intelligenceflowd",
+  "intelligenceplatformd", "biomed", "modelcatalogd", "analyticsd", "photoanalysisd", "suggestd", "siriknowledged",
+  "spotlightknowledged", "spotlightknowledged.updater", "tipsd", "triald", "tailspind", "followupd", "gamed",
+  "parsec-fbf", "momentsd"]
