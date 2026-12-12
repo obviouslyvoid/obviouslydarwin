@@ -3263,6 +3263,13 @@ rw_shader_cache_dir(void)
 		[self release];
 		return nil;
 	}
+#if defined(ONEIOS_CA_RENDER_SERVER_START) && defined(__arm64e__)
+	/* On the 24B156 compositor and icon renderer, avoid ACO's background
+	 * recompilation for optional per-draw keys. Required variants still run. */
+	if ((!strcmp(getprogname(), "backboardd") || !strcmp(getprogname(), "iconservicesagent")) &&
+	    getenv("AMD_DEBUG") == NULL && setenv("AMD_DEBUG", "nooptvariant", 0) == 0)
+		m2m_log('I', "DEV", "radeonsi: skipping optional optimized variants\n");
+#endif
 	rw_shader_cache_dir();
 	{
 		char why[256] = { 0 };

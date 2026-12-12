@@ -15,8 +15,8 @@ for AMDGPU submission probes on this phone.
 On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
 visible. With the Metal compositor, backboardd and SpringBoard drew for 270 s without a GPU timeout.
 With the plug-in asking CoreAnimation for 8-bit `BGRA` and `[[point_coord]]` lowered for radeonsi, backboardd's
-first Metal-composited frame reached the panel about 4 minutes after the switch. Frames are still slow and the
-phone heats up; most of the wait is shader compiling ([Shader compile cost](#shader-compile-cost)). See the
+first Metal-composited frame reached the panel. With fragment reuse and optional variants disabled,
+the first content appeared 121 s after thermal monitoring started. The phone still heats up rapidly ([Shader compile cost](#shader-compile-cost)). See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
 The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
@@ -74,8 +74,11 @@ dereference as a bindless handle, which index-only AIR instructions lack.
 [F] A refused pipeline can also stop boot. In QuartzCore's `compute_average_luma`, disassembling the AIR
 shows that `air.get_read_sampler()` supplies the second argument to `air.read_texture_2d.v4f16`, ahead of
 the integer coordinate, zero offset and two zero scalars. In `userland/metal-amd/air/air_intrinsics.c`
-the getter is unknown and the read path expects the coordinate immediately after the texture.
-Both signatures need handling. The upstream Vulkan compute cache does not change this Radeon path.
+the getter now produces a read-only token. The translator consumes it and the offset only for the
+extended 2D read, leaving the original integer fetch signature intact. Neither read binds a sampler
+descriptor. The host test exercises both forms alongside a sampled texture. With the saved QuartzCore
+library, all 16 previously rejected read-sampler functions translate, including `compute_average_luma`.
+The 46 imageblock refusals are separate.
 
 Every Metal shader is translated on the phone (AIR -> NIR in the AIR library, then radeonsi and ACO), because
 Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
@@ -95,8 +98,13 @@ Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
   export being a per-draw part. Before this, each of the 13 pipelines started its own ACO compile of the same
   shader, because radeonsi's in-memory cache only answers once the first copy is done. Host-tested
   (`host-test.sh`, `render`: a second pipeline of the same function shares the stage, and the first still draws
-  after the second is destroyed) and booted: every repeat of the two shaders reports `(shared)`. The 1 to 3 s of
-  translation and lowering per repeat remain.
+  after the second is destroyed) and booted: every repeat of the two shaders reports `(shared)`. The original version still
+  translated every repeat. Now each device shares the unlinked fragment NIR and interface across live
+  pipelines keyed by bitcode, entry point and resolved function constants, including undefined values.
+  Only the driver clone is linked to vertex outputs. Releasing the last pipeline frees the translation.
+  A cache hit reports zero fragment translation time.
+  [F] The 24B156 phone log showed 15 such backboardd pipeline records. The first A3Xghfc draw
+  took 18.4 s in Gallium with 136 ms in the command buffer's final wait. The driver finalisation and key lookup are separate.
 - `[F]` Mesa's disk cache is on (`-Dshader-cache=enabled`, build id from the Mesa pin and the patches,
   [building](building.md)). The plug-in sets `MESA_SHADER_CACHE_DIR` before the device opens to a `radeonsi` folder
   in Metal's own shader cache folder for the process (`MTLGetShaderCachePath`), else `confstr`'s
@@ -122,9 +130,10 @@ Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
   minimum priority in this Mesa.
 - `[I]` The likeliest cause is those optimised variants of the general shaders, one per epilog key. They compete
   for the processors with the draw's thread and the `sh` queue, which would also explain part of the heat.
-  `[U]` Until measured. The check: one cached boot with `AMD_DEBUG=nooptvariant` (a test build of the plug-in
-  that sets it next to `MESA_SHADER_CACHE_DIR`), comparing the first `A3Xghfc` draw and the temperature with
-  this boot's. Mesa's log does reach the guest: each Metal process's `stderr` file holds its `MESA: info: ...`
+  The arm64e plug-in with the 24B156 CoreAnimation hooks sets `AMD_DEBUG=nooptvariant` before opening
+  the screen in backboardd and iconservicesagent unless the environment already sets AMD_DEBUG.
+  Mesa clears optional optimisation keys and still builds mandatory variants. [U] Measure the tradeoff
+  between boot cost and steady-state frame times on a session that reaches the Lock Screen. Mesa's log does reach the guest: each Metal process's `stderr` file holds its `MESA: info: ...`
   lines (backboardd's is in `/var/mobile/tmp/com.apple.backboardd/`), read with `apfs-copy` after the return.
   `AMD_DEBUG=cache_stats` prints only when the screen is destroyed, which backboardd never does.
 

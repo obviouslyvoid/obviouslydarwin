@@ -383,6 +383,7 @@ pub const TABLE: &[HostDevice] = &[
             "return-graceful-ms=4000",
             "astc=0",
             "ram-heap=1",
+            "boot-args-add=oneios-fault-around=8",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,
@@ -611,6 +612,8 @@ mod tests {
         // The Galaxy S25 FE (docs/devices/s25-fe.md): a STRICT row, only when model, codename and SoC agree; the Exynos
         // S24 / S24+ share s5e9945/erd9945 and stay unknown.
         assert_eq!(name(&facts("SM-S731B", "r13s", "erd9945", "s5e9945")), "galaxy-s25-fe");
+        let fe = facts("SM-S731B", "r13s", "erd9945", "s5e9945");
+        assert!(matched(&fe).unwrap().0.config.contains(&"boot-args-add=oneios-fault-around=8"));
         assert_eq!(name(&facts("", "r13s", "", "")), "unknown");
         assert_eq!(name(&facts("SM-S921B", "e1s", "erd9945", "s5e9945")), "unknown");
         assert_eq!(name(&facts("SM-S926B", "e2s", "erd9945", "s5e9945")), "unknown");

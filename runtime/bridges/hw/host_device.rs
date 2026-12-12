@@ -691,6 +691,7 @@ static TABLE: [HostDevice; 15] = [
             "return-graceful-ms=4000",
             "astc=0",
             "ram-heap=1",
+            "boot-args-add=oneios-fault-around=8",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,

@@ -405,9 +405,10 @@ impl Group {
         } else if kind.starts_with("cpu-")
             || kind.starts_with("cpuss-")
             || crate::hw::treble::is_exynos_cpu_cluster(kind)
+            || matches!(kind, "BIG" | "MIDH" | "MIDL" | "LITTLE")
         {
             Some(Group::Cpu)
-        } else if kind.starts_with("gpuss-") {
+        } else if kind.starts_with("gpuss-") || kind == "G3D" {
             Some(Group::Gpu)
         } else if kind == "ddr" || kind.eq_ignore_ascii_case("MIF") {
             Some(Group::Ddr)

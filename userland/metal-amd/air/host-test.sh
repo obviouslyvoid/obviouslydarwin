@@ -9,7 +9,7 @@
 # The inputs are hand-written LLVM IR (air/tests/*.ll: four of Jesvi-iOS's, tid_store.ll, ptrloop.ll and aggphi.ll ours), assembled here with
 # llvm-as; no Apple metallib, shared-cache extract or capture is read. The checks:
 #   frontend      air2nir on phiconst.ll: the constant on the phi edge survives (`phi b1: ..., b2: ... (0xffff)`)
-#   texture_slots  radeonsi NIR for a query, read and sample with separate texture and sampler bindings
+#   texture_slots  radeonsi NIR for a query, both read signatures and sample with separate texture and sampler bindings
 #   compute       a dispatch of tid_store.ll (4x4 threads) writes 5, 8, 11, 14, 17, 20 into its buffer
 #   ptrloop       ptrloop.ll's pointer stepped through a loop (a pointer phi over a back edge) writes 1 2 3 4 11 12
 #   aggphi        aggphi.ll's struct phi, aggregate call arguments, nested insertvalue into poison, fmax3/fmin3
@@ -57,7 +57,8 @@ check frontend "$(has "$W/phiconst.out" 'phi b1: %[0-9]+, b2: %[0-9]+ \(0xffff\)
    grep -Eq '\)txs .*texture_deref' "$W/slots.out" &&
    grep -Eq '\)txf .*texture_deref' "$W/slots.out" &&
    grep -Eq '\)tex .*texture_deref.*sampler_deref' "$W/slots.out" &&
-   [ "$(grep -c 'texture_deref' "$W/slots.out")" = 3 ] &&
+   [ "$(grep -c 'texture_deref' "$W/slots.out")" = 4 ] &&
+   [ "$(grep -cE '\)txf .*texture_deref' "$W/slots.out")" = 2 ] &&
    [ "$(grep -c 'sampler_deref' "$W/slots.out")" = 1 ]
 check texture_slots "$?" "texture 2 on query, read and sample, sampler 5 only on sample"
 
@@ -79,6 +80,8 @@ check render "$(grep -A4 'pixel at (0, 0) of attachment 0' "$W/fragpos.out" | tr
   "fragPos at (0,0) is 0.5 0.5 0 1"
 check render "$(has "$W/fragpos.out" 'the same function at format 115: fragment stage shared')" \
   "a second pipeline of the same function shares the fragment stage"
+
+check render "$(has "$W/fragpos.out" 'reused unlinked fragment IR')" "repeat pipeline skips AIR translation"
 
 RWA_SOFTWARE=1 "$TEST" --argbufs "$W/argbuf_set.bc" > "$W/argbufs.out" 2>&1
 check argbufs "$(has "$W/argbufs.out" 'encodedLength 40 +alignment 8 +5 members')" "argbuf_set declares 5 members, 40 bytes"

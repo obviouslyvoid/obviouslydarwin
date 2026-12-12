@@ -131,7 +131,18 @@ rwa_unlock(int *guard)
  */
 #define RWA_MAX_TEXTURES 16
 
+/* Unlinked fragment IR and its interface have the same lifetime. Pipelines
+ * keep a reference while live. The device lock protects the list and refs. */
+struct rwa_fragment {
+   struct rwa_fragment *next;
+   unsigned refs;
+   blake3_hash key;
+   nir_shader *nir;
+   struct air_shader_info info;
+};
+
 struct rwa_device {
+   struct rwa_fragment *fragments;
    struct pipe_screen *screen;
    struct pipe_context *pipe;
 
@@ -798,6 +809,11 @@ rwa_device_close(struct rwa_device *device)
    RWA_GUARD();
    if (!device)
       return;
+   while (device->fragments) {
+      struct rwa_fragment *f = device->fragments;
+      device->fragments = f->next;
+      ralloc_free(f);
+   }
    while (device->stages) {   /* a pipeline never destroyed: its stages go with the context */
       struct rwa_stage *s = device->stages;
       device->stages = s->next;
@@ -6062,6 +6078,7 @@ build_vertex_state(const struct air_shader_info *vinfo,
  * own copy and not the driver's.
  */
 struct rwa_render {
+   struct rwa_fragment *fragment;
    struct rwa_device *device;
    void *mem_ctx;
 
@@ -6565,7 +6582,8 @@ stage_release(struct rwa_device *device, mesa_shader_stage stage, void *cso)
 }
 
 static void *
-make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color_format,
+make_stage_cso(struct rwa_device *device, nir_shader *nir, const struct rwa_render *link,
+               const unsigned *color_format,
                unsigned color_count, bool no_depth, unsigned *ubo_extent, uint64_t *finalize_ns,
                uint64_t *driver_ns, unsigned *shared, char *why, size_t why_size)
 {
@@ -6575,6 +6593,10 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color
       say(why, why_size, "out of memory compiling a shader stage");
       return NULL;
    }
+   /* Only the driver clone may be linked. Another vertex function can
+    * assign entirely different slots to the same fragment inputs. */
+   if (link)
+      link_varyings_by_name(clone, &link->finfo, &link->vinfo);
    if (clone->info.stage == MESA_SHADER_FRAGMENT && color_format != NULL)
       retype_integer_outputs(clone, color_format, color_count);
    if (clone->info.stage == MESA_SHADER_FRAGMENT && no_depth)
@@ -7330,6 +7352,56 @@ blend_state_from_metal(const struct rwa_render_shape *shape, struct pipe_screen 
    return true;
 }
 
+/* Hash the resolved constants, including undefined vs defined zero. Names
+ * and defaults are already part of the module. No pointer or padding bytes. */
+static nir_shader *
+fragment_acquire(struct rwa_render *render, const void *data, size_t size,
+                 const char *entry, const struct air_to_nir_options *opts,
+                 uint64_t *translate_ns, const char **error)
+{
+   struct rwa_device *device = render->device;
+   struct mesa_blake3 hash;
+   blake3_hash key;
+   _mesa_blake3_init(&hash);
+   _mesa_blake3_update(&hash, &size, sizeof(size));
+   _mesa_blake3_update(&hash, data, size);
+   if (entry)
+      _mesa_blake3_update(&hash, entry, strlen(entry) + 1);
+   for (unsigned i = 0; i < opts->num_constants; i++) {
+      const struct air_constant_value *v = &opts->constants[i];
+      _mesa_blake3_update(&hash, &v->index, sizeof(v->index));
+      _mesa_blake3_update(&hash, &v->bits, sizeof(v->bits));
+      _mesa_blake3_update(&hash, &v->undefined, sizeof(v->undefined));
+   }
+   _mesa_blake3_final(&hash, key);
+   struct rwa_fragment *f = device->fragments;
+   while (f && memcmp(key, f->key, sizeof(key)))
+      f = f->next;
+   if (!f) {
+      f = rzalloc(NULL, struct rwa_fragment);
+      if (!f) {
+         *error = "out of memory caching a fragment";
+         return NULL;
+      }
+      int64_t start = os_time_get_nano();
+      f->nir = air_to_nir(f, data, size, entry, opts, device->nir_options, &f->info, error);
+      *translate_ns = (uint64_t)(os_time_get_nano() - start);
+      if (!f->nir) {
+         if (*error)
+            *error = ralloc_strdup(render->mem_ctx, *error);
+         ralloc_free(f);
+         return NULL;
+      }
+      memcpy(f->key, key, sizeof(key));
+      f->next = device->fragments;
+      device->fragments = f;
+   }
+   f->refs++;
+   render->fragment = f;
+   render->finfo = f->info;
+   return f->nir;
+}
+
 struct rwa_render *
 rwa_render_create(struct rwa_device *device,
                   const void *vertex_bitcode, size_t vertex_size,
@@ -7507,12 +7579,10 @@ rwa_render_create(struct rwa_device *device,
    apply_function_constants(ffc, num_ffc, shape->fragment_constants,
                             shape->fragment_constant_count);
    const struct air_to_nir_options fopts = { .constants = ffc, .num_constants = num_ffc };
-   const char *error;
-   int64_t t_translate = os_time_get_nano();
-   nir_shader *fs = air_to_nir(render->mem_ctx, fragment_bitcode, fragment_size,
-                               fragment_entry, &fopts, device->nir_options, &render->finfo,
-                               &error);
-   out.fragment_translate_ns = (uint64_t)(os_time_get_nano() - t_translate);
+   const char *error = NULL;
+   int64_t t_translate;
+   nir_shader *fs = fragment_acquire(render, fragment_bitcode, fragment_size, fragment_entry,
+                                     &fopts, &out.fragment_translate_ns, &error);
    if (!fs) {
       say(why, why_size, "%s", error ? error : "the fragment module could not be translated");
       goto fail;
@@ -7654,15 +7724,14 @@ rwa_render_create(struct rwa_device *device,
    /* Compile both stages now. A failure here is a creation failure and says so; the
     * stages are linked later, at the draw.
     */
-   if (!render->generated_vertex)
-      link_varyings_by_name(fs, &render->finfo, &render->vinfo);
-   render->fs_cso = make_stage_cso(device, fs, shape->color_format, shape->color_count,
+   render->fs_cso = make_stage_cso(device, fs, render->generated_vertex ? NULL : render,
+                                   shape->color_format, shape->color_count,
                                    !shape->depth_format, render->fs_ubo_extent,
                                    &out.fragment_finalize_ns, &out.fragment_driver_ns,
                                    &out.fragment_stage_shared, why, why_size);
    if (!render->fs_cso)
       goto fail;
-   render->vs_cso = make_stage_cso(device, vs, NULL, 0, false, render->vs_ubo_extent,
+   render->vs_cso = make_stage_cso(device, vs, NULL, NULL, 0, false, render->vs_ubo_extent,
                                    &out.vertex_finalize_ns, &out.vertex_driver_ns,
                                    &out.vertex_stage_shared, why, why_size);
    /* the generated stage is standalone (not under mem_ctx); the driver has a clone, so
@@ -7898,6 +7967,13 @@ rwa_render_destroy(struct rwa_render *render)
          pipe->delete_sampler_state(pipe, render->vert_own_sampler[i]);
    }
 
+   if (render->fragment && --render->fragment->refs == 0) {
+      struct rwa_fragment **p = &render->device->fragments;
+      while (*p != render->fragment)
+         p = &(*p)->next;
+      *p = render->fragment->next;
+      ralloc_free(render->fragment);
+   }
    ralloc_free(render->mem_ctx);
    free(render);
 }

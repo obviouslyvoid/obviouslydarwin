@@ -695,8 +695,10 @@ fn treble_multi_soc_zones() {
     b.put("/sys/class/power_supply/mtk-gauge/capacity", "70\n");
     b.put("/sys/class/power_supply/mtk-gauge/temp", "325\n");
 
-    // Samsung Sensors::find does not recognize BIG/G3D/virtual-skin or mtk-gauge.
-    assert!(Sensors::find(&b.0).is_none());
+    // Samsung recognizes BIG and G3D, but not the generic skin or gauge.
+    let samsung = Sensors::find(&b.0).unwrap();
+    assert_eq!(samsung.zones.len(), 2);
+    assert_eq!(samsung.read().battery, UNKNOWN);
 
     // TrebleZones::find recognizes all of them and extracts kernel trips + skin zone.
     let tz = TrebleZones::find(&b.0).unwrap();
@@ -787,4 +789,19 @@ fn exynos_sysfs_cluster_and_memory_temperatures() {
     assert_eq!(treble.zones.len(), 4);
     let (raw, _) = treble.read();
     assert_eq!((raw.cpu, raw.ddr, raw.soc, raw.soc_zone.as_str()), (650, 700, 700, "MIF"));
+}
+
+#[test]
+fn s25_fe_live_clusters() {
+    let b = Base::new("s25-fe-zones");
+    b.zone(0, "BIG", 54_000);
+    b.zone(1, "MIDH", 65_000);
+    b.zone(2, "MIDL", 60_000);
+    b.zone(3, "LITTLE", 48_000);
+    b.zone(4, "G3D", 70_000);
+    b.zone(5, "BIG-trip", 115_000);
+    let sensors = Sensors::find(&b.0).unwrap();
+    assert_eq!(sensors.zones.len(), 5);
+    let raw = sensors.read();
+    assert_eq!((raw.cpu, raw.gpu, raw.soc, raw.soc_zone.as_str()), (650, 700, 700, "G3D"));
 }

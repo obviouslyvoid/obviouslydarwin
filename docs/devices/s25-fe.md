@@ -40,6 +40,12 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 - `ram-heap=1` `[F]`, as the A55: the guest's RAM is `/dev/dma_heap/system` dma-bufs, because a udmabuf import into
   `sgpu` blocks and froze the phone (GPU bring-up below).
 - Haptics: the default evdev search, since `sec_vibrator_inputff` is a force-feedback device `[F]`.
+- `boot-args-add=oneios-fault-around=8` enables the existing XNU eight-page window (hosted 0046 and 0050).
+  Pages must already permit the access. The kernel remembers completed windows until a flush.
+  [F] With this off, 2,896,734 of 4,559,016 task traps were faults in 132.4 s of Metal boot.
+  In one 30 s interval, 575,732 of 1,036,852 faults were filled directly from page tables.
+  [I] Mapping eligible neighbours together should reduce repeated host transitions. [U] Boot cost
+  and temperature with this setting on the S25 FE. The row retains the default CPU policy.
 - `ONEIOS_CPU_FAST_FIRST=1` selects fast-first vCPU placement. `[F]`
 - `takeover: false`.
 
@@ -190,9 +196,10 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     RenderBox's gradient-stop search, and the same shape as `path_distance`'s); `air.fmax3`/`fmin3` (and
     `max3`/`min3`/`median3`); `nir_lower_returns` before inlining a callee that returns from several places;
     insertvalue into a member of a poison nested array. `air/tests/aggphi.ll` covers them (`host-test.sh`:
-    10 of 10). QuartzCore: 183 of 249, none worse.
-    - QuartzCore's remaining refusals: `input air.imageblock` (46), `air.get_read_sampler` (16), and a few
-      single ones (`llvm.umax.i32`, `air.get_null_texture_2d`).
+    10 of 10).
+    - [F] With [read sampler support](../gpu.md#shader-compile-cost), 199 of 249 QuartzCore functions
+      translated through the host radeonsi resource pass, up from 183. Remaining refusals are
+      `input air.imageblock` (46), `llvm.umax.i32` (2) and `air.get_null_texture_2d` (2).
   - `[F]` Booted 2026-12-11 with those (runtime `0.1.74-uf1`, add-on rebuilt): every SpringBoard pipeline compiles
     (`uber` in all its variants `ok`); the only refusals left are `cameracaptured`'s `VCPRender` (imageblock) and
     `DeepZoomStandardAssembleResidual` (`air.get_read_sampler`). No GPU fault, reset or refused submission. Still
@@ -323,7 +330,7 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     - `[F]` A 12-minute session with the cache filled (add-on built from commit f182d8bb, started by hand,
       returned by hand at 46.7 °C) never reached the Lock Screen. A boot spinner appeared after about 5 minutes.
       At 6 min 47 s backboardd aborted (SIGABRT) right after CoreAnimation's compute pipeline
-      `compute_average_luma` was refused (`air.get_read_sampler` is not translated) and CoreAnimation logged
+      `compute_average_luma` was refused (that build lacked `air.get_read_sampler`) and CoreAnimation logged
       `Metal failed to build compute pipeline`. SpringBoard restarted with it, and the second backboardd had not
       brought the UI back when the session ended. The same refusal (`lkt_solver_prepare_matrices`, `reciprocal`,
       `DeepZoomStandardAssembleResidual`) appeared in all 16 cameracaptured processes that launchd
@@ -337,6 +344,17 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       `[U]` The share of battery heating
       attributable to each workload and whether fixing the [texture read](../gpu.md#shader-compile-cost)
       alone will stop either crash are unverified.
+    - [F] On 24B156 with the original kernel, 0.1.74-fe1 and the read-sampler plug-in,
+      `DeepZoomStandardAssembleResidual` compiled on the Xclipse 940. Two camera pipelines still
+      require imageblocks (`DeepZoomStandardReduceLowFreqDiffYUV`, `VCPRender`). The render encoder
+      lacks tile dispatch and the compute encoder lacks imageblock storage. The old crash in
+      `CCPortrait` followed private unified-rendering errors. Its exact cause is unconfirmed.
+    - [F] With fragment reuse enabled and optional shader variants disabled, the first accepted swap came
+      at 117 s and first content at 121 s from the thermal bridge opening, against 146 s and 147 s
+      in the preceding 0.1.74-uf1 log. The first swap was black. The session reached the iOS logo.
+      The return was requested at the first battery sample over 42 °C (42.2 °C, 152 s after invoking
+      the switch). xnuhost exited 0 and One UI returned in place. The session ended before the earlier
+      Lock Screen failure point. Initial temperature and charging state differed across runs.
     - `[F]` The 0.1.74-uf1 image's `kernel.kc` digest matches the build record for 24B156
       `53fdcda649a7`. Its XNU input matches the 0.1.74 release manifest. The first kernel listed in
       `runtime.conf` (24A446) is not the one used by this image. The [release pins](../../kernel/release-kernel.txt)
@@ -354,12 +372,17 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   The first cameracaptured abort was at 238 s. At 90 s the host used 816% of 1000% CPU, with 469%
   in system time and 376% attributed to xnuhost (overlapping counters). The peak 30 s battery
   sample was 46.9 °C. `[I]` Repeated camera restarts cannot explain the initial rise.
-- `[F]` The Samsung thermal backend reported zero SoC zones. The SM-S731B exposes `BIG`, `MIDH`,
-  `MIDL`, `LITTLE` and `G3D` with live temperatures. The S26 Exynos change matches `CPUCL0` through
+- `[F]` The 0.1.74-uf1 Samsung thermal backend reported zero SoC zones. The SM-S731B exposes `BIG`, `MIDH`,
+  `MIDL`, `LITTLE` and `G3D` with live temperatures. The S26 Exynos change alone matches `CPUCL0` through
   `CPUCL2` and `MIF` in `Group::of`, missing all five. Case and battery readings worked. At 46.1 °C
   case and 45.8 °C battery the guest received `trapping` by case while the host stayed at CPU step 0.
   The runtime's `cap_for` applies its CPU limit at 50 °C case or battery under the default thresholds.
   SoC readings inform the guest separately. This log does not establish how Android throttled the hardware.
+- [F] The updated Samsung backend found all five CPU/GPU zones on SM-S731B. In the 0.1.74-fe1
+  experiment, the battery rose from 33.3 °C to 42.2 °C. A trial scheduler clamp at 41 °C applied
+  to all eight vCPUs at 41.2 °C. Heating continued. The clamp and threshold override were removed.
+  The 0.1.74-fe2 host binary with fault-around passed host detection and the staging checks.
+  [U] No boot of that binary has been measured.
 - `[F]` With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C,
   against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C
   in 61 s). `[U]` The relative contributions of compilation, kernel work and GPU execution remain unmeasured.

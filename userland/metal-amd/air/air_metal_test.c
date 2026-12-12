@@ -752,6 +752,8 @@ run_draw(const char *path, const char *vfunc, const char *func, const char *colo
       printf("air_metal_test: the same function at format %u: fragment stage %s\n",
              again.color_format[0],
              !second ? "(refused)" : again_info.fragment_stage_shared ? "shared" : "not shared");
+      if (second && !again_info.fragment_translate_ns)
+         printf("air_metal_test: reused unlinked fragment IR\n");
       rwa_render_destroy(second);
    }
 

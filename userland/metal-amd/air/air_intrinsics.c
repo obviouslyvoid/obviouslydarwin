@@ -1683,6 +1683,18 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
    struct air_ptr samp = { 0 };
    bool have_sampler = !strcmp(t.op, "sample") || !strcmp(t.op, "gather") ||
                        !strcmp(t.op, "lod");
+   /* iOS 27 also emits (texture, read sampler, xy, offset, level, flags).
+    * The older form goes straight from the texture to the coordinates. */
+   bool read_sampler = !strcmp(t.op, "read") && in->num_operands > arg &&
+                       in->operands[arg]->type->kind == AIR_TYPE_POINTER;
+   if (read_sampler) {
+      if (strcmp(n->part[0], "read_texture_2d") || in->num_operands != 7)
+         return air_error(c, "intrinsic: unsupported read sampler signature for air.%s", n->part[0]);
+      if (!tex_handle(c, in, arg++, AIR_PTR_SAMPLER, &samp))
+         return false;
+      if (samp.binding != UINT32_MAX)
+         return air_error(c, "intrinsic: expected air.get_read_sampler for texture read");
+   }
    if (have_sampler) {
       if (!tex_handle(c, in, arg, AIR_PTR_SAMPLER, &samp))
          return false;
@@ -1770,6 +1782,16 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
    nir_def *coord = tex_coord_and_layer(c, in, &t, n, &arg, ncoord);
    if (!coord)
       return false;
+
+   if (read_sampler) {
+      nir_def *offset = air_get_ssa(c, in->operands[arg++]);
+      if (!offset)
+         return false;
+      if (offset->num_components != 2 || coord->num_components != 2)
+         return air_error(c, "intrinsic: expected 2D read coordinate and offset");
+      if (!all_zero(offset))
+         coord = nir_iadd(&c->b, coord, nir_i2i32(&c->b, offset));
+   }
 
    if (!strcmp(t.op, "read") && tex.is_image) {
       uint64_t extra;
@@ -2020,6 +2042,17 @@ air_translate_call(struct air_ctx *c, const struct air_inst *in, const char *nam
    struct air_name n;
    if (!split_name(name, &n))
       return air_error(c, "intrinsic: %s (a name this cannot take apart)", name);
+
+   /* A read sampler is a token for an integer fetch, never an API sampler
+    * slot. Keep it outside the descriptor range so a sample cannot use it. */
+   if (!strcmp(name, "air.get_read_sampler")) {
+      if (in->num_operands != 1 || in->base.type->kind != AIR_TYPE_POINTER ||
+          in->base.type->addrspace != 2)
+         return air_error(c, "intrinsic: invalid air.get_read_sampler signature");
+      struct air_ptr token = { .class = AIR_PTR_SAMPLER, .binding = UINT32_MAX };
+      air_set(c, &in->base, air_val_ptr(c, token));
+      return true;
+   }
 
    if (!strcmp(n.part[0], "is_function_constant_defined"))
       return fc_defined_op(c, in);

@@ -28,6 +28,8 @@ topology = "exynos-10core"
 [memory]
 # [F] MemTotal 7377324 kB
 ram = "auto"
+# [F] Hosted XNU 0046/0050 can map neighbouring resident pages. [U] Net benefit on SM-S731B.
+fault_around_pages = 8
 
 [gpu]
 # [F] no /dev/kgsl-3d0; sgpu render nodes renderD128 / renderD129, /dev/udmabuf, /dev/dma_heap/system.
