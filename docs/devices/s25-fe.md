@@ -393,9 +393,33 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   The battery still read 43.1 °C after returning to One UI. The staged Metal add-on includes read
   samplers and unlinked fragment reuse. The later linked fragment lookup and unsigned maximum
   have only run on the host.
-  [U] No boot of the fe2 binary has been measured. The Metal Lock Screen and sustained temperature
-  remain unverified. The first content timestamp measures the logo, not a usable interface.
+  `[F]` Booted 2026-12-12 17:14 with fe2 and the add-on of commit `e98c62db` (linked functions,
+  compute imageblocks, image derefs, level slots; IOSurfaces still copied, see below): no pipeline refused for
+  translation, no GPU fault, reset or fence timeout, about 30 frames in 10 s at the end, and the Lock Screen began to
+  draw (status bar with the charging battery, then the clock) before the screen went black. The test guard returned the
+  session at a 47.4 °C cell, 504 s after xnuhost started (SoC 88 °C two minutes in, case 46.4 °C at the end). adb
+  stops answering about 60 s into a session (One UI stops), so a test needs a guard that runs on the phone.
 - `[F]` With the disk cache filled the battery rose as fast in the first 132 s (32.0 to 40.1 °C,
   against 32.1 to 40.2 °C while filling it) and more slowly after it (1.6 °C in 51 s against 2.7 °C
-  in 61 s). `[U]` The relative contributions of compilation, kernel work and GPU execution remain unmeasured.
+  in 61 s).
+- `[F]` Where the CPU goes (the 17:14 boot, `xnuhost.log` `perf:` and the guest's `oneios-top`, `oneios-mem`,
+  `tasks: trim` lines): heat and boot time come from the hosted memory path, not from the GPU.
+  - Page faults: 567,305 task faults in the first 30 s (about 19,000 a second, mean 57 µs, p99 1.6 ms, max 207 ms),
+    and about 10,000 a second for the rest of the session. The sampled processes spent 123 s of CPU in `vm_fault`
+    (637,747 faults; UserEventAgent alone 6,752 faults in 2.3 s) against 404,724 cheap fills. Each fault or syscall is
+    two hand-offs between an iOS thread and its vCPU (680,435 futex sleeps in 30 s), and vCPUs waited 15 to 22 % of
+    their time for a host CPU. iOS's kernel_task used 40 to 74 % of a core throughout.
+  - Memory: `ram=auto` gave iOS 2048 MiB (what fits beside a 1792 MiB headroom and 850 MiB for 400 tasks). Free memory
+    fell to 15 MiB about 2.5 minutes in and the compressor then held about 400 MiB of pages, so iOS kept reclaiming,
+    compressing and faulting pages back; the host's lowest MemAvailable in the same session was still 1942 MiB.
+    `[U]` `ram=3072M` (session config) is the next measurement; it was staged and withdrawn untested.
+  - The task trim: 20 to 35 s of CPU a minute unmapping idle tasks during boot (up to 3.4 s for one task) to give back
+    20 to 67 MiB of page tables, then refaults when those tasks wake. `task-trim=0` is no answer on this phone: each
+    16 KiB guest page is its own host mapping (`docs/booter.md` 2.6), about 2 to 4 MiB of host page tables and VMAs a
+    task. `[I]` The structural fix is mapping guest memory into a task in larger runs (contiguous guest pages, or a
+    task's RAM window mapped once), which removes most fills and makes a trim one cheap unmap; it needs the hosted
+    kernel's `task_map` and xnuhost's task processes.
+  - Surfaces: every IOSurface texture was still a CPU copy in that boot (`wired IOSurface 0`), because the buffer
+    handoff was refused (456 `no dma-bufs on Darwin`). Fixed since (in-process handoff, [gpu.md](../gpu.md#textures-over-buffers-and-the-framebuffer-format)),
+    staged, `[U]` not booted.
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
