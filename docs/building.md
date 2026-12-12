@@ -1672,6 +1672,7 @@ IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --buil
 ```
 
 For a host check of the AIR texture bindings, run `userland/metal-amd/air/host-test.sh`.
+Repeat runs check the applied Mesa patches together because later patches modify earlier hunks.
 With a rebuilt host tree, use `AIR_HOST_BUILD="$PWD/out/metal-amd/host-build"` to skip setup.
 Its `src/compiler/air/air2nir --radeonsi FILE [FUNCTION]` prints the NIR with the same texture
 dereferences as the hardware path. This checks the driver input without submitting GPU work.

@@ -8,7 +8,8 @@
 #        -Doneios-air-screen (radeonsi when MESA_SRC defines oneios_radeonsi_screen_create, else none), builds
 #        MESA_BUILD/src/gallium/targets/air-metal/libOneiOSRadeonAir.dylib (.so for a Linux build)
 #   userland/metal-amd/air/build.sh host                   the host test's Mesa: external/mesa-droidvm at its pin +
-#        patches/mesa/*.patch (0001-0006 then 5xxx), softpipe only, in out/metal-amd/host-build (air_metal_test, air2nir; host-test.sh runs them)
+#        patches/mesa/*.patch (0001-0008 then 5xxx), softpipe only, in out/metal-amd/host-build (air_metal_test, air2nir; host-test.sh runs them)
+#        A repeat build checks the complete patch series in reverse before applying any individual patch.
 #   userland/metal-amd/air/build.sh mesa-ios               the same Mesa cross-built for arm64-apple-ios16.5, softpipe only
 #        (no GPU screen), in out/metal-amd/mesa-ios: a library to build the bundle with before the guest Mesa stage's
 #        radeonsi Mesa exists (its device open then fails with a sentence)
@@ -40,7 +41,15 @@ into_mesa() { # SRC [all]: the 5xxx patches (the guest Mesa stage applied 0001-4
   [ -f "$src/meson.options" ] || { echo "metal-amd: $src is no Mesa tree" >&2; exit 1; }
   mkdir -p "$src/src/compiler/air"
   cp "$HERE"/*.c "$HERE"/*.h "$HERE/meson.build" "$src/src/compiler/air/"
-  for p in $(ls "$AMD"/patches/mesa/$which*.patch | LC_ALL=C sort); do   # 5002 sits on 0001 and 0005
+  # Later patches edit earlier hunks (5002 over 0001/0005, 0008 over 0007).
+  # Git reverses a single patch stream in dependency order. Check the full
+  # stack before handling a fresh tree or a guest tree with only base patches.
+  local LC_ALL=C
+  local patches=("$AMD"/patches/mesa/"$which"*.patch)
+  if cat "${patches[@]}" | git -C "$src" apply --reverse --check - 2>/dev/null; then
+    return
+  fi
+  for p in "${patches[@]}"; do
     if git -C "$src" apply --reverse --check "$p" 2>/dev/null; then
       continue
     fi
