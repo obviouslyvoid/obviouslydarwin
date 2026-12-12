@@ -1684,6 +1684,17 @@ IOS_TBD="$PWD/out/ios27-24B156-tbd" JOBS=8 oneios-tool build guest radeon --buil
 ```
 
 Run `userland/metal-amd/host-test.sh` on Linux for the S25 FE and A56 screen tests.
+It needs the Linux libdrm with libdrm_amdgpu (2.4.133 or newer). On a host without its development package, build the
+copy the iOS build fetched into `out/` and point the test at it:
+
+```sh
+meson setup out/libdrm-linux/build out/metal-amd-24B156/libdrm-2.4.133 --prefix=$PWD/out/libdrm-linux/install --libdir=lib \
+  -Damdgpu=enabled -Dradeon=disabled -Dintel=disabled -Dnouveau=disabled -Dvmwgfx=disabled -Dtests=false
+ninja -C out/libdrm-linux/build install
+PKG_CONFIG_PATH=$PWD/out/libdrm-linux/install/lib/pkgconfig LD_LIBRARY_PATH=$PWD/out/libdrm-linux/install/lib \
+  userland/metal-amd/host-test.sh
+```
+
 The S25 FE check compiles a filtered graphics blit with ACO, checks the register offsets and
 submits to a fake IOKit host. Its fence does not establish that the GPU rendered pixels.
 

@@ -62,13 +62,18 @@ dereference as a bindless handle, which index-only AIR instructions lack.
   (`resource_from_user_memory`, the winsys's `buffer_from_ptr`) and lays the texture over it as above. Under the
   winsys, Mesa patch `0010-amdgpu-darwin-user-memory.patch` sends a GEM_NEW with Darwin's `CREATE_BLOB_USER`
   (`vdrm_darwin_bo_create_user`): the guest kernel wires the pages and the host renderer imports them like any
-  other BO's pages (`gpu3d_amdgpu.rs`, `BLOB_HOST3D_GUEST`). A two-plane surface, rows that are not a multiple
+  other BO's pages (`gpu3d_amdgpu.rs`, `BLOB_HOST3D_GUEST`). The buffer reaches the texture as every texture over a
+  buffer does, by a handle export and import inside the process; Darwin has no dma-bufs, so the same patch gives
+  `vdrm_darwin.c` an in-process name for a GEM handle (`DARWIN_SELF_FD | handle`, refused from any other process).
+  `[F]` Without it every such import failed on the S25 FE (boot of 2026-12-12 17:14: 456 `no dma-bufs on Darwin`
+  lines, every surface served as a copy, `wired IOSurface 0`), and no texture over a Metal buffer had been laid in
+  place either. A two-plane surface, rows that are not a multiple
   of 256 bytes, or a refusal from the kernel or the host fall back to the copy (filled from the surface when its
   seed moves, written back after the command buffer), with the reason in the plug-in's log (`SURF ... is not
   drawn in place: ...`). `[F]` Before this, every surface was a copy: on the S25 FE a 720x1560 BGRA swap surface
   cost 174 ms of upload alone (`PERF ... 1 surface copies, 4485 KB in 174.2 ms`), and backboardd's swap surfaces
-  already have 3072-byte rows. Host-tested only (`host-test.sh`, the library compiles; softpipe imports nothing).
-  `[U]` Not booted.
+  already have 3072-byte rows. Host-tested: `userland/metal-amd/host-test.sh` (`vdrm`: the user-memory BO's
+  `CREATE_BLOB_USER` and its in-process export and import). `[U]` Not booted with the handoff.
 - `[F]` Texture usage bits 0x4000 and 0x10000 are Metal's private `NoConcurrentAccess` and `BlockWritesOnly`
   hints (`MTLTextureUsageString`, 24B156). The AIR library accepts them. Booted on the S25 FE.
 - In backboardd, the plug-in holds QuartzCore's EDR headroom, FP16 threshold, EDR mirroring and IsVirtualDevice

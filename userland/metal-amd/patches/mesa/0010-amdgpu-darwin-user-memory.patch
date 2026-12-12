@@ -119,3 +119,50 @@ diff --git a/src/amd/common/virtio/amdgpu_virtio_bo.c b/src/amd/common/virtio/am
  int amdvgpu_bo_va_op_raw(amdvgpu_device_handle dev,
                           uint32_t res_id,
                           uint64_t offset,
+diff --git a/src/virtio/vdrm/vdrm_darwin.c b/src/virtio/vdrm/vdrm_darwin.c
+--- a/src/virtio/vdrm/vdrm_darwin.c
++++ b/src/virtio/vdrm/vdrm_darwin.c
+@@ -319,12 +319,29 @@ darwin_wait_fence(struct vdrm_device *vdev, uintptr_t fence)
+       dw_say(true, "vdrm-darwin: WAIT_FENCE ring 0 fence %llu failed: %d", (unsigned long long)fence, ret);
+ }
+ 
++/* OneiOS: Darwin has no dma-bufs, but a BO handed from one Gallium resource to another inside this
++ * process (a texture laid over a Metal buffer, or over an IOSurface's pages) needs only a name for the
++ * same GEM handle. The "fd" bo_export_dmabuf gives is DARWIN_SELF_FD | handle, and this process's import
++ * turns it back into the handle, which the amdgpu backend then finds among its own BOs. It is no file:
++ * nothing closes it, and another process cannot import it. */
++#define DARWIN_SELF_FD 0x40000000u
++
++static bool
++dw_knows(struct darwin_device *dw, uint32_t handle)
++{
++   pthread_mutex_lock(&dw->lock);
++   const bool known = _mesa_hash_table_u64_search(dw->bos, handle) != NULL;
++   pthread_mutex_unlock(&dw->lock);
++   return known;
++}
++
+ static uint32_t
+ darwin_dmabuf_to_handle(struct vdrm_device *vdev, int fd)
+ {
+-   (void)vdev;
+-   (void)fd;
+-   dw_say(true, "vdrm-darwin: no dma-bufs on Darwin (import of fd %d refused)", fd);
++   const uint32_t handle = (uint32_t)fd & ~DARWIN_SELF_FD;
++   if (fd > 0 && ((uint32_t)fd & DARWIN_SELF_FD) && handle && dw_knows(to_darwin_device(vdev), handle))
++      return handle;
++   dw_say(true, "vdrm-darwin: no dma-bufs on Darwin (import of fd %d refused: not a BO of this process)", fd);
+    return 0;
+ }
+ 
+@@ -492,7 +509,9 @@ darwin_bo_map(struct vdrm_device *vdev, uint32_t handle, size_t size, void *plac
+ static int
+ darwin_bo_export_dmabuf(struct vdrm_device *vdev, uint32_t handle)
+ {
+-   (void)vdev;
++   /* an in-process name for the handle (DARWIN_SELF_FD, above) */
++   if (handle && handle < DARWIN_SELF_FD && dw_knows(to_darwin_device(vdev), handle))
++      return (int)(DARWIN_SELF_FD | handle);
+    dw_say(true, "vdrm-darwin: no dma-bufs on Darwin (export of handle %u refused)", handle);
+    return -ENOTSUP;
+ }

@@ -590,6 +590,28 @@ main(void)
    check(vdrm_darwin_bo_create_user(dev->vdev, (uint8_t *)pages + 1, 16384, 0, 1, NULL) == 0,
          "CREATE_BLOB_USER refuses an unaligned address");
    vdrm_bo_close(dev->vdev, uh);
+
+   /* The amdgpu backend's BO over the caller's pages (patch 0010: what an IOSurface drawn in place is), and the
+    * in-process handoff a texture over a buffer goes through: export, import, the same BO. */
+   amdvgpu_bo_handle ubo = NULL;
+   r = amdvgpu_bo_create_from_user_mem(dev, pages, 16384, &ubo);
+   ur = last_op(DROIDVM_VIRTGPU_CREATE_BLOB_USER);
+   ub = ur ? (const void *)ur->in : NULL;
+   check(r == 0 && ubo && ub && ub->address == (uintptr_t)pages && ub->size == 16384 &&
+         k.last_gem_new_heap == AMDGPU_GEM_DOMAIN_GTT,
+         "a user-memory BO is CREATE_BLOB_USER over the pages with a GTT GEM_NEW (%d)", r);
+   check(amdvgpu_bo_create_from_user_mem(dev, (uint8_t *)pages + 1, 16384, &ubo) != 0,
+         "and refuses memory that is not whole pages");
+   uint32_t token = 0;
+   amdvgpu_bo_export(dev, ubo, amdgpu_bo_handle_type_dma_buf_fd, &token);
+   struct amdvgpu_bo_import_result imported = {0};
+   r = amdvgpu_bo_import(dev, amdgpu_bo_handle_type_dma_buf_fd, token, &imported);
+   check(r == 0 && imported.buf_handle == ubo && imported.alloc_size == 16384,
+         "its in-process export imports back as the same BO (token 0x%x, %d)", token, r);
+   check(amdvgpu_bo_import(dev, amdgpu_bo_handle_type_dma_buf_fd, 7, &imported) != 0,
+         "and a real descriptor is still refused (no dma-bufs on Darwin)");
+   amdvgpu_bo_free(dev, ubo);   /* the import's reference */
+   amdvgpu_bo_free(dev, ubo);
    free(pages);
 
    /* Close. */
