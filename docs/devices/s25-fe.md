@@ -318,7 +318,7 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       330 s boot SpringBoard made its first Metal call about a minute after backboardd's first frame, and the
       wallpaper renderer (`MercuryPosterExtension`) 13 s after that, so the Lock Screen had not been drawn when
       the session ended. Sharing driver stages between pipelines cut the first frame from 228 s to 218 s, and radeonsi's disk
-      cache, filled by an earlier boot, to 142 s (boots started at 32 °C; that wait fell from 80.7 s to 30.3 s).
+      cache, filled by an earlier boot, to 142 s (boots started at 32 °C; that wait fell from 80.7 s to 30.3 s; the rest is not a cache miss, [Shader compile cost](../gpu.md#shader-compile-cost)).
       Boots started at 38 °C reached 46.5 °C in about 190 s, before the first frame.
     - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
       device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`

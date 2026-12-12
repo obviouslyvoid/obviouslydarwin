@@ -104,8 +104,23 @@ Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
 - `[F]` The next boot (both started at 32 °C, same add-on) loaded them: backboardd's first command buffer waited
   30.3 s instead of 80.7 s, and the first frame came at 142 s instead of 194 s. radeonsi caches only a shader's
   main part (`si_init_shader_selector_async`); monolithic and optimised variants built at a draw are not stored.
-  `[U]` What the remaining 30 s at the first `A3Xghfc` draw compile: no Mesa log reaches the guest log yet, so
-  `AMD_DEBUG=cache_stats` cannot show it.
+- `[F]` The remaining 30 s at the first `A3Xghfc` draw is not a cache miss. After both boots the folder holds
+  exactly two large entries (copied out with `apfs-copy` and inflated: 182,808 and 181,500 bytes, different
+  contents); a miss in the second boot would have added a third. In radeonsi's draw path
+  (`si_shader_select_with_key`, Mesa pin) a hit leaves only these waits: the selector's initial job
+  (`sel->ready`, on the high-priority queue `sh`), a variant whose key has `mono` bits (compiled at once; for a 2D
+  single-sample target only `interpolateAt*` sets them), and the small prolog and epilog parts. Optimised
+  variants (`opt` bits, such as `prefer_mono` when the shader writes a colour output with no enabled attachment,
+  or a Z or sample-mask output it must drop) go to the low-priority queue `sh_opt`. The draw uses the plain
+  variant meanwhile. They are never stored, so every boot compiles them again. Neither queue is created with
+  minimum priority in this Mesa.
+- `[I]` The likeliest cause is those optimised variants of the general shaders, one per epilog key. They compete
+  for the processors with the draw's thread and the `sh` queue, which would also explain part of the heat.
+  `[U]` Until measured. The check: one cached boot with `AMD_DEBUG=nooptvariant` (a test build of the plug-in
+  that sets it next to `MESA_SHADER_CACHE_DIR`), comparing the first `A3Xghfc` draw and the temperature with
+  this boot's. Mesa's log does reach the guest: each Metal process's `stderr` file holds its `MESA: info: ...`
+  lines (backboardd's is in `/var/mobile/tmp/com.apple.backboardd/`), read with `apfs-copy` after the return.
+  `AMD_DEBUG=cache_stats` prints only when the screen is destroyed, which backboardd never does.
 
 ## Inherited Qualcomm renderer reference
 
