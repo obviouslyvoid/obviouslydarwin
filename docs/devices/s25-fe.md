@@ -111,10 +111,10 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
   identify the shader encoding). No GPU fault or reset. Two compute pipelines are refused (`DeepZoomStandardTile`,
   `VCPRender`). The lock screen shows as in 2D.
 - `[F]` Metal boot, compositor on Metal (the same plus `boot-args-add=oneios-gpu-amd-cpu=`): backboardd,
-  SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers), and the boot stops at
-  step 10 (backboardd) with no first frame on the panel. With runtime `0.1.74-uf1` and the 2026-12-12
-  plug-in before patch 0009, the first textured composition reaches the GPU and the graphics queue times out.
-  With patch 0009 the display still waits at step 10. Build the
+  SpringBoard, chronod and the posters open Metal devices (backboardd 36 MiB of GPU buffers). With runtime
+  `0.1.74-uf1`, patch 0009 and the plug-in of commit `981f8e6` or later, backboardd's first Metal-composited frame
+  reaches the panel about 4 minutes after the switch (the last result below). Earlier builds stopped at step 10, for
+  the reasons recorded below in order. Build the
   combined add-on with `oneios-tool ios addon OUT --merge <runtime kernel/gpuaddon> --metal OneiOSRadeonMetal.bundle`.
   The following results distinguish earlier failures from the current blocker.
   - Fixed: SpringBoard aborted on every launch in `+[MTLLoader sliceIDForDevice:legacyDriverVersion:airntDriverVersion:]`
@@ -297,11 +297,21 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     plug-in's crash line, symbolized with the unstripped `libOneiOSRadeonAir.dylib`, is `abort` from ACO's
     `visit_intrinsic` (`aco_select_nir_intrinsics.cpp`, `isel_err(..., "Unimplemented intrinsic instr")`) in
     `aco_compile_shader`. The pipeline it was compiling is `TimgA3Xhf_Isrc` with `fc_framebuffer_fetch=1`.
-    ACO's message goes to stderr, which is `/dev/null` for backboardd, so which intrinsic it was is `[U]`.
+    ACO's message goes to stderr, which is `/dev/null` for backboardd, so the intrinsic was not logged.
     - Of the intrinsics the AIR frontend emits, `load_point_coord` is the one that nothing in radeonsi,
       amd/common or ACO handles. radeonsi takes the point coordinate as the input `VARYING_SLOT_PNTC`
       (`PT_SPRITE_TEX`, no `fs_point_is_sysval`), so `finalize_for_gallium` now lowers it to that varying
-      as it does `[[position]]`. Whether it was this crash's intrinsic is `[U]`.
+      as it does `[[position]]`. `[F]` Booted 2026-12-12 (24B156, runtime `0.1.74-uf1`, about 5 minutes):
+      backboardd compiled 49 pipelines and did not crash. It swapped `BGRA` 720x1560 frames (`oneios-display:
+      the compositor swaps format 'BGRA' ...: taken`), xnuhost logged `guest ready: first frame with content`
+      about 4 minutes after the switch, and the display helper posted that frame to the panel (`first frame
+      posted (720x1560 ... BGRA_8888 ...; held 228.6 s for session/ready)`). This is the first Metal-composited
+      guest frame on this phone. backboardd still committed few command buffers (0 to 3 every 5 s), each
+      swap surface use costing a 4.5 MB CPU copy of about 280 ms, and the battery passed 48 °C, so the session
+      was returned after the frame. `cameracaptured` aborted in Apple's portrait renderer (`CCPortrait`
+      `rootTexture` -> `err`) `[I]` because its compute pipelines are refused.
+      `[I]` ACO's unimplemented intrinsic was `load_point_coord`: both BGRA boots without the lowering lost
+      backboardd at about 160 s, and this one did not. No stderr file was needed to confirm it.
     - The plug-in now replaces the C library's `stderr` in each Metal process whose fd 2 is a character
       device with an unbuffered file, `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr`
       (backboardd's is `/var/mobile/tmp/com.apple.backboardd/`), removed at a normal exit when empty.
@@ -310,5 +320,5 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 
 ## Open questions
 
-- `[U]` Which intrinsic ACO cannot select in backboardd's BGRA shaders, and whether the first Metal frame reaches the panel once backboardd survives (GPU bring-up above).
+- `[U]` Why backboardd on Metal commits so few command buffers (0 to 3 every 5 s) and how much of a frame is the per-use CPU copy of the swap surface (radeonsi's `texture_subdata` through a staging buffer over virtio). `[U]` Whether the phone's heat in Metal sessions (48 °C within 5 minutes) comes from the GPU or from the host CPU, which runs at about 800% of 1000.
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.

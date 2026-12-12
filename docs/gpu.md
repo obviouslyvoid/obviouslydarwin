@@ -14,9 +14,9 @@ for AMDGPU submission probes on this phone.
 
 On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
 visible. With the Metal compositor, backboardd and SpringBoard drew for 270 s without a GPU timeout.
-No guest frame reached the panel. backboardd first swapped half-float `RGhA` frames, which the guest narrows into
-the boot framebuffer that xnuhost does not count toward `session/ready`. With 8-bit `BGRA` asked for, ACO aborts
-while compiling backboardd's shaders before its first frame. See the
+With the plug-in asking CoreAnimation for 8-bit `BGRA` and `[[point_coord]]` lowered for radeonsi, backboardd's
+first Metal-composited frame reached the panel about 4 minutes after the switch. Frames are still slow and the
+phone heats up. See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
 The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
@@ -64,7 +64,8 @@ dereference as a bindless handle, which index-only AIR instructions lack.
   `userland/metal/hooks/<target>.json` and are checked against QuartzCore's code before any write. `[F]` On the
   S25 FE backboardd then renders into 8-bit surfaces, and its BGRA shader variants crash ACO (see the device page).
 - `[F]` radeonsi has no `fs_point_is_sysval`: a fragment shader's `[[point_coord]]` is lowered to the input
-  `VARYING_SLOT_PNTC` in `finalize_for_gallium`. A bare `load_point_coord` reaches ACO, which aborts. `[U]` Not booted.
+  `VARYING_SLOT_PNTC` in `finalize_for_gallium`. A bare `load_point_coord` reaches ACO, which aborts. Booted: with
+  it backboardd survived its BGRA shaders and its first frame reached the S25 FE's panel.
 - Mesa's stderr in a Metal process goes to `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr` when
   fd 2 is a character device. Only the C library's `stderr` FILE is replaced: fd 2 is guarded in backboardd.
 
