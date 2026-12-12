@@ -37,8 +37,12 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 - `gpu=2d` `[F]`: the release uses CPU composition. See [GPU bring-up](#gpu-bring-up) for the experimental Metal results.
 - `width=720`, `height=1560`, `scale=2`, and `hz=60` set the guest mode. The host scales it to the 1080×2340 panel. `panel-fallback=1080x2340@120` applies when mode discovery fails. `[F]`
 - `return-graceful-ms=4000`, `astc=0`: as the other 2D rows.
-- `ram-heap=1` `[F]`, as the A55: the guest's RAM is `/dev/dma_heap/system` dma-bufs, because a udmabuf import into
-  `sgpu` blocks and froze the phone (GPU bring-up below).
+- `gpu-userptr=1` `[F]`: the guest's RAM is a memfd, and in a 3D session the amdgpu renderer makes each blob one
+  userptr BO over a window of the blob's own pages ([gpu.md](../gpu.md#galaxy-s25-fe-xclipse-940)). Neither a udmabuf (an import
+  into `sgpu` blocked and froze the phone) nor dma-heap RAM (`ram-heap=1`, the row from 2026-12-10 to 2026-12-12; see
+  [Heat and boot time](#heat-and-boot-time)).
+- `ram-split=1`: the memfd RAM is one memfd per 4 MiB chunk, so the tasks' maps do not all queue on one file's
+  mapping lock ([Heat and boot time](#heat-and-boot-time)).
 - Haptics: the default evdev search, since `sec_vibrator_inputff` is a force-feedback device `[F]`.
 - `boot-args-add=oneios-fault-around=8` enables the existing XNU eight-page window (hosted 0046 and 0050).
   Pages must already permit the access. The kernel remembers completed windows until a flush.
@@ -373,6 +377,35 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
       A first version called `dup2` onto fd 2: fd 2 is guarded in backboardd, which was killed at once
       (exit reason namespace 25) about every 10 s until the session ended. Do not touch fd 2.
 
+## Heat and boot time
+
+How the guest's RAM reaches the GPU decides most of the host's CPU time in a Metal session, and so the heat. Test
+runs use an on-phone guard (`/data/local/tmp/oneios-guard.sh`, not in the repository): it returns the session at a
+47.0 °C battery cell or after 540 s and takes a 20 s system-wide `simpleperf` profile 90 s in. The phone is on its
+charger, and every run starts at a battery of 34 to 36 °C.
+
+- `[F]` dma-heap RAM (`ram-heap=1`, the row until 2026-12-12): every iOS task maps guest pages into its own process,
+  and each `mmap`/`munmap` of a dma-buf goes through Samsung's `samsung_heap_mmap` and `dmabuf_trace_track_buffer`
+  under one global mutex. The profiles showed that path and its lock spinning as the top host cost (about 5 host
+  cores busy at boot). Sessions reached 47 °C in 500 s or less (the 17:14 boot: 47.4 °C at 504 s).
+- `[F]` `ram=3072M` (session config, 2026-12-12): the host swapped (up to 37 MB/s) and the screen stayed black. Do not
+  give iOS more than `ram=auto`'s size on this phone.
+- `[F]` One memfd with userptr BOs (runtime 0.1.74-fe3): the dma-buf path is gone. The battery went from 34.5 to
+  46.4 °C over the full 540 s (41.8 °C at 122 s, 44.9 °C at 304 s), and the guard never fired. Top of the profile:
+  `finish_task_switch` 5.4 %, `vma_interval_tree_insert` 4.3 %, `rwsem_spin_on_owner` 2.7 %, `task_defex_enforce`
+  (Samsung DEFEX, on every syscall) 2.6 %. The last three come from every task mapping pages of the same file, under
+  one `i_mmap_rwsem` and into one interval tree. The screen stayed black: every user-fenced submission was refused
+  (the fence page lookup assumed chunk files), so the GPU did almost no work in this run.
+- `[F]` `ram-split=1` and the user fence through the RAM files (0.1.74-fe5): no submission refused. The battery went
+  from 35.8 to 45.1 °C over 543 s (peak 45.3 °C). `rwsem_spin_on_owner` fell below 1.5 % and
+  `vma_interval_tree_insert` to 3.5 %. The screen stayed black: with one userptr BO per 4 MiB chunk per context, each
+  GPU process pinned most of the RAM, and from the fourth one on `GEM_USERPTR` failed with `ENOMEM`
+  ([gpu.md](../gpu.md#galaxy-s25-fe-xclipse-940)).
+- `[U]` Per-blob userptr windows (0.1.74-fe6): built and host-tested, not booted. Whether the GPU's real work keeps the
+  curve under 47 °C is the measurement that is still missing.
+- `[I]` What is left: context switches from the trap hand-offs (`finish_task_switch`, each fault or syscall is two
+  hand-offs between an iOS thread and its vCPU) and Samsung's DEFEX check on every syscall, which xnuhost cannot
+  change. `oneios-fault-around=8` doubles the host maps per fault but halves the faults; its net effect is unmeasured.
 ## Open questions
 
 - `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). In those boots every IOSurface was served as a copy, so each frame drawn into the swap surface was uploaded (about 170 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU took turns. Single-plane surfaces with 256-byte rows are now drawn in place over their own pages ([Textures over buffers](../gpu.md#textures-over-buffers-and-the-framebuffer-format)); `[U]` not booted, so the effect on heat and frame time is unmeasured.
@@ -411,8 +444,7 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     their time for a host CPU. iOS's kernel_task used 40 to 74 % of a core throughout.
   - Memory: `ram=auto` gave iOS 2048 MiB (what fits beside a 1792 MiB headroom and 850 MiB for 400 tasks). Free memory
     fell to 15 MiB about 2.5 minutes in and the compressor then held about 400 MiB of pages, so iOS kept reclaiming,
-    compressing and faulting pages back; the host's lowest MemAvailable in the same session was still 1942 MiB.
-    `[U]` `ram=3072M` (session config) is the next measurement; it was staged and withdrawn untested.
+    compressing and faulting pages back; the host's lowest MemAvailable in the same session was still 1942 MiB. `ram=3072M` failed (see [Heat and boot time](#heat-and-boot-time)).
   - The task trim: 20 to 35 s of CPU a minute unmapping idle tasks during boot (up to 3.4 s for one task) to give back
     20 to 67 MiB of page tables, then refaults when those tasks wake. `task-trim=0` is no answer on this phone: each
     16 KiB guest page is its own host mapping (`docs/booter.md` 2.6), about 2 to 4 MiB of host page tables and VMAs a

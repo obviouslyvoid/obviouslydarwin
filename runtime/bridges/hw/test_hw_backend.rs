@@ -91,6 +91,8 @@ fn host_device() {
                     | "ram-task-cost"
                     | "ram-session-reserve"
                     | "ram-heap"
+                    | "gpu-userptr"
+                    | "ram-split"
                     | "sensors-hz"
                     | "memory-class"
                     | "brightness-hold-off"

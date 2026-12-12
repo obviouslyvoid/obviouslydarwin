@@ -195,7 +195,8 @@ mod calls {
         // the RAM is held fixed for the session (ramfix.rs).
         let (i, m) = (info(), mem::state());
         discard::ram_discard_host(
-            i.features & XH_FEATURE_RAM_FIXED != 0,
+            // several RAM files (ram-heap, ram-split): no hole can be punched at one file's guest offset
+            i.features & XH_FEATURE_RAM_FIXED != 0 || m.chunks != 0,
             m.fd,
             m.fd_phys,
             i.ram_phys,

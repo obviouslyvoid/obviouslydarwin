@@ -75,12 +75,12 @@ impl Rig {
     }
 
     fn open(stand: Arc<Stand>, heap: bool) -> Rig {
-        Self::open_chunks(stand, heap, 0, 1)
+        Self::open_chunks(stand, if heap { RamImport::Heap } else { RamImport::Udmabuf }, 0, 1)
     }
 
     /// A rig whose RAM is `chunks` dma-bufs of `1 << shift` bytes (the stand-in imports its memfd as any of them; a test
     /// for the chunk boundary). `shift` 0: the one file.
-    fn open_chunks(stand: Arc<Stand>, heap: bool, shift: u32, chunks: usize) -> Rig {
+    fn open_chunks(stand: Arc<Stand>, import: RamImport, shift: u32, chunks: usize) -> Rig {
         let fd = xh_core::fd::sealed_memfd(c"test-ram", 0, RAM_BYTES).unwrap();
         // SAFETY: a shared map of our memfd, kept for the test's life.
         let ram = unsafe {
@@ -102,7 +102,12 @@ impl Rig {
         for _ in 1..chunks {
             extra.push(xh_core::fd::sealed_memfd(c"test-ram-chunk", 0, RAM_BYTES).unwrap());
         }
-        let fds: Vec<RawFd> = std::iter::once(fd.as_raw_fd()).chain(extra.iter().map(AsRawFd::as_raw_fd)).collect();
+        // userptr over one memfd: no chunk files (the session passes none)
+        let fds: Vec<RawFd> = if matches!(import, RamImport::Userptr) {
+            Vec::new()
+        } else {
+            std::iter::once(fd.as_raw_fd()).chain(extra.iter().map(AsRawFd::as_raw_fd)).collect()
+        };
         let gpu = Amdgpu::open(
             stand.clone(),
             NODE,
@@ -114,7 +119,7 @@ impl Rig {
             host,
             RAM_PHYS + pool,
             POOL_BYTES,
-            heap,
+            import,
             log_line,
         )
         .unwrap();
@@ -249,7 +254,7 @@ fn only_an_amdgpu_node_is_taken() {
         pool.as_mut_ptr(),
         RAM_PHYS + RAM_BYTES - POOL_BYTES,
         POOL_BYTES,
-        false,
+        crate::gpu3d::RamImport::Udmabuf,
         log_line,
     );
     assert!(r.err().unwrap().contains("is the i915 driver"));
@@ -571,7 +576,7 @@ fn heap_mode_imports_the_ram_dma_buf_once_per_context() {
 #[test]
 fn heap_chunks_are_imported_once_each_per_context() {
     // 64 KiB chunks (shift 16); this rig's memfd stands in for each of the two (the stand-in imports any fd)
-    let rig = Rig::open_chunks(Stand::new("amdgpu", Chunks::PerSegment), true, 16, 2);
+    let rig = Rig::open_chunks(Stand::new("amdgpu", Chunks::PerSegment), RamImport::Heap, 16, 2);
     let g = &rig.gpu;
     let _a = rig.ctx(1, "xnu:chunks");
     // 4 KiB on each side of the first chunk's end: two runs, one in each chunk
@@ -584,6 +589,74 @@ fn heap_chunks_are_imported_once_each_per_context() {
     g.create_blob(0, 22, gpu3d::BLOB_GUEST, gpu3d::BLOB_FLAG_GUEST_HANDLE, 0, 2 * PAGE, &e).unwrap();
     g.attach(1, 22, true).unwrap();
     assert_eq!(rig.stand.handles(f), 2, "each chunk once per context");
+}
+
+#[test]
+fn userptr_blobs_are_one_bo_each_over_a_window_of_their_own_pages() {
+    // gpu-userptr: each blob's pages mapped in blob order into a window, one userptr BO per blob and context over it;
+    // no dma-buf is imported, no udmabuf made, and no RAM chunk is pinned whole
+    let stand = Stand::new("amdgpu", Chunks::PerSegment);
+    let rig = Rig::open_chunks(stand.clone(), RamImport::Userptr, 16, 1);
+    let g = &rig.gpu;
+    let _a = rig.ctx(1, "xnu:userptr");
+    let _b = rig.ctx(2, "xnu:userptr2");
+    // SAFETY: aligned words of the test's RAM mapping.
+    unsafe {
+        std::ptr::write_volatile(rig.ram.add(0xf000).cast::<u64>(), 0x1111);
+        std::ptr::write_volatile(rig.ram.add(0x2_0000).cast::<u64>(), 0x2222);
+    }
+    // two pages in different chunks, the later one first: the window holds them in the blob's order
+    let e = [Entry::new(RAM_PHYS + 0x2_0000, PAGE as u32), Entry::new(RAM_PHYS + 0xf000, PAGE as u32)];
+    g.create_blob(0, 21, gpu3d::BLOB_GUEST, gpu3d::BLOB_FLAG_GUEST_HANDLE, 0, 2 * PAGE, &e).unwrap();
+    g.attach(1, 21, true).unwrap();
+    g.attach(2, 21, true).unwrap();
+    let (f1, f2) = (rig.file(1), rig.file(2));
+    assert_eq!(rig.stand.handles(f1), 1, "one userptr BO for the blob");
+    assert_eq!(rig.stand.handles(f2), 1, "and one in the other context");
+    let u = stand.userptrs();
+    assert_eq!(u.len(), 2);
+    let flags = AMDGPU_GEM_USERPTR_VALIDATE | AMDGPU_GEM_USERPTR_REGISTER;
+    assert_eq!((u[0].0, u[0].2, u[0].3), (f1, 2 * PAGE, flags), "exactly the blob's size");
+    let host = rig.ram as u64;
+    assert!(u.iter().all(|&(_, a, _, _)| a + 2 * PAGE <= host || a >= host + RAM_BYTES), "not over the RAM mapping");
+    // SAFETY: the window is mapped while the blob is attached; aligned words in it.
+    let (w0, w1) = unsafe {
+        (std::ptr::read_volatile(u[0].1 as *const u64), std::ptr::read_volatile((u[0].1 + PAGE) as *const u64))
+    };
+    assert_eq!((w0, w1), (0x2222, 0x1111), "the window shows the blob's pages in the blob's order");
+    assert!(stand.st().calls.iter().all(|&r| r != DRM_IOCTL_PRIME_FD_TO_HANDLE), "no dma-buf import at all");
+    assert!(said("each blob's guest pages mapped into a window of their own and made one userptr BO"));
+    g.attach(1, 21, false).unwrap();
+    assert_eq!(rig.stand.handles(f1), 0, "detaching closes the context's BO");
+}
+
+#[test]
+fn userptr_user_fence_maps_the_guest_page_from_the_one_memfd() {
+    // gpu-userptr over one memfd in 64 KiB chunks: the guest's fence page (RAM page 502, chunk 31 +0x6000) is read and
+    // written through the memfd at its file offset, not through a chunk file (there is none)
+    let rig = Rig::open_chunks(Stand::new("amdgpu", Chunks::PerSegment), RamImport::Userptr, 16, 1);
+    let mut guest = rig.ctx(1, "xnu:userptr-fence");
+    let actx = amd_ctx(&mut guest);
+    let va = 0x40_0000_0000;
+    nop_bo(&rig, &mut guest, 5, 1, va);
+    rig.bo(&mut guest, 6, 2, 2, 1, 500);
+    let mut fence = vec![0u8; 8];
+    le::put_u32(&mut fence, 0, 6);
+    le::put_u32(&mut fence, 4, (PAGE + 16) as u32);
+    let chunks = [
+        (AMDGPU_CHUNK_ID_BO_HANDLES, body::bo_list(&[(5, 3), (6, 1)])),
+        (AMDGPU_CHUNK_ID_FENCE, fence),
+        (AMDGPU_CHUNK_ID_IB, body::ib(va + 2 * PAGE, 32, AMDGPU_HW_IP_GFX, 0)),
+    ];
+    assert_eq!(cs(&mut guest, actx, 1, &chunks), Ok(0));
+    let f = rig.stand.st().submissions[0].fence.unwrap();
+    assert_eq!(f.offset, 16);
+    assert!(said("the guest's user fence page (RAM chunk 31 +0x6000) is served by a one-page host BO"));
+    // SAFETY: an aligned u64 of the test's RAM mapping.
+    let guest_fence = || unsafe { std::ptr::read_volatile(rig.ram.add(502 * PAGE as usize + 16).cast::<u64>()) };
+    rig.stand.complete(0);
+    assert_eq!(cs(&mut guest, actx, 1, &chunks), Ok(0));
+    assert_eq!(guest_fence(), 1, "submission 1's sequence number, copied into the guest's own page");
 }
 
 // ---- VA maps across chunks ------------------------------------------------------------------------------------
@@ -880,7 +953,7 @@ fn fences_retire_in_order_when_their_work_is_done() {
 fn the_self_test_passes_on_a_working_gpu() {
     let stand = Stand::new("amdgpu", Chunks::PerSegment);
     stand.st().instant = true;
-    selftest::run(stand.clone(), NODE, false, log_line).unwrap();
+    selftest::run(stand.clone(), NODE, crate::gpu3d::RamImport::Udmabuf, log_line).unwrap();
     for line in [
         "gpu: self-test: PASS raw: guest memory (a udmabuf of a sealed memfd) imported into /stand-in/dri/renderD128 and mapped at GPU address 0x",
         "gpu: self-test: PASS raw: an IB of 8 GFX NOPs submitted",
@@ -901,14 +974,20 @@ fn the_self_test_passes_on_a_working_gpu() {
 #[test]
 fn the_self_test_fails_on_a_gpu_that_never_finishes() {
     let stand = Stand::new("amdgpu", Chunks::PerSegment);
-    let e = selftest::run(stand.clone(), NODE, false, log_line).unwrap_err();
+    let e = selftest::run(stand.clone(), NODE, crate::gpu3d::RamImport::Udmabuf, log_line).unwrap_err();
     assert_eq!(e, "gpu: self-test: FAIL at WAIT_CS: the GPU did not finish it in 1 s");
     let stand = Stand::new("amdgpu", Chunks::PerSegment);
     stand.st().fail.insert(DRM_IOCTL_PRIME_FD_TO_HANDLE, libc::EINVAL);
-    assert!(selftest::run(stand, NODE, false, log_line)
+    assert!(selftest::run(stand, NODE, crate::gpu3d::RamImport::Udmabuf, log_line)
         .unwrap_err()
         .starts_with("gpu: self-test: FAIL at PRIME_FD_TO_HANDLE"));
-    assert!(selftest::run(Stand::new("amdgpu", Chunks::PerSegment), "/dev/none", false, log_line).is_err());
+    assert!(selftest::run(
+        Stand::new("amdgpu", Chunks::PerSegment),
+        "/dev/none",
+        crate::gpu3d::RamImport::Udmabuf,
+        log_line
+    )
+    .is_err());
 }
 
 // ---- the plug-in and the choice ---------------------------------------------------------------------------------
@@ -1432,6 +1511,6 @@ fn galaxy_a56_xclipse_540_probe_capset_memory_fallback_and_selftest() {
     // Self-test passes on the exact A56 Xclipse 540 profile.
     let st = Stand::new_a56(Chunks::PerSegment);
     st.st().instant = true;
-    selftest::run(st, NODE, false, log_line).unwrap();
+    selftest::run(st, NODE, crate::gpu3d::RamImport::Udmabuf, log_line).unwrap();
     assert!(said("device 0x73a0"));
 }

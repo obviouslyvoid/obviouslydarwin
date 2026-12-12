@@ -670,10 +670,11 @@ static TABLE: [HostDevice; 15] = [
     // return-graceful-ms=4000 and astc=0 as those rows. Haptics: sec_vibrator_inputff is an evdev force-feedback device
     // [F], so the default evdev search stays. ONEIOS_CPU_FAST_FIRST=1 [I]: the same A520/A720/X4 core kinds as the
     // S24 Ultra, whose A/B boot proved it; no Qualcomm core_ctl, so no PIN_CORE_CTL. Takeover stays false.
-    // ram-heap=1 [F] (2026-12-10), as the A55: importing a udmabuf into this phone's sgpu blocked in
-    // drm_gem_prime_fd_to_handle and the phone froze minutes later (sgpu calls dma_buf->ops->get_flags, which a udmabuf
-    // lacks). The guest's RAM is dma-bufs of /dev/dma_heap/system instead: GPU and CPU are coherent on them (gpuctl
-    // amdgpu --heap --coherence), and gpu=2d and gpu=3d sessions both reached the lock screen with it.
+    // gpu-userptr=1 [F] (2026-12-12): the guest's RAM is a memfd, and the amdgpu renderer makes each blob one userptr
+    // BO over a window of its own pages in xnuhost (gpuctl amdgpu --userptr: taken with VALIDATE|REGISTER, GPU and CPU coherent
+    // both ways). No udmabuf (an import into this phone's sgpu froze it: sgpu calls dma_buf->ops->get_flags, which a
+    // udmabuf lacks) and no dma-heap RAM (ram-heap=1 of 2026-12-10: every iOS task's page map went through Samsung's
+    // samsung_heap_mmap and dmabuf_trace_track_buffer under one global mutex, about 5 host cores at boot).
     HostDevice {
         name: "galaxy-s25-fe",
         label: "Galaxy S25 FE (SM-S731, Exynos 2400)",
@@ -690,7 +691,8 @@ static TABLE: [HostDevice; 15] = [
             "hz=60",
             "return-graceful-ms=4000",
             "astc=0",
-            "ram-heap=1",
+            "gpu-userptr=1",
+            "ram-split=1",
             "boot-args-add=oneios-fault-around=8",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],

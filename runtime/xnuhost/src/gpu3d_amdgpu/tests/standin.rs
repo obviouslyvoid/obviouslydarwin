@@ -63,6 +63,8 @@ pub struct State {
     pub submissions: Vec<Submission>,
     /// every GEM_VA, in order: (file, the request)
     pub vas: Vec<(RawFd, GemVa)>,
+    /// every GEM_USERPTR taken, in order: (file, address, size, flags)
+    pub userptrs: Vec<(RawFd, u64, u64, u32)>,
     /// every ioctl's number, in order
     pub calls: Vec<u32>,
     /// requests that fail with this errno
@@ -225,6 +227,10 @@ impl Stand {
         self.st().files.get(&file).map_or(0, |f| f.handles.len())
     }
 
+    pub fn userptrs(&self) -> Vec<(RawFd, u64, u64, u32)> {
+        self.st().userptrs.clone()
+    }
+
     pub fn maps(&self, file: RawFd) -> Vec<GemVa> {
         self.st().files.get(&file).map_or(Vec::new(), |f| f.maps.clone())
     }
@@ -377,6 +383,21 @@ impl Dev for Stand {
                         p.handle = id();
                         f.handles.insert(p.handle, (ino, size));
                     }
+                    Ok(())
+                }
+                DRM_IOCTL_AMDGPU_GEM_USERPTR => {
+                    let u = at::<GemUserptr>(arg);
+                    // mainline's rules: page-aligned, and a writable one only with REGISTER
+                    if (u.addr | u.size) & 0xfff != 0 || u.size == 0 {
+                        return einval;
+                    }
+                    if u.flags & AMDGPU_GEM_USERPTR_READONLY == 0 && u.flags & AMDGPU_GEM_USERPTR_REGISTER == 0 {
+                        return Err(Errno(libc::EACCES));
+                    }
+                    s.userptrs.push((fd, u.addr, u.size, u.flags));
+                    u.handle = id();
+                    // no inode: a userptr BO is its own object (bit 63 keeps it apart from any dma-buf's)
+                    f.handles.insert(u.handle, (1 << 63 | u.addr, u.size));
                     Ok(())
                 }
                 DRM_IOCTL_GEM_CLOSE => {

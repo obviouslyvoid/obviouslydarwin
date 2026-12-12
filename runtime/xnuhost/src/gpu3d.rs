@@ -149,9 +149,31 @@ pub fn kgsl_open(
     Err(d2k_err)
 }
 
+/// How the amdgpu renderer hands the guest's RAM to the kernel's GPU driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RamImport {
+    /// The RAM is a memfd; each blob's pages become udmabufs, PRIME-imported (the Galaxy A56).
+    Udmabuf,
+    /// The RAM is dma-heap dma-bufs (`ram-heap=1`, `ram_chunks`, in `chunk_shift` chunks), each imported once per
+    /// context (the Galaxy A55: its sgpu cannot import a udmabuf).
+    Heap,
+    /// The RAM is a memfd (or, `ram-split=1`, one memfd per chunk, `ram_chunks`); each blob's pages are mapped in order
+    /// into a window of their own in this process and made one AMDGPU_GEM_USERPTR BO per context (`gpu-userptr=1`, the
+    /// Galaxy S25 FE: no dma-buf at all, so neither a udmabuf import into sgpu nor Samsung's dma-buf tracker on every
+    /// task map).
+    Userptr,
+}
+
+impl RamImport {
+    /// Blobs are runs in chunks imported once per context (dma-heap chunks or userptr chunks), not udmabufs.
+    pub fn runs(self) -> bool {
+        self != RamImport::Udmabuf
+    }
+}
+
 /// The amdgpu native context on the render node `node` (gpu3d_amdgpu.rs: the Galaxy A56's Xclipse), over the same
-/// RAM and pool as [`kgsl_open`]; `heap`: the RAM is dma-heap dma-bufs (`ram_chunks`, in `chunk_shift` chunks), each
-/// imported once per context. Err(why) when the node is not amdgpu or cannot be probed.
+/// RAM and pool as [`kgsl_open`]; `import`: how the RAM reaches the GPU ([`RamImport`]). Err(why) when the node is not
+/// amdgpu or cannot be probed.
 #[allow(clippy::too_many_arguments)]
 pub fn amdgpu_open(
     node: &str,
@@ -163,7 +185,7 @@ pub fn amdgpu_open(
     pool_host: *mut u8,
     pool_pa: u64,
     pool_size: u64,
-    heap: bool,
+    import: RamImport,
     log: LogFn,
 ) -> Result<Box<dyn Gpu3d>, String> {
     crate::gpu3d_amdgpu::open(
@@ -176,7 +198,7 @@ pub fn amdgpu_open(
         pool_host,
         pool_pa,
         pool_size,
-        heap,
+        import,
         log,
     )
 }

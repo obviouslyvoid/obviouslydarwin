@@ -70,6 +70,20 @@ fn held(fd: i32) -> Option<u64> {
     if m.heap {
         return (fd >= 0 && m.size != 0).then_some(m.size);
     }
+    if m.chunks != 0 {
+        // ram-split: the RAM's memfds, each its own allocated blocks
+        let mut sum = 0u64;
+        for f in mem::chunk_fds() {
+            let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+            // SAFETY: fstat fills st for a descriptor; its result is checked before st is read.
+            if unsafe { libc::fstat(f, st.as_mut_ptr()) } != 0 {
+                return None;
+            }
+            // SAFETY: fstat succeeded.
+            sum += unsafe { st.assume_init() }.st_blocks as u64 * 512;
+        }
+        return Some(sum.min(m.size));
+    }
     let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
     // SAFETY: fstat fills st for a descriptor; its result is checked before st is read.
     (fd >= 0 && unsafe { libc::fstat(fd, st.as_mut_ptr()) } == 0)

@@ -58,7 +58,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use xh_core::bytes::le;
 
-use crate::gpu3d::{self, Chunk, Entry, Errno, Gpu3d, LogFn, Pages, Retire};
+use crate::gpu3d::{self, Chunk, Entry, Errno, Gpu3d, LogFn, Pages, RamImport, Retire};
 use uapi::*;
 
 /// The render node used unless the session's gpu-node= names another (the Galaxy A56's, [F] the fork's
@@ -181,6 +181,14 @@ fn prime_import(dev: &dyn Dev, fd: RawFd, dmabuf: RawFd) -> Result<u32, Errno> {
     let mut p = DrmPrimeHandle { handle: 0, flags: 0, fd: dmabuf };
     call(dev, fd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &mut p)?;
     Ok(p.handle)
+}
+
+/// A writable userptr BO over `[addr, addr + size)` of this process: AMDGPU_GEM_USERPTR with VALIDATE and REGISTER
+/// (the kernel takes a writable userptr only with REGISTER). Its handle.
+fn gem_userptr(dev: &dyn Dev, fd: RawFd, addr: u64, size: u64) -> Result<u32, Errno> {
+    let mut u = GemUserptr { addr, size, flags: AMDGPU_GEM_USERPTR_VALIDATE | AMDGPU_GEM_USERPTR_REGISTER, handle: 0 };
+    call(dev, fd, DRM_IOCTL_AMDGPU_GEM_USERPTR, &mut u)?;
+    Ok(u.handle)
 }
 
 fn neg(r: Result<(), Errno>) -> i32 {
@@ -434,6 +442,105 @@ pub struct Piece {
 struct Obj {
     pieces: Vec<Piece>,
     size: u64,
+    /// gpu-userptr: the window its one userptr BO lies over (unmapped when the object goes, after its handle closes)
+    window: Option<Window>,
+}
+
+/// gpu-userptr: a blob's guest pages mapped in order into a range of this process of their own, each run from the
+/// RAM file that holds it (one memfd, or `ram-split=1`'s memfd per chunk), so one userptr BO covers exactly the blob.
+/// `gpuctl amdgpu --userptr` check 3 shows sgpu takes a userptr range made of many mappings.
+pub struct Window {
+    ptr: *mut libc::c_void,
+    len: u64,
+    /// the blob's runs, in order: where each lies in the RAM (for the user fence: its guest page)
+    runs: Vec<gpu3d::Run>,
+}
+
+// SAFETY: the window is only this process's address range, mapped and unmapped by its owner.
+unsafe impl Send for Window {}
+
+impl Window {
+    fn new(ram_fd: RawFd, ram_chunks: &[RawFd], chunk_shift: u32, runs: &[gpu3d::Run]) -> Result<Window, Errno> {
+        let len: u64 = runs.iter().map(|r| r.size).sum();
+        let page = 4096u64;
+        if len == 0 || runs.iter().any(|r| r.base % page != 0 || r.size % page != 0) {
+            return Err(Errno(libc::EINVAL));
+        }
+        // SAFETY: a fresh reservation, ours; every page is replaced below with MAP_FIXED and the whole unmapped in Drop.
+        let ptr = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                len as usize,
+                libc::PROT_NONE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if ptr == libc::MAP_FAILED {
+            return Err(Errno(std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::ENOMEM)));
+        }
+        let w = Window { ptr, len, runs: runs.to_vec() };
+        // the file and offset of each run; neighbours that continue each other in one file become one map
+        let mut at = 0u64;
+        let mut pending: Option<(RawFd, u64, u64, u64)> = None; // (fd, file offset, window offset, bytes)
+        let place = |(fd, off, wat, n): (RawFd, u64, u64, u64)| -> Result<(), Errno> {
+            // SAFETY: inside the reservation above (wat + n <= len); a shared map of the RAM's own file.
+            let p = unsafe {
+                libc::mmap(
+                    w.ptr.cast::<u8>().add(wat as usize).cast(),
+                    n as usize,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_SHARED | libc::MAP_FIXED,
+                    fd,
+                    off as libc::off_t,
+                )
+            };
+            if p == libc::MAP_FAILED {
+                return Err(Errno(std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::ENOMEM)));
+            }
+            Ok(())
+        };
+        for r in runs {
+            let (fd, off) = match ram_chunks.get(r.chunk as usize) {
+                Some(&fd) => (fd, r.base),
+                None if ram_chunks.is_empty() => (ram_fd, (u64::from(r.chunk) << chunk_shift.min(63)) + r.base),
+                None => return Err(Errno(libc::EINVAL)),
+            };
+            pending = match pending {
+                Some((pfd, poff, pat, n)) if pfd == fd && poff + n == off => Some((pfd, poff, pat, n + r.size)),
+                Some(prev) => {
+                    place(prev)?;
+                    Some((fd, off, at, r.size))
+                }
+                None => Some((fd, off, at, r.size)),
+            };
+            at += r.size;
+        }
+        if let Some(last) = pending {
+            place(last)?;
+        }
+        Ok(w)
+    }
+
+    /// The RAM chunk and the offset in it of byte `offset` of the blob.
+    fn locate(&self, offset: u64) -> Option<(u32, u64)> {
+        let mut start = 0;
+        for r in &self.runs {
+            if offset < start + r.size {
+                return Some((r.chunk, r.base + (offset - start)));
+            }
+            start += r.size;
+        }
+        None
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        // SAFETY: the reservation made in new, with whatever was mapped over it.
+        unsafe { libc::munmap(self.ptr, self.len as usize) };
+    }
 }
 
 #[derive(Clone, Default)]
@@ -512,8 +619,8 @@ pub struct Amdgpu {
     /// ram-heap: the RAM's dma-bufs (mem.rs's chunks) and their size's shift
     ram_chunks: Vec<RawFd>,
     chunk_shift: u32,
-    /// the RAM is a dma-buf (ram-heap): import its chunks once per context, at the runs' offsets, instead of udmabufs
-    heap: bool,
+    /// how the RAM reaches the GPU: udmabufs, or chunks imported once per context (dma-heap chunks, userptr chunks)
+    import: RamImport,
     pool_host: usize,
     pool_size: u64,
     log: LogFn,
@@ -563,7 +670,7 @@ impl Amdgpu {
         pool_host: *mut u8,
         pool_pa: u64,
         pool_size: u64,
-        heap: bool,
+        import: RamImport,
         log: LogFn,
     ) -> Result<Amdgpu, String> {
         if pool_pa < ram_phys || pool_size > ram_size || pool_pa - ram_phys > ram_size - pool_size {
@@ -579,9 +686,15 @@ impl Amdgpu {
         }
         let fences = fences::Waiter::new()?;
         let (chunk_bytes, chunk_runs) = gpu3d::udmabuf_limits();
-        let pages = if heap && chunk_shift == 0 {
+        let pages = if let RamImport::Userptr = import {
+            format!(
+                "each blob's guest pages mapped into a window of their own and made one userptr BO (RAM in {}); \
+                 no dma-buf",
+                if ram_chunks.is_empty() { "one memfd".to_owned() } else { format!("{} memfds", ram_chunks.len()) }
+            )
+        } else if import == RamImport::Heap && chunk_shift == 0 {
             "guest pages in the RAM's one dma-buf, imported once per context".to_owned()
-        } else if heap {
+        } else if import == RamImport::Heap {
             format!(
                 "guest pages in {} dma-bufs of {} MiB, each imported once per context",
                 ram_chunks.len(),
@@ -627,7 +740,7 @@ impl Amdgpu {
             ram_size,
             ram_chunks: ram_chunks.to_vec(),
             chunk_shift,
-            heap,
+            import,
             pool_host: pool_host as usize,
             pool_size,
             log,
@@ -1022,14 +1135,29 @@ impl Amdgpu {
                     if offset % 8 != 0 {
                         return bad(format!("user fence offset {offset} is not a multiple of 8"));
                     }
-                    let Some(p) = c
-                        .objects
-                        .get(&res)
-                        .and_then(|o| o.pieces.iter().find(|p| offset >= p.offset && offset + 8 <= p.offset + p.size))
-                    else {
+                    let Some((o, p)) = c.objects.get(&res).and_then(|o| {
+                        o.pieces.iter().find(|p| offset >= p.offset && offset + 8 <= p.offset + p.size).map(|p| (o, p))
+                    }) else {
                         return bad(format!("user fence: no resource {res} or offset {offset} outside it"));
                     };
                     let at = p.base + (offset - p.offset);
+                    if let Some(w) = &o.window {
+                        // gpu-userptr: the blob's window BO is the blob's size; the host's page stands for the
+                        // guest's, found through the window's runs
+                        let gem = p.size;
+                        let Some((chunk, in_chunk)) = w.locate(offset) else {
+                            return bad(format!("user fence: offset {offset} outside the window"));
+                        };
+                        let (handle, slot) = match self.user_fence_at(c, chunk, in_chunk) {
+                            Ok(h) => h,
+                            Err(e) => return bad(format!("user fence: the host page: {e}")),
+                        };
+                        fence = CsChunkFence { handle, offset: slot };
+                        fence_page = Some(handle);
+                        fence_in = Some(FenceAt::Host(gem));
+                        chunks.push(CsChunk { chunk_id: id, length_dw: 2, chunk_data: 0 });
+                        continue;
+                    }
                     // The GEM object's size: a udmabuf piece is one; a shared piece lies in a RAM chunk's import.
                     let gem = match (p.shared, self.chunk_shift) {
                         (false, _) => p.size,
@@ -1292,13 +1420,26 @@ impl Amdgpu {
     /// for a guest page, a one-page dma-buf of the host's is imported into the context and the guest's page mapped.
     fn user_fence_page(&self, c: &Context, handle: u32, at: u64) -> Result<(u32, u32), Errno> {
         let chunk = c.ram.iter().find(|&(_, &h)| h == handle).map(|(&k, _)| k).ok_or(Errno(libc::EINVAL))?;
-        let guest_fd = *self.ram_chunks.get(chunk as usize).ok_or(Errno(libc::EINVAL))?;
+        self.user_fence_at(c, chunk, at)
+    }
+
+    /// `user_fence_page` for the guest page at offset `at` of RAM chunk `chunk`.
+    fn user_fence_at(&self, c: &Context, chunk: u32, at: u64) -> Result<(u32, u32), Errno> {
         let page = at & !(userfence::PAGE_BYTES - 1);
         let slot = (at - page) as u32;
+        // The guest's page as a file and an offset: its chunk's own file (dma-heap chunks, or ram-split's memfds), or
+        // with one RAM memfd (gpu-userptr over a single file) that file at the chunk's offset.
+        let (guest_fd, guest_off) = match self.ram_chunks.get(chunk as usize) {
+            Some(&fd) => (fd, page),
+            None if matches!(self.import, RamImport::Userptr) => {
+                (self.ram_fd, (u64::from(chunk) << self.chunk_shift.min(63)) + page)
+            }
+            None => return Err(Errno(libc::EINVAL)),
+        };
         let (h, made) = c.user_fences.get((u64::from(chunk) << 48) | page, slot, || {
             let buf = self.dev.page()?;
             let h = prime_import(&*self.dev, Self::fd(c), buf.as_raw_fd())?;
-            Ok((buf, guest_fd, page, h))
+            Ok((buf, guest_fd, guest_off, h))
         })?;
         if made {
             (self.log)(
@@ -1351,7 +1492,7 @@ impl Amdgpu {
     // ---- resources -------------------------------------------------------------------------------------------
     /// The guest pages of a blob as this host imports them: udmabufs, or (ram-heap) runs of the RAM's dma-bufs.
     fn pages(&self, entries: &[Entry]) -> Result<Pages, Errno> {
-        if self.heap {
+        if self.import.runs() {
             gpu3d::heap_runs(self.ram_phys, self.ram_size, self.chunk_shift, entries).map(Pages::Heap)
         } else {
             self.dev.chunks(self.ram_fd, self.ram_phys, self.ram_size, entries).map(Pages::Udma)
@@ -1360,8 +1501,20 @@ impl Amdgpu {
 
     /// The BO's pieces in a context. ram-heap: each of the RAM's dma-bufs is imported once per context (its chunks
     /// on first use), and each run is a piece at its offset in that import; the handles are shared, so close_obj
-    /// leaves them to the context's DRM file.
-    fn import_pages(&self, c: &mut Context, pages: &Pages) -> Result<Vec<Piece>, Errno> {
+    /// leaves them to the context's DRM file. gpu-userptr: the blob's runs mapped in order into a window of its own
+    /// (`Window`) and one userptr BO over that window, so the kernel pins only the blob's own pages. (A userptr BO per
+    /// RAM chunk pinned every chunk a blob touched, in every context; a blob's pages are scattered over the RAM, so a
+    /// few contexts pinned all of it several times over and the kernel refused further BOs with ENOMEM.)
+    fn import_pages(&self, c: &mut Context, pages: &Pages) -> Result<(Vec<Piece>, Option<Window>), Errno> {
+        if let (RamImport::Userptr, Pages::Heap(runs)) = (self.import, pages) {
+            let w = Window::new(self.ram_fd, &self.ram_chunks, self.chunk_shift, runs)?;
+            let handle = gem_userptr(&*self.dev, Self::fd(c), w.ptr as u64, w.len)?;
+            return Ok((vec![Piece { handle, base: 0, offset: 0, size: w.len, shared: false }], Some(w)));
+        }
+        self.import_pieces(c, pages).map(|p| (p, None))
+    }
+
+    fn import_pieces(&self, c: &mut Context, pages: &Pages) -> Result<Vec<Piece>, Errno> {
         match pages {
             Pages::Udma(chunks) => {
                 let mut pieces = Vec::with_capacity(chunks.len());
@@ -1389,8 +1542,7 @@ impl Amdgpu {
                     let handle = match c.ram.get(&r.chunk) {
                         Some(&h) => h,
                         None => {
-                            let fd = *self.ram_chunks.get(r.chunk as usize).ok_or(Errno(libc::EINVAL))?;
-                            let h = prime_import(&*self.dev, Self::fd(c), fd)?;
+                            let h = self.import_chunk(c, r.chunk)?;
                             c.ram.insert(r.chunk, h);
                             h
                         }
@@ -1401,6 +1553,12 @@ impl Amdgpu {
                 Ok(pieces)
             }
         }
+    }
+
+    /// One chunk of the RAM as a GEM object of context `c`: its dma-buf PRIME-imported (ram-heap).
+    fn import_chunk(&self, c: &Context, chunk: u32) -> Result<u32, Errno> {
+        let fd = *self.ram_chunks.get(chunk as usize).ok_or(Errno(libc::EINVAL))?;
+        prime_import(&*self.dev, Self::fd(c), fd)
     }
 
     fn close_obj(&self, fd: RawFd, o: &Obj) {
@@ -1477,12 +1635,12 @@ impl Amdgpu {
                 let pages = self.pages(entries).inspect_err(|&e| {
                     err!(self, "gpu: amdgpu: guest pages over {} segments of a {size} byte blob: {e}", entries.len());
                 })?;
-                let pieces = self.import_pages(c, &pages).inspect_err(|&e| {
-                    err!(self, "gpu: amdgpu: context {}: PRIME import of blob {res}: {e}", c.name);
+                let (pieces, window) = self.import_pages(c, &pages).inspect_err(|&e| {
+                    err!(self, "gpu: amdgpu: context {}: import of blob {res} ({} pieces): {e}", c.name, pages.parts());
                 })?;
                 st.t.chunks += pages.parts() as u64;
                 let bytes = pages.size();
-                c.objects.insert(res, Obj { pieces, size: bytes });
+                c.objects.insert(res, Obj { pieces, size: bytes, window });
                 st.res.insert(res, Res { kind: Kind::Pages(pages), size, gem: Some(g), metadata: None });
                 Ok(())
             }
@@ -1511,7 +1669,7 @@ impl Amdgpu {
         let t = std::mem::take(&mut st.t);
         let mean = |s: u64, n: u64| s.checked_div(n).unwrap_or(0);
         if t.cs_n != 0 || n != 0 || t.blob_n != 0 {
-            let unit = if self.heap { "pieces" } else { "udmabufs" };
+            let unit = if self.import.runs() { "pieces" } else { "udmabufs" };
             (self.log)(
                 1,
                 &format!(
@@ -1736,11 +1894,11 @@ impl Gpu3d for Amdgpu {
         if c.objects.contains_key(&res) {
             return Ok(());
         }
-        let pieces = self.import_pages(c, pages).inspect_err(|&e| {
-            err!(self, "gpu: amdgpu: context {}: PRIME import of resource {res}: {e}", c.name);
+        let (pieces, window) = self.import_pages(c, pages).inspect_err(|&e| {
+            err!(self, "gpu: amdgpu: context {}: import of resource {res}: {e}", c.name);
         })?;
         let size = pages.size();
-        c.objects.insert(res, Obj { pieces, size });
+        c.objects.insert(res, Obj { pieces, size, window });
         Ok(())
     }
 
@@ -1829,7 +1987,7 @@ pub fn open(
     pool_host: *mut u8,
     pool_pa: u64,
     pool_size: u64,
-    heap: bool,
+    import: RamImport,
     log: LogFn,
 ) -> Result<Box<dyn Gpu3d>, String> {
     let g = Amdgpu::open(
@@ -1843,7 +2001,7 @@ pub fn open(
         pool_host,
         pool_pa,
         pool_size,
-        heap,
+        import,
         log,
     )?;
     Ok(Box::new(g))

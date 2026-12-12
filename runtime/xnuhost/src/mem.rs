@@ -225,8 +225,16 @@ pub fn dma_heap_buffer(len: u64) -> Result<i32, SetupFailed> {
 }
 
 /// Creates the RAM file (before the task factory forks): size + HEAD_ROOM bytes. A memfd unless `heap` (then
-/// ceil((size + HEAD_ROOM) / 4 MiB) dma-bufs from the system dma-heap, [`RAM_CHUNK`]).
-pub fn create(size: u64, heap: bool) -> Result<(), SetupFailed> {
+/// ceil((size + HEAD_ROOM) / 4 MiB) dma-bufs from the system dma-heap, [`RAM_CHUNK`]) or `split` (then as many memfds
+/// of [`RAM_CHUNK`] each, `ram-split=1`).
+///
+/// Why split: every iOS task maps the RAM's pages into its own process, and each `mmap` or `munmap` of a file takes
+/// that file's `i_mmap_rwsem` for writing and inserts into its one interval tree of every mapping of the file. With one
+/// memfd for the whole RAM, every map of every task on the host queues on that one lock, and the tree holds hundreds
+/// of thousands of mappings (the S25 FE, 2026-12-12: `vma_interval_tree_insert` and `rwsem_spin_on_owner` under
+/// `mmap_region` the top kernel work after the context switches). One file per 4 MiB chunk gives each its own lock
+/// and a tree of only the mappings of that chunk.
+pub fn create(size: u64, heap: bool, split: bool) -> Result<(), SetupFailed> {
     let len = match size.checked_add(HEAD_ROOM) {
         Some(v) => v,
         None => {
@@ -234,7 +242,58 @@ pub fn create(size: u64, heap: bool) -> Result<(), SetupFailed> {
             return Err(SetupFailed);
         }
     };
-    let (fd, chunks) = if heap {
+    let (fd, chunks) = if split && !heap {
+        let n = len.div_ceil(RAM_CHUNK);
+        if n == 0 || n > u64::from(RAM_CHUNKS_MAX) {
+            loge!(
+                "RAM of {} MiB in {} MiB memfds: {} chunks, more than the {} the stub's page of descriptors holds",
+                size >> 20,
+                RAM_CHUNK >> 20,
+                n,
+                RAM_CHUNKS_MAX
+            );
+            return Err(SetupFailed);
+        }
+        let mut fds: Vec<i32> = Vec::with_capacity(n as usize);
+        let close_all = |fds: &[i32]| {
+            for &f in fds {
+                // SAFETY: a memfd this create made; the process is stopping anyway.
+                unsafe { libc::close(f) };
+            }
+        };
+        for i in 0..n {
+            // Inherited by the task factory: no CLOEXEC. One run of descriptor numbers (chunk_fd_range: the seccomp
+            // filter admits mmap of that run); this process is single-threaded here and opens nothing between them.
+            let f = match xh_core::fd::memfd(c"xnuhost-ram", 0) {
+                Ok(fd) => fd.into_raw_fd(),
+                Err(e) => {
+                    loge!("memfd_create (RAM chunk {i}): {}", xh_core::sys::error_text(&e));
+                    close_all(&fds);
+                    return Err(SetupFailed);
+                }
+            };
+            // SAFETY: our new descriptor.
+            let sized = unsafe { libc::ftruncate(f, chunk_len(len, i as u32) as libc::off_t) } == 0;
+            fds.push(f);
+            if !sized || (i > 0 && f != fds[0] + i as i32) {
+                loge!(
+                    "RAM chunk {i}: {}",
+                    if sized { "its descriptor is not the next of the run".to_owned() } else { strerror(errno()) }
+                );
+                close_all(&fds);
+                return Err(SetupFailed);
+            }
+            CHUNK_FDS[i as usize].store(f, Relaxed);
+        }
+        logi!(
+            "RAM: {} MiB in {} memfds of {} MiB (ram-split=1: each chunk its own file, so a task's map takes only that \
+             chunk's mapping lock and tree)",
+            size >> 20,
+            n,
+            RAM_CHUNK >> 20
+        );
+        (fds[0], n as u32)
+    } else if heap {
         let n = len.div_ceil(RAM_CHUNK);
         if n == 0 || n > u64::from(RAM_CHUNKS_MAX) {
             loge!(
@@ -309,6 +368,10 @@ pub fn grow(new_size: u64) -> Result<(), SetupFailed> {
         loge!("RAM: cannot grow a dma-heap buffer (ram-heap=1): its size is fixed at create");
         return Err(SetupFailed);
     }
+    if MEM.chunks.load(Relaxed) != 0 {
+        loge!("RAM: cannot grow a RAM of several files (ram-split=1): their number is fixed at create");
+        return Err(SetupFailed);
+    }
     if MEM.host.load(Relaxed) != 0 {
         loge!("RAM: cannot grow after mem::map");
         return Err(SetupFailed);
@@ -349,8 +412,9 @@ pub fn grow(new_size: u64) -> Result<(), SetupFailed> {
 pub fn map(low21: u64, huge: bool) -> Result<(), SetupFailed> {
     let size = MEM.size.load(Relaxed);
     let chunks = MEM.chunks.load(Relaxed);
+    // several files (dma-heap chunks, or ram-split's memfds): each mapped at its place in the window
     let heap = chunks != 0;
-    let huge = huge && !heap; // a dma-buf's pages are already allocated: no THP advice
+    let huge = huge && !MEM.heap.load(Relaxed); // a dma-buf's pages are already allocated: no THP advice
     let head = low21 & 0x1f_ffff;
     let Some(length) = head.checked_add(size).and_then(|n| usize::try_from(n).ok()) else {
         loge!("RAM: mapping length overflow");
@@ -665,7 +729,7 @@ pub(crate) mod tests {
         let _m = crate::cpu::tests::machine();
         let initial = 4 << 20;
         let larger = 8 << 20;
-        assert!(create(initial, false).is_ok());
+        assert!(create(initial, false, false).is_ok());
         let fd = state().fd;
         assert!(fd >= 0 && state().size == initial);
         let file_size = |fd: i32| -> u64 {

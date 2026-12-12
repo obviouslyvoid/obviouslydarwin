@@ -628,6 +628,8 @@ const GIVEN_KEYS: &[&str] = &[
     "ram-fit",
     "ram-huge",
     "ram-heap",
+    "gpu-userptr",
+    "ram-split",
     "ram-gpu-reserve",
     "ram-pagetable-percent",
     "ram-hold-percent",
@@ -808,6 +810,14 @@ pub struct Config {
     /// dma-buf ops' get_flags on an import, which a udmabuf has not). Their pages are allocated, not prefaulted, locked
     /// or given back, and their size is fixed at the start.
     pub ram_heap: bool,
+    /// gpu-userptr=0|1 (0): with a memfd RAM (ram-heap=0) on an amdgpu host, the renderer makes each 4 MiB of the RAM a
+    /// userptr BO over xnuhost's own mapping (AMDGPU_GEM_USERPTR) instead of importing udmabufs: no dma-buf at all
+    /// (the Galaxy S25 FE, whose sgpu froze on a udmabuf import). ram-heap=1 wins over it.
+    pub gpu_userptr: bool,
+    /// ram-split=0|1 (0): the memfd RAM is one memfd per 4 MiB chunk (mem.rs create): each its own mapping lock and
+    /// tree, so the tasks' maps do not all queue on one file's i_mmap_rwsem. Not with ram-heap=1 (already chunks); no
+    /// give-back (ram-giveback, ram-ondemand) and no growing after the start.
+    pub ram_split: bool,
     /// ram-gpu-reserve=SIZE (256 MiB): KGSL's own memory and the GPU's host buffers
     pub ram_gpu_reserve: u64,
     /// ram-pagetable-percent=N (0): page tables, % of the guest's RAM, on top of ram-task-cost
@@ -1369,6 +1379,8 @@ impl Config {
             ram_fit_on: true,
             ram_huge: true,
             ram_heap: false,
+            gpu_userptr: false,
+            ram_split: false,
             ram_gpu_reserve: RAM_GPU_RESERVE,
             ram_pagetable_percent: RAM_PAGETABLE_PERCENT,
             ram_hold_percent: RAM_HOLD_PERCENT,
@@ -1608,6 +1620,8 @@ impl Config {
             "ram-fit" => self.ram_fit_on = flag(value)?,
             "ram-huge" => self.ram_huge = flag(value)?,
             "ram-heap" => self.ram_heap = flag(value)?,
+            "gpu-userptr" => self.gpu_userptr = flag(value)?,
+            "ram-split" => self.ram_split = flag(value)?,
             "ram-gpu-reserve" => self.ram_gpu_reserve = headroom_size(value)?,
             "ram-pagetable-percent" => self.ram_pagetable_percent = number(value, 0, 50)?,
             "ram-hold-percent" => self.ram_hold_percent = number(value, 0, 50)?,
@@ -2557,6 +2571,25 @@ impl Config {
         if !self.given("ram-heap") && !image.given("ram-heap") && device.given("ram-heap") {
             self.ram_heap = device.ram_heap;
         }
+        take!(self, image, "gpu-userptr", gpu_userptr);
+        if !self.given("gpu-userptr") && !image.given("gpu-userptr") && device.given("gpu-userptr") {
+            self.gpu_userptr = device.gpu_userptr;
+        }
+        if self.ram_heap {
+            self.gpu_userptr = false;
+        }
+        take!(self, image, "ram-split", ram_split);
+        if !self.given("ram-split") && !image.given("ram-split") && device.given("ram-split") {
+            self.ram_split = device.ram_split;
+        }
+        if self.ram_heap {
+            self.ram_split = false;
+        }
+        if self.ram_split {
+            // give-back punches holes in one file at the guest's offset (discard.rs, ramfix.rs): not with several
+            self.ram_ondemand = false;
+            self.ram_giveback = false;
+        }
         if self.ram_ondemand {
             self.ram_giveback = true;
         }
@@ -3003,6 +3036,8 @@ impl Config {
             | "ram-task-cost"
             | "ram-session-reserve"
             | "ram-heap"
+            | "gpu-userptr"
+            | "ram-split"
             | "ios16-serial"
             | "sensors-hz"
             | "memory-class"
@@ -3145,6 +3180,8 @@ fn device_key(key: &str) -> bool {
             | "ram-task-cost"
             | "ram-session-reserve"
             | "ram-heap"
+            | "gpu-userptr"
+            | "ram-split"
             | "sensors-hz"
             | "memory-class"
             | "brightness-hold-off"

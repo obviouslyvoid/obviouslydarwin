@@ -8,9 +8,21 @@ display helper presents frames through SurfaceFlinger on the 1080×2340 panel. O
 CFMS stand-in prevents SurfaceFlinger buffer posts from waiting for a framework service during the session.
 
 The experimental path is Radeon Metal → Mesa radeonsi → virtio-gpu AMDGPU native context → `sgpu`.
-System DMA-heap buffers (`ram-heap=1`) support coherent access by the GPU and CPU. Importing a udmabuf
-into `sgpu` hung and froze the phone. Use `gpuctl amdgpu-info` to inspect the driver, and use `--heap`
-for AMDGPU submission probes on this phone.
+The guest's RAM is memfds (`ram-split=1`: one per 4 MiB), and the renderer maps each blob's guest pages, in blob
+order, into a window of its own in xnuhost and makes one `AMDGPU_GEM_USERPTR` BO over that window per GPU context
+(`gpu-userptr=1`, `gpu3d::RamImport::Userptr`, `gpu3d_amdgpu::Window`), so a blob pins only its own pages. `[F]` The
+first form, one userptr BO per 4 MiB of RAM per context, ran out (fe5, 2026-12-12): iOS's blobs are scattered over the
+RAM (9,218 runs for about 100 MiB of blobs), so each GPU process pinned most of the 2.3 GiB and from the fourth one
+on `GEM_USERPTR` failed with `ENOMEM` and SpringBoard drew nothing. `[F]` `gpuctl amdgpu --userptr` check 3: `sgpu`
+takes one userptr BO over 16 separate mappings of a memfd's pages in reverse order, and the GPU's writes land in the
+right pages. `[U]` A session with the windows (fe6) has not booted. `[F]` `gpuctl amdgpu --userptr` (2026-12-12): `sgpu` takes a writable userptr BO with
+`VALIDATE|REGISTER` (VALIDATE alone: `EACCES`, as mainline) in 104-319 µs for 4 MiB, and the GPU and the CPU see
+each other's writes with no maintenance. Two routes are closed: importing a udmabuf into `sgpu` hung and froze the
+phone, and the dma-heap RAM (`ram-heap=1`, this phone's default from 2026-12-10 to 2026-12-12) cost about 5 host
+cores at boot, because every iOS task's page map was an `mmap` of a dma-buf through Samsung's `samsung_heap_mmap` and
+`dmabuf_trace_track_buffer` under one global mutex ([S25 FE heat](devices/s25-fe.md#heat-and-boot-time)). Use
+`gpuctl amdgpu-info` to inspect the driver, `gpuctl amdgpu --userptr` for the userptr probe and the self-test in that
+mode, and `--heap` for the dma-heap probes; never run `gpuctl amdgpu` without one of them on this phone (udmabuf).
 
 On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-composited Lock Screen was
 visible. With the Metal compositor, backboardd and SpringBoard drew for 270 s without a GPU timeout.
@@ -1486,7 +1498,10 @@ reports the renderer's capset queries, including the driver version, external re
 ring count. This query does not import buffers or submit GPU commands. On the Galaxy A56 (no KGSL) `gpuctl amdgpu [NODE] [-v]`
 runs the amdgpu renderer's self-test instead (not part of the run of all): the steps and lines of
 [a56-gpu.md](devices/a56-gpu.md) section 2, last line `ok` or `FAILED at: ...`. `--heap` uses a system DMA-heap buffer (a
-`ram-heap=1` session's memory) instead of a udmabuf. `--coherence` runs instead a CPU/GPU coherence probe on that
+`ram-heap=1` session's memory) instead of a udmabuf. `--userptr` first probes `AMDGPU_GEM_USERPTR` on a 4 MiB memfd
+mapping (each flag set, then GPU and CPU writes both ways, then check 3: one BO over a window of 16 mappings of the
+memfd's pages in reverse order), then runs the self-test with the RAM as userptr BOs (a `gpu-userptr=1` session's
+import); `--coherence` runs instead a CPU/GPU coherence probe on that
 memory: a GPU `WRITE_DATA` read by the CPU with and without `DMA_BUF_IOCTL_SYNC` START|READ, then a CPU write
 with no clean copied by a GPU `COPY_DATA`; it prints one verdict per direction (`coherent` or `NOT coherent`). The steps:
 

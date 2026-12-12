@@ -389,10 +389,10 @@ impl Session {
                                                         // below the window (mem.rs, fix-ram-hugepages), so the address of offset 0 is fd_phys, not phys. With phys,
                                                         // every page of a frame was read 16 KiB too low, from another guest page: the screen showed stripes.
         if m.chunks != 0 {
-            // ram-heap: the RAM is several dma-bufs, and the helper takes one file from its offset 0 (the first chunk
+            // ram-heap or ram-split: the RAM is several files, and the helper takes one file from its offset 0 (the first chunk
             // only); xnuhost copies the frames itself (the helper never answers on the A55 anyway, docs/devices/a55.md).
             logi!(
-                "display: direct frames off: the guest's RAM is {} dma-bufs (ram-heap=1); xnuhost copies the frames",
+                "display: direct frames off: the guest's RAM is {} files (ram-heap=1 or ram-split=1); xnuhost copies the frames",
                 m.chunks
             );
         } else {
@@ -746,6 +746,14 @@ impl Session {
             }
             let m = mem::state();
             let pool = mem::ram(phys + window, pool_bytes).map_or(std::ptr::null_mut(), |p| p.as_ptr());
+            // How the RAM reaches the GPU (gpu3d::RamImport).
+            let import = if m.heap {
+                gpu3d::RamImport::Heap
+            } else if config.gpu_userptr {
+                gpu3d::RamImport::Userptr
+            } else {
+                gpu3d::RamImport::Udmabuf
+            };
             let sys: std::sync::Arc<dyn gpu3d_amdgpu::Dev> = std::sync::Arc::new(gpu3d_amdgpu::System);
             let build = self.image_set.as_ref().map(|s| s.build.clone());
             let kernel = config.kernel.clone();
@@ -765,7 +773,7 @@ impl Session {
                     addon_read = Some(addon);
                     found
                 },
-                || gpu3d_amdgpu::selftest::run(sys.clone(), node, m.heap, gpu_log),
+                || gpu3d_amdgpu::selftest::run(sys.clone(), node, import, gpu_log),
             );
             let fail = |why: String| {
                 if config.gpu == Gpu::ThreeD {
@@ -798,7 +806,7 @@ impl Session {
                         pool,
                         phys + window,
                         pool_bytes,
-                        m.heap,
+                        import,
                         gpu_log,
                     );
                     match opened {

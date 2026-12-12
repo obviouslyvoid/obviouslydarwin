@@ -35,6 +35,10 @@ fault_around_pages = 8
 # [F] no /dev/kgsl-3d0; sgpu render nodes renderD128 / renderD129, /dev/udmabuf, /dev/dma_heap/system.
 # [I] 2D until the Metal path draws (docs/devices/s25-fe.md, "GPU bring-up").
 backend = "2d"
-# [F] ram-heap=1, as the A55: a udmabuf PRIME import into sgpu blocks and froze the phone (2026-12-10); the guest's RAM is
-# /dev/dma_heap/system dma-bufs, coherent with the GPU.
-ram_heap = true
+# [F] a memfd RAM made userptr BOs (gpu-userptr=1, 2026-12-12): a udmabuf PRIME import into sgpu froze the phone
+# (2026-12-10), and the dma-heap RAM (ram-heap=1) sent every task page map through Samsung's global dma-buf tracker.
+# GEM_USERPTR with VALIDATE|REGISTER is taken and coherent both ways (gpuctl amdgpu --userptr).
+ram_heap = false
+userptr = true
+# [F] ram-split=1 (2026-12-12): one memfd per 4 MiB of RAM, so the tasks' maps do not all take one file's i_mmap_rwsem.
+ram_split = true

@@ -2049,6 +2049,10 @@ fn host_device() {
                     assert_eq!(c.ram_session_reserve, want.ram_session_reserve.max(min));
                 }
                 "ram-heap" => assert!(c.ram_heap == want.ram_heap && !c.ram_lock && !c.ram_prefault),
+                "gpu-userptr" => assert_eq!(c.gpu_userptr, want.gpu_userptr && !c.ram_heap),
+                "ram-split" => {
+                    assert!(c.ram_split == (want.ram_split && !c.ram_heap) && (!c.ram_split || !c.ram_giveback))
+                }
                 _ => assert_eq!(c.hw, hw.hw),
             }
         }

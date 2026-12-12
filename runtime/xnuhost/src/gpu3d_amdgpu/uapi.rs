@@ -539,3 +539,20 @@ pub mod cap {
         pub const SIZE: usize = 416;
     }
 }
+
+/// struct drm_amdgpu_gem_userptr: a GEM object over a range of this process's memory (amdgpu_gem_userptr_ioctl).
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+pub struct GemUserptr {
+    pub addr: u64,
+    pub size: u64,
+    pub flags: u32,
+    /// out: the new GEM handle
+    pub handle: u32,
+}
+
+pub const DRM_IOCTL_AMDGPU_GEM_USERPTR: u32 = iowr(b'd', BASE + 0x11, size_of::<GemUserptr>());
+pub const AMDGPU_GEM_USERPTR_READONLY: u32 = 1 << 0;
+pub const AMDGPU_GEM_USERPTR_ANONONLY: u32 = 1 << 1;
+pub const AMDGPU_GEM_USERPTR_VALIDATE: u32 = 1 << 2;
+pub const AMDGPU_GEM_USERPTR_REGISTER: u32 = 1 << 3;

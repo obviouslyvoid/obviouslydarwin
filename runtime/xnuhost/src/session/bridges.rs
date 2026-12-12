@@ -1308,10 +1308,10 @@ impl Bridges {
                     // the decoder's pictures go straight into the pool: the helper maps it from the RAM's memfd
                     let m = crate::mem::state();
                     if m.chunks != 0 {
-                        // ram-heap: the pool spans several of the RAM's dma-bufs, and the helper maps one file from an
+                        // ram-heap or ram-split: the pool spans several of the RAM's files, and the helper maps one file from an
                         // offset (mem.rs): no direct pool with the heap RAM.
                         logi!(
-                            "encoder: the pool is not handed to the helper: the guest's RAM is {} dma-bufs (ram-heap=1)",
+                            "encoder: the pool is not handed to the helper: the guest's RAM is {} files (ram-heap=1 or ram-split=1)",
                             m.chunks
                         );
                     } else if m.fd >= 0 && pool.pa >= m.fd_phys {

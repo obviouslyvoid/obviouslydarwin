@@ -15,7 +15,7 @@
 //!   gpuctl            all of them, in this order; `routes` only reports there (its failures are not the run's)
 //!   gpuctl amdgpu-info [NODE]
 //!                     query the AMDGPU device and capset fields without importing buffers or submitting work.
-//!   gpuctl amdgpu [NODE] [--heap]
+//!   gpuctl amdgpu [NODE] [--heap | --userptr]
 //!                     the Galaxy A56's path (an amdgpu render node, default /dev/dri/renderD128; not in the run of
 //!                     all): xnuhost's start-time self-test (gpu3d_amdgpu/selftest.rs), the fork's raw steps (a udmabuf
 //!                     imported, mapped, a GFX NOP IB run, its fence waited for), then the same through the amdgpu
@@ -28,6 +28,8 @@
 //!                     --cs-matrix (with --heap): instead, which submissions the kernel takes: a NOP IB on GFX and on
 //!                     compute, without a user fence, with one in a two-page and in a one-page buffer, and on compute
 //!                     with IB flag 0x8; one "cs-matrix: CASE: accepted, ran | refused: why" line each
+//!                     --userptr: instead, whether the kernel takes a memfd mapped here as a userptr BO (GEM_USERPTR,
+//!                     each flag set), and whether the GPU then reads and writes it coherently (WRITE_DATA, COPY_DATA)
 //! It stands where virtio_gpu.rs stands in xnuhost: the same renderer (gpu3d_kgsl.rs), a memfd of its own as the guest's
 //! RAM. Each step prints what it found; the last line is "ok" or the step that failed and why. Nothing is left behind:
 //! the KGSL contexts and the memory go with the process.
@@ -1308,9 +1310,10 @@ fn amdgpu(args: &[String]) -> i32 {
     let heap = args.iter().any(|a| a == "--heap");
     let coherence = args.iter().any(|a| a == "--coherence");
     let cs_matrix = args.iter().any(|a| a == "--cs-matrix");
+    let userptr = args.iter().any(|a| a == "--userptr");
     let node = args
         .iter()
-        .find(|a| !matches!(a.as_str(), "-v" | "--heap" | "--coherence" | "--cs-matrix"))
+        .find(|a| !matches!(a.as_str(), "-v" | "--heap" | "--coherence" | "--cs-matrix" | "--userptr"))
         .map_or(amd::DEFAULT_NODE, String::as_str);
     let sys: Arc<dyn amd::Dev> = Arc::new(amd::System);
     match amd::node_check(&*sys, node) {
@@ -1322,8 +1325,24 @@ fn amdgpu(args: &[String]) -> i32 {
     }
     println!(
         "RAM: {}",
-        if heap { "a dma-buf of /dev/dma_heap/system (ram-heap)" } else { "a udmabuf of a sealed memfd" }
+        if heap {
+            "a dma-buf of /dev/dma_heap/system (ram-heap)"
+        } else if userptr {
+            "a memfd mapped here, as userptr BOs (gpu-userptr; no dma-buf)"
+        } else {
+            "a udmabuf of a sealed memfd"
+        }
     );
+    if userptr && !heap {
+        // The probe first (each flag, coherence both ways), then the session's self-test in userptr mode below.
+        match amd::selftest::userptr(&*sys, node, log_line) {
+            Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
+            Err(line) => {
+                println!("FAILED at: {line}");
+                return 1;
+            }
+        }
+    }
     if coherence || cs_matrix {
         let probe = if cs_matrix { amd::selftest::cs_matrix } else { amd::selftest::coherence };
         return match probe(&*sys, node, heap, log_line) {
@@ -1338,7 +1357,15 @@ fn amdgpu(args: &[String]) -> i32 {
             }
         };
     }
-    match amd::selftest::run(sys, node, heap, log_line) {
+    use xnuhost::gpu3d::RamImport;
+    let import = if heap {
+        RamImport::Heap
+    } else if userptr {
+        RamImport::Userptr
+    } else {
+        RamImport::Udmabuf
+    };
+    match amd::selftest::run(sys, node, import, log_line) {
         Ok(()) => {
             println!("ok");
             0
@@ -1402,7 +1429,7 @@ fn main() {
     }
     let all = what == "all";
     if !all && !["nodes", "routes", "probe", "submit", "large"].contains(&what) {
-        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [--coherence | --cs-matrix] [-v]\n       gpuctl addon FILE [BUILD]");
+        eprintln!("usage: gpuctl [nodes|routes|probe|submit|large] [-v]\n       gpuctl amdgpu-info [NODE]\n       gpuctl amdgpu [NODE] [--heap] [--coherence | --cs-matrix | --userptr] [-v]\n       gpuctl addon FILE [BUILD]");
         std::process::exit(2);
     }
     if all || what == "nodes" {

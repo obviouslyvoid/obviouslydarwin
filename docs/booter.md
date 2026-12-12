@@ -110,6 +110,7 @@ xnuhost --selftest            # on the phone: page size, address bits, PAC keys 
 | `--set ram-pagetable-percent=N` | 0 (8 before 2026-11-23) | page tables as a share of the guest's RAM on top of `ram-task-cost`, 0 to 50 |
 | `--set ram-huge=0\|1` | 1 | 1: 2 MiB host pages for xnuhost's window of the RAM where the host allows them (shmem THP by `MADV_HUGEPAGE`; only with the RAM held fixed); section 2.2, "2 MiB pages" |
 | `--set ram-heap=0\|1` | 0 (1 on the Galaxy A55's row) | 1: the RAM is dma-bufs of `/dev/dma_heap/system`, 4 MiB each (not a memfd), because the phone's amdgpu calls `dma_buf->ops->get_flags` on an import and a udmabuf has no such op ([a55.md](devices/a55.md), "the sgpu panic and route B"); 4 MiB chunks bound the system heap's mmap walk (one chunk's list per map), and 1024 of them cap the RAM file at 4 GiB. Their pages are allocated at once and never reclaimed, so `ram-prefault`, `ram-lock`, `ram-ondemand`, `ram-giveback` and `ram-huge` are off, and `ram=auto`'s refresh cannot grow them. The 3D renderer imports each chunk once per context, at the guest pages' offsets in it |
+| `--set ram-split=0\|1` | 0 (1 on the Galaxy S25 FE's row) | 1: the memfd RAM is one memfd per 4 MiB chunk (`RAM_CHUNK`), made one after the other so their descriptors are one run (the stubs' seccomp filter admits that run, as for `ram-heap=1`) and mapped side by side in the RAM window. Each `mmap`/`munmap` of a file takes that file's `i_mmap_rwsem` and inserts into its interval tree; with one memfd every task's map queues on the same lock and tree, with chunks only on its own chunk's. The pages are locked and prefaulted as a single memfd's; `ram-ondemand` and `ram-giveback` are off and `ram=auto` cannot grow the RAM (the number of files is fixed). `ram-heap=1` wins over it |
 | `--set ram-percent=N` | 90 | `ram=auto`'s share of `MemTotal`, 10 to 100 |
 | `--set ram-host-floor=SIZE` | 1.5G | what `ram=auto` always leaves the host |
 | `--set host-mem-log=SECONDS` | 30 | a `memory: host MemAvailable` line every so often; 0 = only at the start and the stop |
@@ -376,6 +377,11 @@ multiple of 2 MiB away from the link base, which is the slide the kernel finds w
 
 ### 2.2 Memory
 
+- With an amdgpu renderer the RAM memfd (next item) reaches the GPU as udmabufs, or with `gpu-userptr=1` (the S25 FE)
+  as userptr BOs: each blob's pages mapped in order into a window of its own in xnuhost, one BO over it per GPU
+  context (docs/gpu.md, "Galaxy S25 FE").
+- With `ram-split=1` (the S25 FE) the memfd RAM is one memfd per 4 MiB chunk, so the tasks' maps spread over many
+  files' mapping locks (section 1).
 - One memfd is the guest's RAM (its size: section 1, `ram=auto`); with `ram-heap=1` dma-bufs of
   `/dev/dma_heap/system` instead (the Galaxy A55, section 1), 4 MiB each (`mem.rs` `RAM_CHUNK_SHIFT`): the system
   heap's `mmap` walks its scatter-gather list from the buffer's start, page by page (4 KiB pages after Android has
