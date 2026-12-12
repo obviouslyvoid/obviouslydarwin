@@ -350,6 +350,10 @@ struct rwa_texture {
    unsigned base_level, levels, base_layer;
    bool is_view;
 
+   /* The GPU buffer over another's memory that `res` is laid over (rwa_texture_from_memory): one
+    * reference, released with the texture. NULL for every other texture. */
+   struct pipe_resource *backing;
+
    /* what MTLTextureUsage allowed, which is checked at every dispatch: a kernel that
     * writes a texture the application declared read-only is an application's mistake,
     * and Metal itself catches it -- so this library has to as well, or it is the
@@ -1945,6 +1949,68 @@ rwa_texture_from_buffer(struct rwa_buffer *buffer, const struct rwa_texture_shap
    return texture_of_shape(device, shape, &import, why, why_size);
 }
 
+/*
+ * A texture over memory of this process's own, in place (air_metal.h): what an IOSurface becomes on a GPU
+ * whose kernel hands no surface over by ID. The pages are made a GPU buffer (resource_from_user_memory:
+ * on the S25 FE the winsys's buffer_from_ptr, Darwin's CREATE_BLOB_USER, the host importing those guest
+ * pages as it does every BO's), and the texture is laid over that buffer exactly as rwa_texture_from_buffer
+ * lays one over a Metal buffer, with the same refusals.
+ */
+struct rwa_texture *
+rwa_texture_from_memory(struct rwa_device *device, const struct rwa_texture_shape *shape, void *memory,
+                        size_t size, size_t offset, size_t row_bytes, char *why, size_t why_size)
+{
+   RWA_GUARD();
+   const struct rwa_pixel_format *fmt = shape ? pixel_format(shape->pixel_format) : NULL;
+   unsigned height = shape && shape->height ? shape->height : 1;
+
+   if (!device || !memory || !size) {
+      say(why, why_size, "a texture over no memory");
+      return NULL;
+   }
+   if (((uintptr_t)memory & 4095) || (size & 4095) || size > UINT32_MAX) {
+      say(why, why_size, "%zu bytes at %p are not whole 4 KiB pages under 4 GiB, which is what the GPU "
+                         "can be given of a process's memory", size, memory);
+      return NULL;
+   }
+   if (fmt && (offset > size || row_bytes * height > size - offset)) {
+      say(why, why_size, "%u rows of %zu bytes from offset %zu of %zu bytes of memory", height, row_bytes,
+          offset, size);
+      return NULL;
+   }
+   if (device->software || !device->screen->resource_from_user_memory ||
+       !device->screen->resource_get_handle) {
+      say(why, why_size, "%s takes no memory of a process's own for the GPU", rwa_device_name(device));
+      return NULL;
+   }
+   const struct pipe_resource templ = {
+      .target = PIPE_BUFFER, .format = PIPE_FORMAT_R8_UNORM, .width0 = (unsigned)size, .height0 = 1,
+      .depth0 = 1, .array_size = 1, .bind = PIPE_BIND_SHADER_BUFFER, .usage = PIPE_USAGE_DEFAULT };
+   struct pipe_resource *res = device->screen->resource_from_user_memory(device->screen, &templ, memory);
+   if (!res) {
+      say(why, why_size, "%s would not make %zu bytes at %p a GPU buffer (the guest kernel's "
+                         "CREATE_BLOB_USER of those pages, or the host's import of them, said no: the "
+                         "plug-in's log has vdrm-darwin's line)", rwa_device_name(device), size, memory);
+      return NULL;
+   }
+   struct winsys_handle out = { .type = WINSYS_HANDLE_TYPE_FD };
+   if (!device->screen->resource_get_handle(device->screen, NULL, res, &out, 0)) {
+      say(why, why_size, "%s would not hand a buffer over this memory to a texture", rwa_device_name(device));
+      pipe_resource_reference(&res, NULL);
+      return NULL;
+   }
+   const struct rwa_surface_import import = {
+      .id = (int)out.handle, .offset = (unsigned)offset, .row_bytes = (unsigned)row_bytes,
+      .kind = "surface's memory" };
+   struct rwa_texture *texture = texture_of_shape(device, shape, &import, why, why_size);
+   if (!texture) {
+      pipe_resource_reference(&res, NULL);
+      return NULL;
+   }
+   texture->backing = res;
+   return texture;
+}
+
 /* Metal's view casts, from Apple's table for -newTextureViewWithPixelFormat:textureType:
  * levels:slices: (1D -> 1D; 2D -> 2D, 2DArray; 2DArray, Cube, CubeArray -> any of those four;
  * 3D -> 3D). The table has no row for the others, so each is its own type only. */
@@ -2134,6 +2200,7 @@ rwa_texture_destroy(struct rwa_texture *texture)
       pipe_resource_reference(&uv, NULL);
    }
    pipe_resource_reference(&texture->res, NULL);
+   pipe_resource_reference(&texture->backing, NULL);
    free(texture);
 }
 

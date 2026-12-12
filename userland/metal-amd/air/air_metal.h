@@ -189,6 +189,19 @@ struct rwa_texture *rwa_texture_from_buffer(struct rwa_buffer *buffer,
 					    size_t row_bytes, char *why, size_t why_size);
 
 /*
+ * A texture over memory of this process's own, in place: `size` bytes at `memory` (whole 4 KiB pages: an
+ * IOSurface's mapping) made one GPU buffer, and a linear 2D image of `shape` laid over it from `offset` with
+ * `row_bytes` a row, refused as rwa_texture_from_buffer refuses (radeonsi: rows of 256-byte multiples). What
+ * the GPU writes lands in that memory and what the CPU writes there the GPU reads; nothing is copied. The
+ * memory must stay mapped until rwa_texture_destroy. Looked up by name, so a library without it is still a
+ * library.
+ */
+struct rwa_texture *rwa_texture_from_memory(struct rwa_device *device,
+					    const struct rwa_texture_shape *shape, void *memory,
+					    size_t size, size_t offset, size_t row_bytes, char *why,
+					    size_t why_size);
+
+/*
  * A view: a second texture over `texture`'s memory (one more reference on the same
  * resource), which is -newTextureViewWithPixelFormat:textureType:levels:slices:. It shows
  * `levels` levels from `first_level` and `slices` slices from `first_slice`, both counted

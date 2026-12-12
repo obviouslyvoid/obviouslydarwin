@@ -57,6 +57,18 @@ dereference as a bindless handle, which index-only AIR instructions lack.
   (GFX9 to GFX11, `ac_surface_get_pitch_align`). Any other row length is served as a copy, refreshed from the
   buffer at each commit and written back after a command buffer that may write it (`redwoodmetal.m`,
   `-newTextureWithDescriptor:offset:bytesPerRow:`). Booted on the S25 FE.
+- An IOSurface is drawn in place over its own pages: `-newTextureWithDescriptor:iosurface:plane:` gives the
+  surface's mapping (whole 4 KiB pages) to `rwa_texture_from_memory`, which makes it one GPU buffer
+  (`resource_from_user_memory`, the winsys's `buffer_from_ptr`) and lays the texture over it as above. Under the
+  winsys, Mesa patch `0010-amdgpu-darwin-user-memory.patch` sends a GEM_NEW with Darwin's `CREATE_BLOB_USER`
+  (`vdrm_darwin_bo_create_user`): the guest kernel wires the pages and the host renderer imports them like any
+  other BO's pages (`gpu3d_amdgpu.rs`, `BLOB_HOST3D_GUEST`). A two-plane surface, rows that are not a multiple
+  of 256 bytes, or a refusal from the kernel or the host fall back to the copy (filled from the surface when its
+  seed moves, written back after the command buffer), with the reason in the plug-in's log (`SURF ... is not
+  drawn in place: ...`). `[F]` Before this, every surface was a copy: on the S25 FE a 720x1560 BGRA swap surface
+  cost 174 ms of upload alone (`PERF ... 1 surface copies, 4485 KB in 174.2 ms`), and backboardd's swap surfaces
+  already have 3072-byte rows. Host-tested only (`host-test.sh`, the library compiles; softpipe imports nothing).
+  `[U]` Not booted.
 - `[F]` Texture usage bits 0x4000 and 0x10000 are Metal's private `NoConcurrentAccess` and `BlockWritesOnly`
   hints (`MTLTextureUsageString`, 24B156). The AIR library accepts them. Booted on the S25 FE.
 - In backboardd, the plug-in holds QuartzCore's EDR headroom, FP16 threshold, EDR mirroring and IsVirtualDevice

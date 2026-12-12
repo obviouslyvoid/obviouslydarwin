@@ -4,8 +4,8 @@
  * a13e406's userland/src/redwoodmetal.m (MIT, userland/metal-amd/NOTICE), changed only where it spoke to Jesvi's
  * kernel or GPU: the device class is OneiOSRadeonMetalDevice (K3); no RedwoodGPU/RedwoodMali client (every buffer is
  * Mesa's); the compiler library is libOneiOSRadeonAir.dylib beside the executable, whose screen is the A56's radeonsi
- * (air/air_metal.c); -name is Mesa's; the alignments are RDNA3's; IOSurfaces are served as copies (no in-place
- * import here); the device is declined in backboardd and Jesvi's metaloff processes (rm_offered); the log is m2m.h's
+ * (air/air_metal.c); -name is Mesa's; the alignments are RDNA3's; an IOSurface is drawn in place over its own pages
+ * (rwa_texture_from_memory) or, failing that, served as a copy; the device is declined in backboardd and Jesvi's metaloff processes (rm_offered); the log is m2m.h's
  * OneiOS channel (os_log and the kernel's oneios-gpu-text rows). Each change is marked "OneiOS" where it is. Jesvi's
  * text below speaks of its phones (the Adreno 7c+ redwood, the S20's Mali-G77) and its docs/metal.md, kept as written.
  */
@@ -533,6 +533,9 @@ static struct {
 	int (*ubo_stats)(uint64_t[3]);         /* (optional) constant buffers bound directly or copied: rwa_ubo_stats */
 	struct rwa_texture *(*texture_from_buffer)(struct rwa_buffer *, const struct rwa_texture_shape *, size_t,
 						   size_t, char *, size_t);
+	/* (optional) a texture over this process's own pages, in place: an IOSurface (rwa_texture_from_memory) */
+	struct rwa_texture *(*texture_from_memory)(struct rwa_device *, const struct rwa_texture_shape *, void *, size_t,
+						   size_t, size_t, char *, size_t);
 	struct rwa_texture *(*texture_view)(struct rwa_texture *, unsigned, unsigned, unsigned,
 					    unsigned, unsigned, unsigned, char *, size_t);
 	struct rwa_sampler *(*sampler_create)(struct rwa_device *,
@@ -639,6 +642,7 @@ mesa_available(void)
 	*(void **)&mesa.gpu_cache_stats = dlsym(mesa.handle, "rwa_gpu_cache_stats");
 	*(void **)&mesa.ubo_stats = dlsym(mesa.handle, "rwa_ubo_stats");
 	*(void **)&mesa.texture_from_buffer = dlsym(mesa.handle, "rwa_texture_from_buffer");
+	*(void **)&mesa.texture_from_memory = dlsym(mesa.handle, "rwa_texture_from_memory");
 	*(void **)&mesa.sampler_create = dlsym(mesa.handle, "rwa_sampler_create");
 	*(void **)&mesa.sampler_destroy = dlsym(mesa.handle, "rwa_sampler_destroy");
 	*(void **)&mesa.dispatch = dlsym(mesa.handle, "rwa_dispatch");
@@ -4708,8 +4712,8 @@ rw_shader_cache_dir(void)
  * (720 'RGhA' pixels, 5760 bytes a row) were all refused by CoreAnimation ("Row bytes (5760) not
  * 256 aligned", 136 times a boot) and no frame reached the panel. A surface whose rows radeonsi
  * cannot import in place is served as a copy and written back after the command buffer, so 64
- * costs a copy where 256 cost the whole frame. Aligning the kernel's surfaces to 256 would let
- * them import in place. */
+ * costs a copy where 256 cost the whole frame. A surface whose rows are a multiple of 256 is drawn in
+ * place over its own pages (-newTextureWithDescriptor:iosurface:plane:). */
 - (NSUInteger)iosurfaceTextureAlignmentBytes         { return 64; }
 - (NSUInteger)iosurfaceReadOnlyTextureAlignmentBytes { return 64; }
 
@@ -4767,13 +4771,13 @@ rw_shader_cache_dir(void)
 	shape.sample_count = (unsigned)[d sampleCount];
 	shape.usage = (unsigned)[d usage];
 	/*
-	 * OneiOS, the A56: no texture over an IOSurface's own memory yet. Jesvi-iOS imported a surface in place
-	 * through its kernel (kRedwoodSurface on RedwoodGPU: the surface's pages as a GPU buffer, its ID as the
-	 * "dmabuf" Mesa imports; src/redwooddrawable.m, not taken). The A56's kernel and Mesa have no such import
-	 * (docs/devices/a56-gpu.md section 4), so every surface is served the way Jesvi served the ones its GPU could not
-	 * import: a texture of our own, filled from the surface (-redwoodCopySurface, again when its seed moves)
-	 * and written back after the GPU drew into it (-redwoodWriteBackCopy). The surface is described from
-	 * IOSurface's own calls, per plane for a two-plane one.
+	 * OneiOS: Jesvi-iOS imported a surface by its ID through its kernel (kRedwoodSurface on RedwoodGPU,
+	 * src/redwooddrawable.m, not taken); this port's kernel has no such import. A surface is drawn in place
+	 * over its own pages when the library can (rwa_texture_from_memory, below), and otherwise served the
+	 * way Jesvi served the ones its GPU could not import: a texture of our own, filled from the surface
+	 * (-redwoodCopySurface, again when its seed moves) and written back after the GPU drew into it
+	 * (-redwoodWriteBackCopy). The surface is described from IOSurface's own calls, per plane for a
+	 * two-plane one.
 	 */
 	texture = NULL;
 	BOOL force_copy = NO;
@@ -4812,6 +4816,50 @@ rw_shader_cache_dir(void)
 		}
 	} else {
 		snprintf(why, sizeof(why), "no IOSurface");
+	}
+	/*
+	 * In place first: the surface's own pages made a GPU buffer and the texture laid over it
+	 * (rwa_texture_from_memory, Darwin's CREATE_BLOB_USER). The GPU then draws into and samples the
+	 * surface itself, with no upload before a command buffer and no read-back after it: on the S25 FE
+	 * the copy of a 720x1560 swap surface cost 170 to 280 ms of processor time each way, every frame.
+	 * A two-plane surface, rows radeonsi cannot lay out (multiples of 256 bytes), or a refusal from the
+	 * kernel or the host is served by the copy below, and says why.
+	 */
+	if (texture == NULL && took.surface != 0 && mesa.texture_from_memory != NULL) {
+		static size_t (*planes)(void *), (*alloc_size)(void *);
+		static void *(*surface_base)(void *);
+		char why2[512] = "";
+
+		if (surface_base == NULL) {
+			*(void **)&planes = dlsym(RTLD_DEFAULT, "IOSurfaceGetPlaneCount");
+			*(void **)&alloc_size = dlsym(RTLD_DEFAULT, "IOSurfaceGetAllocSize");
+			*(void **)&surface_base = dlsym(RTLD_DEFAULT, "IOSurfaceGetBaseAddress");
+		}
+		uintptr_t base = surface_base != NULL ? (uintptr_t)surface_base(s) : 0;
+		size_t bytes = alloc_size != NULL ? alloc_size(s) : 0;
+
+		if (base == 0 || bytes == 0 || planes == NULL) {
+			strlcpy(why2, "IOSurface gave no base address or size", sizeof(why2));
+		} else if (planes(s) > 1) {
+			strlcpy(why2, "it has two planes", sizeof(why2));
+		} else {
+			uintptr_t start = base & ~(uintptr_t)4095;
+			size_t span = ((base - start) + bytes + 4095) & ~(size_t)4095;
+			struct rwa_texture *own = mesa.texture_from_memory(_mesa, &shape, (void *)start, span,
+			    (size_t)(base - start), took.rowBytes, why2, sizeof(why2));
+
+			if (own != NULL) {
+				RW_AGAIN('I', "SURF", "surface %u is %ux%u at %u bytes a row: drawn in place\n",
+				    took.surface, took.width, took.height, took.rowBytes);
+				RedwoodMetalTexture *in_place = [[RedwoodMetalTexture alloc] initWithRedwoodDevice:self
+												    texture:own
+												      shape:&shape];
+				[in_place redwoodSetIOSurface:s plane:p];   /* retained: its pages stay mapped */
+				return in_place;
+			}
+		}
+		RW_AGAIN('W', "SURF", "surface %u (%u bytes a row) is not drawn in place: %s\n", took.surface,
+		    took.rowBytes, why2);
 	}
 	if (texture == NULL && took.surface != 0 && (took.rowBytes % 64 != 0 || force_copy) &&
 	    mesa.texture_create != NULL && mesa.texture_write != NULL) {

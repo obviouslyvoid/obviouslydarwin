@@ -216,7 +216,8 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     and `rowAlignMask` 63 to IOSurface.framework), and the plug-in answered 256 for
     `iosurfaceTextureAlignmentBytes`, which CoreAnimation checks first. Fixed in the plug-in, `[U]` not yet
     booted: it answers 64, and such surfaces are served as copies written back after each command buffer (a CPU
-    copy a frame). `[U]` Aligning the kernel's surfaces to 256 instead would let radeonsi import them in place.
+    copy a frame). Surfaces whose rows are a multiple of 256 bytes are now drawn in place instead
+    ([Textures over buffers](../gpu.md#textures-over-buffers-and-the-framebuffer-format), `[U]` not booted).
   - `[F]` Booted 2026-12-11 with that: the alignment refusal is gone (`W SURF surface 2 is 720x1560 at 5760 bytes
     a row ... served as a copy`), and the guest's GPU report counted its first frames (`frames +35` in 10 s).
     Then backboardd ended on its first commit, and again after each restart (pids 63, 229, 254):
@@ -374,7 +375,7 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
 
 ## Open questions
 
-- `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). Every IOSurface is served as a copy, so each frame drawn into the swap surface is uploaded (about 250 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU take turns; drawing into the surface's own memory would remove both copies.
+- `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). In those boots every IOSurface was served as a copy, so each frame drawn into the swap surface was uploaded (about 170 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU took turns. Single-plane surfaces with 256-byte rows are now drawn in place over their own pages ([Textures over buffers](../gpu.md#textures-over-buffers-and-the-framebuffer-format)); `[U]` not booted, so the effect on heat and frame time is unmeasured.
 - `[F]` In the 12-minute Metal session, the battery rose from 30.7 °C to 41.4 °C in 210 s.
   The first cameracaptured abort was at 238 s. At 90 s the host used 816% of 1000% CPU, with 469%
   in system time and 376% attributed to xnuhost (overlapping counters). The peak 30 s battery
