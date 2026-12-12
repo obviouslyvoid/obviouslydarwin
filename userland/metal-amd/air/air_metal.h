@@ -1026,6 +1026,23 @@ struct rwa_render_info {
 	 */
 	unsigned blend_enabled_mask;
 	unsigned color_write_masks;
+
+	/*
+	 * Where creation spent its time, in nanoseconds, per stage: `*_translate_ns` is AIR to
+	 * NIR (air_to_nir), `*_finalize_ns` this library's lowering for Gallium
+	 * (finalize_for_gallium and what make_stage_cso does around it), and `*_driver_ns` the
+	 * driver's create_vs_state / create_fs_state. radeonsi compiles to machine code on its
+	 * own threads after that call (si_schedule_initial_compile) and at the first draw
+	 * (si_shader_select), so none of the three includes ACO. A generated vertex stage
+	 * reports 0 for its translation. Appended like the fields above: rebuild both sides.
+	 */
+	uint64_t fragment_translate_ns, vertex_translate_ns;
+	uint64_t fragment_finalize_ns, vertex_finalize_ns;
+	uint64_t fragment_driver_ns, vertex_driver_ns;
+
+	/* 1 when the stage is one an earlier pipeline already handed the driver (the same NIR:
+	 * make_stage_cso), so no new compile was started for it */
+	unsigned fragment_stage_shared, vertex_stage_shared;
 };
 
 /*

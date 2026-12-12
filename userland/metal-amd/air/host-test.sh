@@ -77,6 +77,8 @@ check aggphi "$(has "$W/aggphi.out" 'buffer 0 was written; first six words 00000
 RWA_SOFTWARE=1 "$TEST" --draw "$W/fragpos.bc" fragPos 125 > "$W/fragpos.out" 2>&1
 check render "$(grep -A4 'pixel at (0, 0) of attachment 0' "$W/fragpos.out" | tr -s ' \n' ' ' | grep -q 'came back as: 0.5 0.5 0 1'; echo $?)" \
   "fragPos at (0,0) is 0.5 0.5 0 1"
+check render "$(has "$W/fragpos.out" 'the same function at format 115: fragment stage shared')" \
+  "a second pipeline of the same function shares the fragment stage"
 
 RWA_SOFTWARE=1 "$TEST" --argbufs "$W/argbuf_set.bc" > "$W/argbufs.out" 2>&1
 check argbufs "$(has "$W/argbufs.out" 'encodedLength 40 +alignment 8 +5 members')" "argbuf_set declares 5 members, 40 bytes"

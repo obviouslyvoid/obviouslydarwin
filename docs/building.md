@@ -1645,7 +1645,11 @@ unpacked into `out/metal-amd/libdrm-2.4.133` for its headers and amdgpu library.
 IOS_TARGET=arm64-apple-ios16.5` (the script's defaults) and `-D_DARWIN_C_SOURCE`; the build directory
 (`out/metal-amd/build-ios`) is set up again when the SDK, target, stubs or compiler change. Options: release,
 `-Dgallium-drivers=radeonsi -Damdgpu-virtio=true -Dllvm=disabled -Damd-use-llvm=false -Doneios-radeonsi-screen=true
--Doneios-libdrm-dir=...`, every GL, EGL, GBM and Vulkan part off. Both binaries are signed by `oneios-tool ios sign`
+-Doneios-libdrm-dir=... -Dshader-cache=enabled -Dradeonsi-build-id=ID`, every GL, EGL, GBM and Vulkan part off.
+ID is the first 40 hex digits of the sha256 of the Mesa pin and the patch set (`cache_options` in the script): radeonsi
+keys its disk cache by it, and on iOS Mesa would otherwise take the library file's time, which is not
+known to stay the same from one boot to the next. A build directory made before these options gets them with `meson configure` (`out/metal-amd/cache-options`
+records the last ones). Both binaries are signed by `oneios-tool ios sign`
 and checked by `oneios-tool ios macho-check --arch arm64 --tbd out/ios16-tbd` (arm64: the default `--arch arm64e` is
 iOS 27's). After `mesa`, `userland/metal-amd/air/build.sh MESA_SOURCE BUILD_DIR` runs when it exists, then
 `userland/metal-amd/gl/build.sh MESA_SOURCE BUILD_DIR` (the A56's OpenGL ES: GLES and softpipe turned on in BUILD_DIR, the

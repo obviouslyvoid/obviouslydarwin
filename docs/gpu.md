@@ -16,7 +16,7 @@ On `24B156`, iOS opened Metal devices and GPU submissions retired. The CPU-compo
 visible. With the Metal compositor, backboardd and SpringBoard drew for 270 s without a GPU timeout.
 With the plug-in asking CoreAnimation for 8-bit `BGRA` and `[[point_coord]]` lowered for radeonsi, backboardd's
 first Metal-composited frame reached the panel about 4 minutes after the switch. Frames are still slow and the
-phone heats up. See the
+phone heats up; most of the wait is shader compiling ([Shader compile cost](#shader-compile-cost)). See the
 [S25 FE device record](devices/s25-fe.md#gpu-bring-up) and [Radeon build instructions](building.md).
 
 The optional DRM presenter tracks scanout ownership until KMS confirms completion. It can skip unchanged tiles
@@ -68,6 +68,40 @@ dereference as a bindless handle, which index-only AIR instructions lack.
   it backboardd survived its BGRA shaders and its first frame reached the S25 FE's panel.
 - Mesa's stderr in a Metal process goes to `<temporary folder>/oneios-radeonmetal-<process>-<pid>.stderr` when
   fd 2 is a character device. Only the C library's `stderr` FILE is replaced: fd 2 is guarded in backboardd.
+
+### Shader compile cost
+
+Every Metal shader is translated on the phone (AIR -> NIR in the AIR library, then radeonsi and ACO), because
+Apple's prebuilt binaries are for Apple GPUs. A 2D session compiles nothing.
+
+- `[F]` CoreAnimation's general fill shaders `A2Xghfc` and `A3Xghfc` are 93 KB of AIR each, with no function
+  constants: a 52-byte `config_buffer` picks the path at run time, so all of it is compiled (about 105,000 lines of
+  NIR before optimisation). backboardd asks for one pipeline per colour format around them, 13 in all.
+- `[F]` Where creation goes, per pipeline (`PSO pipeline N stages:` in the plug-in's log, from `rwa_render_info`'s
+  `*_translate_ns`, `*_finalize_ns`, `*_driver_ns`): for those shaders 0.3 to 2 s in AIR -> NIR, 0.3 to 1 s in the
+  library's lowering, 0.1 to 0.4 s in `create_fs_state`. ACO is not in it: radeonsi compiles on its own threads
+  (`si_schedule_initial_compile`, up to 8 on this phone) and waits at the first draw (`si_shader_select`).
+- `[F]` That wait held backboardd's first command buffer for 85 to 94 s, and with it the library's lock
+  (`RWA_GUARD`, one recursive mutex for every call), so a pipeline created meanwhile showed the same 92 s.
+- `[F]` Stages are shared: `make_stage_cso` keys a stage by the BLAKE3 of its serialised NIR, taken after the
+  integer outputs are retyped and the depth store dropped, and pipelines with the same key use one driver
+  stage, released by the last of them (`stage_release`). One radeonsi shader serves every colour format, the
+  export being a per-draw part. Before this, each of the 13 pipelines started its own ACO compile of the same
+  shader, because radeonsi's in-memory cache only answers once the first copy is done. Host-tested
+  (`host-test.sh`, `render`: a second pipeline of the same function shares the stage, and the first still draws
+  after the second is destroyed) and booted: every repeat of the two shaders reports `(shared)`. The 1 to 3 s of
+  translation and lowering per repeat remain.
+- `[F]` Mesa's disk cache is on (`-Dshader-cache=enabled`, build id from the Mesa pin and the patches,
+  [building](building.md)). The plug-in sets `MESA_SHADER_CACHE_DIR` before the device opens to a `radeonsi` folder
+  in Metal's own shader cache folder for the process (`MTLGetShaderCachePath`), else `confstr`'s
+  `_CS_DARWIN_USER_CACHE_DIR`, else `$HOME/Library/Caches/<process>`, and logs `shader cache at ...`. Temporary
+  folders are emptied at boot. backboardd's sandbox denies `$HOME/Library/Caches/backboardd` and `$HOME/.cache`;
+  backboardd sets Metal's folder to its system data container before its device opens, so its cache is
+  `/private/var/containers/Data/System/<UUID>/Library/Caches/radeonsi`. chronod's and cameracaptured's are under
+  `/var/mobile/Library/Caches/com.apple.<daemon>/com.apple.metal/radeonsi`. Read back from the Data store with
+  `oneios-tool image apfs-ls --newest --volume Data` after two boots: backboardd's `mesa_shader_cache` held 33
+  entries of the small shaders. `[U]` Whether a boot that finishes the general shader's compile then skips it on
+  the next one.
 
 ## Inherited Qualcomm renderer reference
 

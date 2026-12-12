@@ -738,6 +738,23 @@ run_draw(const char *path, const char *vfunc, const char *func, const char *colo
           info.fragment_buffers, info.fragment_textures, info.fragment_samplers,
           info.generated_vertex_stage ? "generated" : "supplied");
 
+   /* The same functions in a second pipeline at another float format, destroyed again
+    * before the draw below: the driver's stage is shared rather than compiled twice
+    * (make_stage_cso), and the first pipeline still draws after the second is gone. */
+   {
+      struct rwa_render_shape again = shape;
+      for (unsigned i = 0; i < color_count; i++)
+         again.color_format[i] = format[0] == 115 ? 125 : 115;   /* RGBA16Float, RGBA32Float */
+      struct rwa_render_info again_info = { 0 };
+      struct rwa_render *second =
+         rwa_render_create(device, vbitcode, vbitcode_size, vfunc, bitcode, bitcode_size,
+                           func, &again, &again_info, why, sizeof(why));
+      printf("air_metal_test: the same function at format %u: fragment stage %s\n",
+             again.color_format[0],
+             !second ? "(refused)" : again_info.fragment_stage_shared ? "shared" : "not shared");
+      rwa_render_destroy(second);
+   }
+
    /* One colour attachment per format: a 4x4 2D texture, made a render target and also
     * readable so the pixel can be fetched back. 4x4 is air_run's WIDTH x HEIGHT, so the
     * same grid of fragments.

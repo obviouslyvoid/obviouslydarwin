@@ -66,6 +66,10 @@
 #include "util/u_inlines.h"
 #include "util/u_sampler.h"
 #include "util/u_debug.h"
+#include "util/os_time.h"
+#include "util/blob.h"
+#include "util/mesa-blake3.h"
+#include "nir_serialize.h"
 #include "util/set.h"
 
 /* the Metal driver keeps its own copy of this struct (userland/src/redwoodmetal.m) */
@@ -174,6 +178,17 @@ struct rwa_device {
     * reads when the draw or dispatch is emitted, so it has to outlive the bind. */
    uint32_t null_query_word[MESA_SHADER_STAGES][4];
 
+   /* The shader stages handed to the driver, shared between render pipelines whose stage
+    * is the same NIR (make_stage_cso). CoreAnimation asks for one pipeline per colour
+    * format around the same fragment function, and its general fill shaders are 93 KB of
+    * AIR: built once per pipeline, radeonsi compiled each copy again with ACO on its own
+    * threads, a dozen at once, because its in-memory cache only answers after the first
+    * copy is finished. One radeonsi shader serves every colour format (the export code is
+    * a per-draw part), so a stage is keyed by the hash of its NIR as it goes to
+    * finalize_for_gallium -- after the integer outputs were retyped and the depth store
+    * dropped, which are the only things a pipeline's shape changes in it. */
+   struct rwa_stage *stages;
+
    /* What a slot a shader asks is_null_texture about is bound to when the caller left it
     * empty: one texel of zeros of the declared shape, so the GPU is never given an empty
     * descriptor (the shader's own test keeps it from reading it). Made when first needed. */
@@ -184,6 +199,16 @@ struct rwa_device {
       struct pipe_sampler_view *view;
    } placeholder[8];
    unsigned placeholders;
+};
+
+/* One driver stage shared by the pipelines whose NIR is the same (rwa_device.stages). */
+struct rwa_stage {
+   struct rwa_stage *next;
+   blake3_hash key;
+   void *cso;
+   unsigned refs;
+   bool has_extent;
+   unsigned ubo_extent[PIPE_MAX_CONSTANT_BUFFERS];
 };
 
 /*
@@ -773,6 +798,11 @@ rwa_device_close(struct rwa_device *device)
    RWA_GUARD();
    if (!device)
       return;
+   while (device->stages) {   /* a pipeline never destroyed: its stages go with the context */
+      struct rwa_stage *s = device->stages;
+      device->stages = s->next;
+      free(s);
+   }
    if (device->default_sampler)
       device->pipe->delete_sampler_state(device->pipe, device->default_sampler);
    for (unsigned i = 0; i < device->placeholders; i++) {
@@ -6491,10 +6521,55 @@ ubo_read_extents(nir_shader *nir, unsigned ext[PIPE_MAX_CONSTANT_BUFFERS])
    }
 }
 
+static void
+stage_key(const nir_shader *nir, blake3_hash key)
+{
+   struct blob blob;
+
+   blob_init(&blob);
+   nir_serialize(&blob, nir, false);
+   if (blob.out_of_memory) {
+      memset(key, 0, BLAKE3_OUT_LEN);   /* never matches: a key of zeros is not stored */
+   } else {
+      _mesa_blake3_compute(blob.data, blob.size, key);
+   }
+   blob_finish(&blob);
+}
+
+static void
+stage_release(struct rwa_device *device, mesa_shader_stage stage, void *cso)
+{
+   struct pipe_context *pipe = device->pipe;
+
+   for (struct rwa_stage **p = &device->stages; *p; p = &(*p)->next) {
+      if ((*p)->cso != cso)
+         continue;
+      if (--(*p)->refs > 0)
+         return;
+      struct rwa_stage *gone = *p;
+      *p = gone->next;
+      free(gone);
+      break;
+   }
+   /* Unbound before deleted, for the reason delete_compute_state and rwa_sampler_destroy
+    * give: a Gallium context holds a pointer to the state bound in it, and softpipe's
+    * delete is a plain FREE, so a state deleted while bound leaves the context holding
+    * freed memory until something is bound over it. */
+   if (stage == MESA_SHADER_VERTEX) {
+      pipe->bind_vs_state(pipe, NULL);
+      pipe->delete_vs_state(pipe, cso);
+   } else {
+      pipe->bind_fs_state(pipe, NULL);
+      pipe->delete_fs_state(pipe, cso);
+   }
+}
+
 static void *
 make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color_format,
-               unsigned color_count, bool no_depth, unsigned *ubo_extent, char *why, size_t why_size)
+               unsigned color_count, bool no_depth, unsigned *ubo_extent, uint64_t *finalize_ns,
+               uint64_t *driver_ns, unsigned *shared, char *why, size_t why_size)
 {
+   int64_t t_finalize = os_time_get_nano();
    nir_shader *clone = nir_shader_clone(NULL, nir);
    if (!clone) {
       say(why, why_size, "out of memory compiling a shader stage");
@@ -6504,6 +6579,24 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color
       retype_integer_outputs(clone, color_format, color_count);
    if (clone->info.stage == MESA_SHADER_FRAGMENT && no_depth)
       drop_depth_outputs(clone);
+
+   /* the same NIR as a stage already handed to the driver: that stage, not a second copy */
+   blake3_hash key;
+   static const blake3_hash zero;
+   stage_key(clone, key);
+   for (struct rwa_stage *s = device->stages; s; s = s->next) {
+      if (memcmp(s->key, key, BLAKE3_OUT_LEN) != 0 || memcmp(key, zero, BLAKE3_OUT_LEN) == 0)
+         continue;
+      ralloc_free(clone);
+      if (ubo_extent && s->has_extent)
+         memcpy(ubo_extent, s->ubo_extent, sizeof(s->ubo_extent));
+      s->refs++;
+      *shared = 1;
+      *finalize_ns = (uint64_t)(os_time_get_nano() - t_finalize);
+      *driver_ns = 0;
+      return s->cso;
+   }
+
    finalize_for_gallium(clone, device);
    /* RWA_PRINT_NIR=1: every stage as it is handed to the driver, on stderr */
    if (getenv("RWA_PRINT_NIR"))
@@ -6521,13 +6614,29 @@ make_stage_cso(struct rwa_device *device, nir_shader *nir, const unsigned *color
 
    struct pipe_shader_state templ = { .type = PIPE_SHADER_IR_NIR, .ir.nir = clone };
    struct pipe_context *pipe = device->pipe;
+   int64_t t_driver = os_time_get_nano();
+   *finalize_ns = (uint64_t)(t_driver - t_finalize);
    void *cso = nir->info.stage == MESA_SHADER_VERTEX
                   ? pipe->create_vs_state(pipe, &templ)
                   : pipe->create_fs_state(pipe, &templ);
-   if (!cso)
+   *driver_ns = (uint64_t)(os_time_get_nano() - t_driver);
+   if (!cso) {
       say(why, why_size, "%s would not compile the %s stage",
           device->screen->get_name(device->screen),
           nir->info.stage == MESA_SHADER_VERTEX ? "vertex" : "fragment");
+      return NULL;
+   }
+   struct rwa_stage *s = calloc(1, sizeof(*s));
+   if (s) {   /* without the record the stage is simply not shared */
+      memcpy(s->key, key, BLAKE3_OUT_LEN);
+      s->cso = cso;
+      s->refs = 1;
+      s->has_extent = ubo_extent != NULL;
+      if (ubo_extent)
+         memcpy(s->ubo_extent, ubo_extent, sizeof(s->ubo_extent));
+      s->next = device->stages;
+      device->stages = s;
+   }
    return cso;
 }
 
@@ -6694,7 +6803,9 @@ vertex_reads_attributes(nir_shader *vs)
  * is that a new field goes on the END, and a field inserted in the middle keeps the size
  * while moving everything after it -- which is the failure that leaves no trace. The
  * blend state took rwa_render_shape from 792 bytes to 1052 (260 bytes at offset 792,
- * nothing above it moved) and rwa_render_info from 108 to 116 (8 bytes at offset 108).
+ * nothing above it moved) and rwa_render_info from 108 to 116 (8 bytes at offset 108); the stage timings took it to
+ * 168 (48 bytes at offset 120, after 4 of padding for the uint64_t) and the shared-stage
+ * flags to 176 (8 at offset 168).
  */
 static_assert(sizeof(struct rwa_color_blend) == 32 &&
                  sizeof(struct rwa_render_shape) == 1088 &&
@@ -6704,9 +6815,11 @@ static_assert(sizeof(struct rwa_color_blend) == 32 &&
                  offsetof(struct rwa_render_shape, color_blend_count) == 1048 && offsetof(struct rwa_render_shape, fragment_constants) == 1072,
               "struct rwa_render_shape is not the shape redwoodmetal.m asserts: a field "
               "was added in the middle, or only one of the two copies was rebuilt");
-static_assert(sizeof(struct rwa_render_info) == 116 &&
+static_assert(sizeof(struct rwa_render_info) == 176 &&
                  offsetof(struct rwa_render_info, vertex_argbuf_mask) == 100 &&
-                 offsetof(struct rwa_render_info, blend_enabled_mask) == 108,
+                 offsetof(struct rwa_render_info, blend_enabled_mask) == 108 &&
+                 offsetof(struct rwa_render_info, fragment_translate_ns) == 120 &&
+                 offsetof(struct rwa_render_info, fragment_stage_shared) == 168,
               "struct rwa_render_info is not the shape redwoodmetal.m asserts, and this "
               "one the LIBRARY writes into: a driver with a shorter one is overrun");
 
@@ -7395,9 +7508,11 @@ rwa_render_create(struct rwa_device *device,
                             shape->fragment_constant_count);
    const struct air_to_nir_options fopts = { .constants = ffc, .num_constants = num_ffc };
    const char *error;
+   int64_t t_translate = os_time_get_nano();
    nir_shader *fs = air_to_nir(render->mem_ctx, fragment_bitcode, fragment_size,
                                fragment_entry, &fopts, device->nir_options, &render->finfo,
                                &error);
+   out.fragment_translate_ns = (uint64_t)(os_time_get_nano() - t_translate);
    if (!fs) {
       say(why, why_size, "%s", error ? error : "the fragment module could not be translated");
       goto fail;
@@ -7448,8 +7563,10 @@ rwa_render_create(struct rwa_device *device,
       apply_function_constants(vfc, num_vfc, shape->vertex_constants,
                                shape->vertex_constant_count);
       const struct air_to_nir_options vopts = { .constants = vfc, .num_constants = num_vfc };
+      t_translate = os_time_get_nano();
       vs = air_to_nir(render->mem_ctx, vertex_bitcode, vertex_size, vertex_entry, &vopts,
                       device->nir_options, &render->vinfo, &error);
+      out.vertex_translate_ns = (uint64_t)(os_time_get_nano() - t_translate);
       if (!vs) {
          say(why, why_size, "%s", error ? error : "the vertex module could not be translated");
          goto fail;
@@ -7540,10 +7657,14 @@ rwa_render_create(struct rwa_device *device,
    if (!render->generated_vertex)
       link_varyings_by_name(fs, &render->finfo, &render->vinfo);
    render->fs_cso = make_stage_cso(device, fs, shape->color_format, shape->color_count,
-                                   !shape->depth_format, render->fs_ubo_extent, why, why_size);
+                                   !shape->depth_format, render->fs_ubo_extent,
+                                   &out.fragment_finalize_ns, &out.fragment_driver_ns,
+                                   &out.fragment_stage_shared, why, why_size);
    if (!render->fs_cso)
       goto fail;
-   render->vs_cso = make_stage_cso(device, vs, NULL, 0, false, render->vs_ubo_extent, why, why_size);
+   render->vs_cso = make_stage_cso(device, vs, NULL, 0, false, render->vs_ubo_extent,
+                                   &out.vertex_finalize_ns, &out.vertex_driver_ns,
+                                   &out.vertex_stage_shared, why, why_size);
    /* the generated stage is standalone (not under mem_ctx); the driver has a clone, so
     * the source is this library's to free either way
     */
@@ -7741,14 +7862,11 @@ rwa_render_destroy(struct rwa_render *render)
     * it, and softpipe's delete is a plain FREE, so a state deleted while bound leaves
     * the context holding freed memory until something is bound over it.
     */
-   if (render->vs_cso) {
-      pipe->bind_vs_state(pipe, NULL);
-      pipe->delete_vs_state(pipe, render->vs_cso);
-   }
-   if (render->fs_cso) {
-      pipe->bind_fs_state(pipe, NULL);
-      pipe->delete_fs_state(pipe, render->fs_cso);
-   }
+   /* the stages are shared between pipelines (make_stage_cso): the last one deletes them */
+   if (render->vs_cso)
+      stage_release(render->device, MESA_SHADER_VERTEX, render->vs_cso);
+   if (render->fs_cso)
+      stage_release(render->device, MESA_SHADER_FRAGMENT, render->fs_cso);
    if (render->blend) {
       pipe->bind_blend_state(pipe, NULL);
       pipe->delete_blend_state(pipe, render->blend);

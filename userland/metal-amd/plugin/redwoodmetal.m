@@ -278,6 +278,13 @@ struct rwa_render_info {
 	 * shorter than the library's. */
 	unsigned blend_enabled_mask;
 	unsigned color_write_masks;
+	uint64_t fragment_translate_ns, vertex_translate_ns;   /* where creation went, by stage (air_metal.h) */
+	uint64_t fragment_finalize_ns, vertex_finalize_ns;
+	uint64_t fragment_driver_ns, vertex_driver_ns;
+
+	/* 1 when the stage is one an earlier pipeline already handed the driver (the same NIR:
+	 * make_stage_cso), so no new compile was started for it */
+	unsigned fragment_stage_shared, vertex_stage_shared;
 };
 struct rwa_vertex_stream {
 	struct rwa_buffer *buffer;
@@ -467,9 +474,11 @@ _Static_assert(sizeof(struct rwa_color_blend) == 32 &&
 		   offsetof(struct rwa_render_shape, color_blend_count) == 1048 && offsetof(struct rwa_render_shape, fragment_constants) == 1072,
 	       "struct rwa_render_shape here is not the shape air_metal.c asserts: a field "
 	       "was added in the middle, or only one of the two copies was rebuilt");
-_Static_assert(sizeof(struct rwa_render_info) == 116 &&
+_Static_assert(sizeof(struct rwa_render_info) == 176 &&
 		   offsetof(struct rwa_render_info, vertex_argbuf_mask) == 100 &&
-		   offsetof(struct rwa_render_info, blend_enabled_mask) == 108,
+		   offsetof(struct rwa_render_info, blend_enabled_mask) == 108 &&
+		   offsetof(struct rwa_render_info, fragment_translate_ns) == 120 &&
+		   offsetof(struct rwa_render_info, fragment_stage_shared) == 168,
 	       "struct rwa_render_info here is not the shape air_metal.c asserts, and this "
 	       "one the LIBRARY writes into: too short is a buffer overrun");
 
@@ -3114,6 +3123,92 @@ rm_offered(const char *process, char *why, size_t why_size)
 	return YES;
 }
 
+/*
+ * Where radeonsi keeps what ACO compiled, across boots (Mesa's disk cache, built with
+ * -Dshader-cache=enabled and -Dradeonsi-build-id: userland/metal-amd/build.sh). Without it every
+ * boot compiled CoreAnimation's shaders again on the phone's CPU, the general fill shader for
+ * more than a minute. The temporary folders are emptied at boot, so the cache goes in a caches
+ * folder, a radeonsi folder inside: first Metal's own shader cache folder for the process
+ * (MTLGetShaderCachePath, an NSString made once: backboardd sets it to its system container
+ * with MTLSetShaderCachePath before its device opens, and its sandbox denies
+ * $HOME/Library/Caches/backboardd and $HOME/.cache, 2026-12-12), then confstr's
+ * _CS_DARWIN_USER_CACHE_DIR, then upstream's rule for its client caches,
+ * $HOME/Library/Caches/<process> (docs/gpu.md). Set only when the caller has
+ * not set MESA_SHADER_CACHE_DIR, and only where a radeonsi folder can be made and written;
+ * otherwise Mesa runs without a cache, which is said here.
+ */
+static int
+rw_cache_folder(const char *base, char *dir, size_t size)
+{
+	if (snprintf(dir, size, "%s", base) >= (int)size) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	while (strlen(dir) > 1 && dir[strlen(dir) - 1] == '/') {
+		dir[strlen(dir) - 1] = '\0';
+	}
+	if (mkdir(dir, 0755) != 0 && errno != EEXIST) {
+		return -1;
+	}
+	if (strlcat(dir, "/radeonsi", size) >= size) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	if (mkdir(dir, 0755) != 0 && errno != EEXIST) {
+		return -1;
+	}
+	return access(dir, W_OK);
+}
+
+static void
+rw_shader_cache_dir(void)
+{
+	const char *home = getenv("HOME");
+	char own[PATH_MAX] = "", mine[PATH_MAX] = "", dir[PATH_MAX];
+	int own_errno = 0;
+
+	if (getenv("MESA_SHADER_CACHE_DIR") != NULL) {
+		m2m_log('I', "DEV", "shader cache at %s (MESA_SHADER_CACHE_DIR as given)\n", getenv("MESA_SHADER_CACHE_DIR"));
+		return;
+	}
+	{
+		id (*metal_cache)(void) = (id (*)(void))dlsym(RTLD_DEFAULT, "MTLGetShaderCachePath");
+		id path = metal_cache != NULL ? metal_cache() : nil;
+
+		if ([path isKindOfClass:[NSString class]] && [(NSString *)path length] > 0) {
+			strlcpy(own, [(NSString *)path fileSystemRepresentation], sizeof(own));
+		}
+	}
+	if (own[0] == '/' && rw_cache_folder(own, dir, sizeof(dir)) == 0) {
+		setenv("MESA_SHADER_CACHE_DIR", dir, 0);
+		m2m_log('I', "DEV", "shader cache at %s\n", dir);
+		return;
+	}
+	if (own[0] == '/') {
+		own_errno = errno;
+		m2m_log('W', "DEV", "Metal's shader cache folder %s takes no radeonsi folder (%s)\n", own, strerror(own_errno));
+	}
+	own[0] = '\0';
+	if (confstr(_CS_DARWIN_USER_CACHE_DIR, own, sizeof(own)) > 0 && own[0] == '/') {
+		if (rw_cache_folder(own, dir, sizeof(dir)) == 0) {
+			setenv("MESA_SHADER_CACHE_DIR", dir, 0);
+			m2m_log('I', "DEV", "shader cache at %s\n", dir);
+			return;
+		}
+		own_errno = errno;
+	}
+	if (home != NULL && home[0] == '/' &&
+	    snprintf(mine, sizeof(mine), "%s/Library/Caches/%s", home, getprogname()) < (int)sizeof(mine) &&
+	    rw_cache_folder(mine, dir, sizeof(dir)) == 0) {
+		setenv("MESA_SHADER_CACHE_DIR", dir, 0);
+		m2m_log('I', "DEV", "shader cache at %s\n", dir);
+		return;
+	}
+	m2m_log('W', "DEV", "no shader cache across boots: %s%s (%s), %s (%s)\n", own[0] ? own : "no own caches folder",
+	    own[0] ? "radeonsi" : "", own[0] ? strerror(own_errno) : "-", mine[0] ? mine : "no HOME",
+	    mine[0] ? strerror(errno) : "-");
+}
+
 @implementation OneiOSRadeonMetalDevice
 
 + (void)load
@@ -3168,6 +3263,7 @@ rm_offered(const char *process, char *why, size_t why_size)
 		[self release];
 		return nil;
 	}
+	rw_shader_cache_dir();
 	{
 		char why[256] = { 0 };
 
@@ -3570,6 +3666,37 @@ rm_offered(const char *process, char *why, size_t why_size)
 			    [[fragment name] UTF8String], (unsigned long)[fragment_air length],
 			    fgen ? " GENERIC" : "", render != NULL ? "ok" : "REFUSED: ",
 			    render != NULL ? "" : why, t_compile / 1e6);
+		}
+		if (render != NULL && (t_compile > 100000000ull || info.fragment_stage_shared)) {
+			/* where a slow creation went (rwa_render_info: AIR -> NIR, this library's
+			 * lowering, the driver's create call); ACO runs later, on radeonsi's threads */
+			m2m_log('I', "PSO", "pipeline %u stages: fs translate %.1f lower %.1f driver %.1f%s | "
+			    "vs translate %.1f lower %.1f driver %.1f%s ms\n", number,
+			    info.fragment_translate_ns / 1e6, info.fragment_finalize_ns / 1e6,
+			    info.fragment_driver_ns / 1e6, info.fragment_stage_shared ? " (shared)" : "",
+			    info.vertex_translate_ns / 1e6, info.vertex_finalize_ns / 1e6,
+			    info.vertex_driver_ns / 1e6, info.vertex_stage_shared ? " (shared)" : "");
+		}
+		if (t_compile > 3000000000ull) {
+			/* a creation over 3 s: the fragment AIR, in the log, so the compile can be run
+			 * again on a computer (air2nir, air_metal_test). CoreAnimation makes these
+			 * functions at run time, so no file in the image holds them. Four at most. */
+			static int said_slow;
+			NSData *a = fragment_air;
+
+			if (a != nil && __sync_fetch_and_add(&said_slow, 1) < 4) {
+				NSString *b64 = [a base64EncodedStringWithOptions:0];
+				NSUInteger n = [b64 length], chunk = 768, parts = (n + chunk - 1) / chunk;
+
+				m2m_log('I', "PSO", "slow AIR pipeline %u fs %s: %lu bytes, %lu base64 parts follow\n",
+				    number, [[fragment name] UTF8String], (unsigned long)[a length],
+				    (unsigned long)parts);
+				for (NSUInteger k = 0; k < parts; k++) {
+					NSString *s = [b64 substringWithRange:NSMakeRange(k * chunk, MIN(chunk, n - k * chunk))];
+					m2m_log('I', "PSO", "slow AIR %u %lu/%lu %s\n", number, (unsigned long)k + 1,
+					    (unsigned long)parts, [s UTF8String]);
+				}
+			}
 		}
 	}
 
