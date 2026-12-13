@@ -1,0 +1,243 @@
+OneiOS 0011: Xclipse 940 MGFX2 SH CU-mask suppression, hardware scratch base, and ACO limits.
+
+On the Galaxy S25 FE (Xclipse 940 / MGFX2):
+1. Writing SPI_SHADER_PGM_RSRC3_GS (0x087 -> 0x08a) or SPI_SHADER_PGM_RSRC4_GS
+   (0x081 -> 0x08b) triggers gfx_v10_0_priv_reg_irq ("Illegal register access in
+   command stream") in Samsung's sgpu driver, halting gfx_0.0.0 and causing
+   repeated GPU resets and eventual G3D AXI SError panics. Suppress both writes
+   for gfx11_shader_core in the preamble and shader emitters, matching
+   JimVulkan/radv-xclipse (ac_titan_sh_suppressed).
+2. Xclipse 940 initializes FLAT_SCRATCH in hardware from SPI_GFX_SCRATCH_BASE_LO/HI
+   and COMPUTE_DISPATCH_SCRATCH_BASE_LO/HI (as on GFX11). Without
+   has_scratch_base_registers, spilling shaders (such as RenderBox uber_vertex)
+   fault with GCVM_L2_PROTECTION_FAULT on TCP writes.
+3. Disable kernelq register shadowing on gfx11_shader_core, disable v_permlane64_b32
+   (reads 0 on Xclipse), and keep 12-bit signed (-2048..2047) global/scratch
+   immediate offsets in ACO.
+
+diff --git a/src/amd/common/ac_cmdbuf.c b/src/amd/common/ac_cmdbuf.c
+--- a/src/amd/common/ac_cmdbuf.c
++++ b/src/amd/common/ac_cmdbuf.c
+@@ -669,8 +669,10 @@
+    /* Shader registers - GS */
+    ac_pm4_set_reg(pm4, info->gfx11_shader_core ? R_00B324_SPI_SHADER_PGM_HI_ES : R_00B218_SPI_SHADER_PGM_HI_ES,
+                   S_00B324_MEM_BASE(info->address32_hi >> 8));
+-   ac_pm4_set_reg(pm4, R_00B21C_SPI_SHADER_PGM_RSRC3_GS,
+-                  ac_apply_cu_en(0xfffffdfd, 0, 0, info));
++   if (!info->gfx11_shader_core) {
++      ac_pm4_set_reg(pm4, R_00B21C_SPI_SHADER_PGM_RSRC3_GS,
++                     ac_apply_cu_en(0xfffffdfd, 0, 0, info));
++   }
+    ac_pm4_set_reg(pm4, R_00B2C8_SPI_SHADER_USER_ACCUM_ESGS_0, 0);
+    ac_pm4_set_reg(pm4, R_00B2CC_SPI_SHADER_USER_ACCUM_ESGS_1, 0);
+    ac_pm4_set_reg(pm4, R_00B2D0_SPI_SHADER_USER_ACCUM_ESGS_2, 0);
+diff --git a/src/amd/common/ac_gpu_info.c b/src/amd/common/ac_gpu_info.c
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -1198,7 +1198,8 @@
+    /* WARNING: Register shadowing decreases performance by up to 50% on GFX11 with current FW. */
+    info->has_kernelq_reg_shadowing = device_info->ids_flags & AMDGPU_IDS_FLAGS_PREEMPTION &&
+                                      info->gfx_level < GFX11 &&
+-                                     !(info->userq_ip_mask & (1 << AMD_IP_GFX));
++                                     !(info->userq_ip_mask & (1 << AMD_IP_GFX)) &&
++                                     !info->gfx11_shader_core;
+ 
+    if (info->gfx_level >= GFX12) {
+       info->has_set_context_pairs = true;
+@@ -1695,7 +1696,7 @@
+    const unsigned max_waves_per_tg = 32; /* 1024 threads in Wave32 */
+    info->max_scratch_waves = MAX2(32 * info->max_good_cu_per_sa * info->max_sa_per_se * info->num_se,
+                                   max_waves_per_tg);
+-   info->has_scratch_base_registers = info->gfx_level >= GFX11 ||
++   info->has_scratch_base_registers = info->gfx_level >= GFX11 || info->gfx11_shader_core ||
+                                       (!info->has_graphics && info->family >= CHIP_GFX940);
+    info->max_gflops = (info->gfx_level >= GFX11 ? 256 : 128) * info->num_cu * info->max_gpu_freq_mhz / 1000;
+    info->memory_bandwidth_gbps = DIV_ROUND_UP(info->memory_freq_mhz_effective * info->memory_bus_width / 8, 1000);
+diff --git a/src/amd/compiler/aco_ir.cpp b/src/amd/compiler/aco_ir.cpp
+--- a/src/amd/compiler/aco_ir.cpp
++++ b/src/amd/compiler/aco_ir.cpp
+@@ -72,6 +72,7 @@
+    program->gfx_level = options->gfx_level;
+    program->dev.has_vopd = options->gfx_level >= GFX11 && !options->mgfx2;
+    program->dev.no_delay_alu = options->mgfx2;
++   program->dev.no_permlane64 = options->mgfx2;
+    program->gfx10_export_encoding = options->mgfx2;
+    program->wave_size = info->wave_size;
+    program->lane_mask = program->wave_size == 32 ? s1 : s2;
+@@ -129,7 +130,7 @@
+    if (program->gfx_level >= GFX12) {
+       program->dev.scratch_global_offset_min = -8388608;
+       program->dev.scratch_global_offset_max = 8388607;
+-   } else if (program->gfx_level >= GFX11) {
++   } else if (program->gfx_level >= GFX11 && !options->mgfx2) {
+       program->dev.scratch_global_offset_min = -4096;
+       program->dev.scratch_global_offset_max = 4095;
+    } else if (program->gfx_level >= GFX10 || program->gfx_level == GFX8) {
+diff --git a/src/amd/compiler/aco_ir.h b/src/amd/compiler/aco_ir.h
+--- a/src/amd/compiler/aco_ir.h
++++ b/src/amd/compiler/aco_ir.h
+@@ -2306,6 +2306,7 @@
+    bool has_gfx6_mrt_export_bug = false;
+    bool has_vopd = false;
+    bool no_delay_alu = false;
++   bool no_permlane64 = false;
+    bool has_desc_resource_level = false;
+ 
+    int32_t scratch_global_offset_min;
+diff --git a/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp b/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
+--- a/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
++++ b/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
+@@ -89,6 +89,10 @@
+       /* wave32 or GFX8-9, GFX12+: bpermute works normally */
+       Temp index_x4 = bld.vop2(aco_opcode::v_lshlrev_b32, bld.def(v1), Operand::c32(2u), index);
+       return bld.ds(aco_opcode::ds_bpermute_b32, bld.def(v1), index_x4, data);
++   } else if (ctx->program->dev.no_permlane64) {
++      /* Xclipse: GFX11 ISA without v_permlane64_b32 or shared VGPRs. */
++      return bld.pseudo(aco_opcode::p_bpermute_readlane, bld.def(v1), bld.def(bld.lm),
++                        bld.def(bld.lm, vcc), index, data);
+    } else if (ctx->options->gfx_level >= GFX11 || can_use_shared_vgprs(ctx)) {
+       /* GFX10-11.5 wave64 mode: emulate full-wave bpermute */
+       Temp index_is_lo =
+@@ -3568,7 +3572,7 @@
+       dst = bld.ds(aco_opcode::ds_swizzle_b32, bld.def(v1), src, ctrl);
+    } else if (cluster_size == 64) {
+       bool has_wf_dpp = ctx->program->gfx_level >= GFX8 && ctx->program->gfx_level < GFX10;
+-      if (delta == 32 && ctx->program->gfx_level >= GFX11) {
++      if (delta == 32 && ctx->program->gfx_level >= GFX11 && !ctx->program->dev.no_permlane64) {
+          dst = bld.vop1(aco_opcode::v_permlane64_b32, bld.def(rc), src);
+       } else if (delta == 32 && can_use_shared_vgprs(ctx)) {
+          enable_shared_vgprs(ctx);
+diff --git a/src/gallium/drivers/radeonsi/gfx/si_shader_args.c b/src/gallium/drivers/radeonsi/gfx/si_shader_args.c
+--- a/src/gallium/drivers/radeonsi/gfx/si_shader_args.c
++++ b/src/gallium/drivers/radeonsi/gfx/si_shader_args.c
+@@ -214,7 +214,7 @@
+       }
+ 
+       /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-      if (info->use_aco_amd && sel->screen->info.gfx_level < GFX11)
++      if (info->use_aco_amd && !sel->screen->info.has_scratch_base_registers)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+       /* VGPRs */
+@@ -232,7 +232,7 @@
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.tcs_factor_offset);
+ 
+       /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-      if (info->use_aco_amd && sel->screen->info.gfx_level < GFX11)
++      if (info->use_aco_amd && !sel->screen->info.has_scratch_base_registers)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+       /* VGPRs */
+@@ -250,6 +250,8 @@
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.tcs_factor_offset);
+       if (sel->screen->info.gfx_level >= GFX11)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.tcs_wave_id);
++      else if (sel->screen->info.has_scratch_base_registers)
++         ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, NULL); /* unused */
+       else
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, NULL); /* unused */
+@@ -316,6 +318,8 @@
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.tess_offchip_offset);
+       if (sel->screen->info.gfx_level >= GFX11)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.gs_attr_offset);
++      else if (sel->screen->info.has_scratch_base_registers)
++         ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, NULL); /* unused */
+       else
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, NULL); /* unused */
+@@ -406,7 +410,7 @@
+       }
+ 
+       /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-      if (info->use_aco_amd && sel->screen->info.gfx_level < GFX11)
++      if (info->use_aco_amd && !sel->screen->info.has_scratch_base_registers)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+       /* VGPRs */
+@@ -420,7 +424,7 @@
+       ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.gs_wave_id);
+ 
+       /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-      if (info->use_aco_amd && sel->screen->info.gfx_level < GFX11)
++      if (info->use_aco_amd && !sel->screen->info.has_scratch_base_registers)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+       /* VGPRs */
+@@ -483,7 +487,7 @@
+          ac_compact_ps_vgpr_args(&args->ac, shader->config.spi_ps_input_addr);
+ 
+          /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-         if (sel->screen->info.gfx_level < GFX11)
++         if (!sel->screen->info.has_scratch_base_registers)
+             ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+       }
+ 
+@@ -581,7 +585,7 @@
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.tg_size);
+ 
+       /* GFX11 set FLAT_SCRATCH directly instead of using this arg. */
+-      if (info->use_aco_amd && sel->screen->info.gfx_level < GFX11)
++      if (info->use_aco_amd && !sel->screen->info.has_scratch_base_registers)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+       /* Hardware VGPRs. */
+@@ -604,6 +608,8 @@
+ 
+       if (sel->screen->info.gfx_level >= GFX11)
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.gs_attr_offset);
++      else if (sel->screen->info.has_scratch_base_registers)
++         ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, NULL); /* unused */
+       else
+          ac_add_arg(&args->ac, AC_ARG_SGPR, 1, AC_ARG_VALUE, &args->ac.scratch_offset);
+ 
+diff --git a/src/gallium/drivers/radeonsi/gfx/si_state_shaders.cpp b/src/gallium/drivers/radeonsi/gfx/si_state_shaders.cpp
+--- a/src/gallium/drivers/radeonsi/gfx/si_state_shaders.cpp
++++ b/src/gallium/drivers/radeonsi/gfx/si_state_shaders.cpp
+@@ -531,12 +531,12 @@
+ 
+    /* These don't cause any context rolls. */
+    radeon_begin_again(&sctx->gfx_cs);
+-   if (sctx->gfx_level >= GFX7) {
++   if (sctx->gfx_level >= GFX7 && !sctx->screen->info.gfx11_shader_core) {
+       radeon_opt_set_sh_reg(R_00B21C_SPI_SHADER_PGM_RSRC3_GS,
+                             AC_TRACKED_SPI_SHADER_PGM_RSRC3_GS,
+                             shader->gs.spi_shader_pgm_rsrc3_gs);
+    }
+-   if (sctx->gfx_level >= GFX10) {
++   if (sctx->gfx_level >= GFX10 && !sctx->screen->info.gfx11_shader_core) {
+       radeon_opt_set_sh_reg(R_00B204_SPI_SHADER_PGM_RSRC4_GS,
+                             AC_TRACKED_SPI_SHADER_PGM_RSRC4_GS,
+                             shader->gs.spi_shader_pgm_rsrc4_gs);
+@@ -758,12 +758,14 @@
+ 
+    /* These don't cause a context roll. */
+    radeon_begin_again(&sctx->gfx_cs);
+-   radeon_opt_set_sh_reg(R_00B21C_SPI_SHADER_PGM_RSRC3_GS,
+-                         AC_TRACKED_SPI_SHADER_PGM_RSRC3_GS,
+-                         shader->ngg.spi_shader_pgm_rsrc3_gs);
+-   radeon_opt_set_sh_reg(R_00B204_SPI_SHADER_PGM_RSRC4_GS,
+-                         AC_TRACKED_SPI_SHADER_PGM_RSRC4_GS,
+-                         shader->ngg.spi_shader_pgm_rsrc4_gs);
++   if (!sctx->screen->info.gfx11_shader_core) {
++      radeon_opt_set_sh_reg(R_00B21C_SPI_SHADER_PGM_RSRC3_GS,
++                            AC_TRACKED_SPI_SHADER_PGM_RSRC3_GS,
++                            shader->ngg.spi_shader_pgm_rsrc3_gs);
++      radeon_opt_set_sh_reg(R_00B204_SPI_SHADER_PGM_RSRC4_GS,
++                            AC_TRACKED_SPI_SHADER_PGM_RSRC4_GS,
++                            shader->ngg.spi_shader_pgm_rsrc4_gs);
++   }
+                          
+    /* Emit MESHLET registers for mesh shaders on GFX11+ APUs. */
+    if (HAS_MS && sctx->gfx_level >= GFX11) {
+@@ -4069,7 +4071,8 @@
+ {
+    struct radeon_cmdbuf *cs = &sctx->gfx_cs;
+ 
+-   ac_emit_cp_gfx_scratch(&cs->current, sctx->gfx_level,
+-                          sctx->scratch_buffer->gpu_address,
++   ac_emit_cp_gfx_scratch(&cs->current,
++                          sctx->screen->info.has_scratch_base_registers ? GFX11 : sctx->gfx_level,
++                          sctx->scratch_buffer ? sctx->scratch_buffer->gpu_address : 0,
+                           sctx->spi_tmpring_size);
+ 

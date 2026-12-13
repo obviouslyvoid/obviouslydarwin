@@ -40,6 +40,7 @@
 #include "pipe/p_context.h"
 #include "pipe/p_screen.h"
 #include "util/u_inlines.h"
+#include "ac_cmdbuf_cp.h"
 #include "gfx/si_gfx.h"
 #define ENABLE_DRM_AMDGPU 1
 #include "virtio/vdrm/DroidVMVirtgpuABI.h"
@@ -557,6 +558,18 @@ test_registers(bool mgfx2)
    ac_pm4_finalize(&state);
    check(state.ndw == 6 && state.pm4[1] == words[1] && state.pm4[4] == words[4],
          "%s preamble agrees with draw", mgfx2 ? "MGFX2" : "standard");
+
+   if (mgfx2) {
+      uint32_t scratch_words[8] = {0};
+      struct ac_cmdbuf scs = { .buf = scratch_words, .max_dw = 8, .mgfx2 = true };
+      ac_emit_cp_gfx_scratch(&scs, GFX11, 0x0000012345678900ull, 0x00010020u);
+      check(scs.cdw == 5 &&
+            scratch_words[1] == 0x1ba &&
+            scratch_words[2] == 0x00010020u &&
+            scratch_words[3] == 0x23456789u &&
+            scratch_words[4] == 0x00000001u,
+            "MGFX2 hardware scratch emits SPI_TMPRING_SIZE and SPI_GFX_SCRATCH_BASE_LO/HI");
+   }
 }
 
 /* Exercise radeonsi's graphics path directly. A generic blit may choose
@@ -587,7 +600,7 @@ test_textured_draw(struct pipe_screen *screen)
       unsigned before = k.submits;
       si_gfx_blit(ctx, &blit);
       const struct ac_cmdbuf *cs = &((struct si_context *)ctx)->gfx_cs.current;
-      bool draw = false, color = false, stages = false;
+      bool draw = false, color = false, stages = false, bad_sh_cu = false;
       for (unsigned off = 0; off < cs->cdw;) {
          uint32_t header = cs->buf[off];
          if (header == 0xffff1000 || (header >> 30) == 2) {
@@ -603,13 +616,20 @@ test_textured_draw(struct pipe_screen *screen)
             color |= reg <= 0x360 && reg + len - 2 > 0x360;
             stages |= reg <= 0x2a6 && reg + len - 2 > 0x2a6;
          }
+         if (op == PKT3_SET_SH_REG) {
+            unsigned reg = cs->buf[off + 1] & 0xffff;
+            unsigned nregs = len - 2;
+            if ((reg <= 0x08a && reg + nregs > 0x08a) ||
+                (reg <= 0x08b && reg + nregs > 0x08b))
+               bad_sh_cu = true;
+         }
          if (op == PKT3_DRAW_INDEX_AUTO || op == PKT3_DRAW_INDEX_2)
             draw = true;
          off += len;
       }
-      check(cs->mgfx2 && draw && color && stages,
-            "MGFX2 stream %u dwords, draw=%d CB_COLOR0_INFO=%d VGT_SHADER_STAGES_EN=%d",
-            cs->cdw, draw, color, stages);
+      check(cs->mgfx2 && draw && color && stages && !bad_sh_cu,
+            "MGFX2 stream %u dwords, draw=%d CB_COLOR0_INFO=%d VGT_SHADER_STAGES_EN=%d bad_sh_cu=%d",
+            cs->cdw, draw, color, stages, bad_sh_cu);
       struct pipe_fence_handle *fence = NULL;
       ctx->flush(ctx, &fence, 0);
       bool done = fence && screen->fence_finish(screen, ctx, fence, 2000000000ull);
@@ -677,8 +697,9 @@ main(void)
    check(screen != NULL, "S25 FE Xclipse 940 (GFX 10.0, DRM 3.42.0) initializes (why=\"%s\")", why);
    if (screen) {
       const struct radeon_info *info = &((struct si_screen *)screen)->info;
-      check(info->gfx_level == GFX10_3 && info->gfx11_shader_core && info->desc_gfx_level == GFX11,
-            "Xclipse 940 uses GFX10.3 packets and GFX11 shaders and descriptors");
+      check(info->gfx_level == GFX10_3 && info->gfx11_shader_core && info->desc_gfx_level == GFX11 &&
+            info->has_scratch_base_registers && !info->has_kernelq_reg_shadowing,
+            "Xclipse 940 uses GFX10.3 packets, GFX11 shaders/descriptors/scratch base, and no reg shadowing");
       test_registers(true);
       test_registers(false);
       test_textured_draw(screen);
