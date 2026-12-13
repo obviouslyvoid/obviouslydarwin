@@ -1,0 +1,160 @@
+diff --git a/osfmk/arm64/hosted/hosted_pmap.h b/osfmk/arm64/hosted/hosted_pmap.h
+index efde359..5c8cac1 100644
+--- a/osfmk/arm64/hosted/hosted_pmap.h
++++ b/osfmk/arm64/hosted/hosted_pmap.h
+@@ -1128,6 +1128,54 @@ hosted_pmap_destroy(pmap_t pmap)
+  */
+ static TUNABLE(uint32_t, hosted_fault_around, "oneios-fault-around", 0);
+ 
++/* 0135: one task_map for a run containing the fault. Stop at the first
++ * hole, different permission or different backing. The aligned window also
++ * stays within a nested block. Never speculate across a 4 MiB RAM chunk. */
++TUNABLE(uint32_t, hosted_fault_run, "oneios-fault-run", 0);
++uint64_t hosted_run_calls, hosted_run_extra;
++
++static bool
++hosted_run_neighbour(pmap_t pmap, uint64_t at, uint64_t want, uint32_t prot)
++{
++	if (at >= hosted_info.user_va_limit || !hosted_pa_in_window(want)) {
++		return false;
++	}
++	pt_entry_t pte = hosted_walk(pmap, at);
++	return hosted_pte_prot(pte, true) == prot && pte_to_pa(pte) == want;
++}
++
++static bool
++hosted_map_run_locked(pmap_t pmap, uint64_t va, uint64_t pa, uint32_t prot)
++{
++	uint64_t page = ARM_PGBYTES, span = page * 8;
++	uint64_t base = va & ~(span - 1), lo = va, hi = va + page;
++	/* xnuhost aligns the start of the backing file down to 2 MiB. */
++	uint64_t off = (pa - (hosted_info.ram_phys & ~((1ULL << 21) - 1))) & ((1ULL << 22) - 1);
++	while (lo > base && va - lo + page <= off &&
++	    hosted_run_neighbour(pmap, lo - page, pa - (va - lo) - page, prot)) {
++		lo -= page;
++	}
++	while (hi < base + span && off + (hi - va) < (1ULL << 22) &&
++	    hosted_run_neighbour(pmap, hi, pa + (hi - va), prot)) {
++		hi += page;
++	}
++	uint64_t first = pa - (va - lo);
++	for (uint64_t at = lo; at < hi; at += page) {
++		hosted_nested_mark(pmap, at);
++	}
++	if (HPC(task_map, pmap->hosted_task, lo, hi - lo, prot, first) != 0) {
++		return false;
++	}
++	for (uint64_t at = lo; at < hi; at += page) {
++		hosted_check_filled(pmap, at, first + (at - lo), prot);
++	}
++	if (hi - lo > page) {
++		os_atomic_inc(&hosted_run_calls, relaxed);
++		os_atomic_add(&hosted_run_extra, (hi - lo) / page - 1, relaxed);
++	}
++	return true;
++}
++
+ /* The neighbours of a filled page. The pmap's lock (shared) and its TLB word held. */
+ static void
+ hosted_fill_around_locked(pmap_t pmap, uint64_t va)
+@@ -1207,16 +1255,23 @@ hosted_user_fill_soft(pmap_t pmap, uint64_t va, uint32_t access, bool *soft)
+ 	}
+ 	if (prot != 0 && !(access & ~prot) && (hosted_pa_in_window(pte_to_pa(pte)) || hosted_pa_in_gpu_pool(pte_to_pa(pte))) &&
+ 	    pmap->hosted_task != 0) {
++		if (hosted_fault_run && hosted_pa_in_window(pte_to_pa(pte)) &&
++		    hosted_map_run_locked(pmap, va, pte_to_pa(pte), prot)) {
++			os_atomic_inc(&hosted_pmap_stats.user_maps, relaxed);
++			filled = true;
++			goto out;
++		}
+ 		hosted_nested_mark(pmap, va);           /* 0045: before the map, under the same word a flush takes */
+ 		filled = HPC(task_map, pmap->hosted_task, va, ARM_PGBYTES, prot, pte_to_pa(pte)) == 0;
+ 		os_atomic_add(&hosted_pmap_stats.user_maps, filled, relaxed);
+ 		if (filled && hosted_pa_in_window(pte_to_pa(pte))) {
+ 			hosted_check_filled(pmap, va, pte_to_pa(pte), prot);
+ 		}
+-		if (filled) {
++		if (filled && !hosted_fault_run) {
+ 			hosted_fill_around_locked(pmap, va);    /* 0046 */
+ 		}
+ 	}
++out:
+ 	hosted_utlb_unlock(pmap, old);
+ 	pmap_unlock(pmap, PMAP_LOCK_SHARED);
+ 	return filled;
+diff --git a/osfmk/arm64/hosted/hosted_user.c b/osfmk/arm64/hosted/hosted_user.c
+index 0f33103..2e839ad 100644
+--- a/osfmk/arm64/hosted/hosted_user.c
++++ b/osfmk/arm64/hosted/hosted_user.c
+@@ -1372,6 +1372,17 @@ hosted_perf_report_thread(__unused void *arg, __unused wait_result_t result)
+ 		    "fault-around maps %llu, windows done already %llu\n", pm[8] - pmap_last[8], pm[9] - pmap_last[9],
+ 		    hosted_perf_us(pm[10] - pmap_last[10]), pm[11] - pmap_last[11], pm[12] - pmap_last[12], pm[13] - pmap_last[13],
+ 		    pm[14] - pmap_last[14], pm[15] - pmap_last[15], pm[16] - pmap_last[16]);
++		{
++			extern uint32_t hosted_page_runs, hosted_fault_run;
++			extern uint64_t hosted_refill_pages, hosted_refill_flipped, hosted_run_calls, hosted_run_extra;
++			if (hosted_page_runs || hosted_fault_run) {
++				printf("oneios-perf:   0135 totals: page-runs=%u refill pages %llu, descending pairs reversed %llu, "
++				    "fault-run=%u multi-page maps %llu, extra pages %llu\n",
++				    hosted_page_runs, os_atomic_load(&hosted_refill_pages, relaxed),
++				    os_atomic_load(&hosted_refill_flipped, relaxed), hosted_fault_run,
++				    os_atomic_load(&hosted_run_calls, relaxed), os_atomic_load(&hosted_run_extra, relaxed));
++			}
++		}
+ 		/* 0075: the fills' time is their own (a fill whose thread was switched out is counted here, not timed); the kernel's
+ 		 * own entries made again unchanged (no host map); the hints given to the host for its clocks */
+ 		printf("oneios-perf:   0075: fills switched out %llu (not in the fill time); kernel entries made again unchanged %llu "
+diff --git a/osfmk/vm/vm_resident.c b/osfmk/vm/vm_resident.c
+index 68d0f71..0483101 100644
+--- a/osfmk/vm/vm_resident.c
++++ b/osfmk/vm/vm_resident.c
+@@ -977,6 +977,37 @@ vm_pages_free_mask_clear(uint32_t index, int8_t bit)
+  */
+ #include <arm64/hosted/hosted.h>
+ #include <arm64/hosted/free_report.h>
++/* 0135: free queue grabs push at the head. Restore ascending physical runs
++ * in a private refill after dropping the free lock, before the CPU consumes it.
++ * No extra grabs, waits, migration or change to free queue accounting. */
++TUNABLE(uint32_t, hosted_page_runs, "oneios-page-runs", 0);
++uint64_t hosted_refill_pages, hosted_refill_flipped;
++
++static void
++hosted_order_refill(vm_page_list_t *list)
++{
++	vm_page_t *link = &list->vmpl_head;
++	unsigned flipped = 0;
++	while (*link != VM_PAGE_NULL) {
++		vm_page_t tail = *link, head = tail, next = NEXT_PAGE(head);
++		while (next != VM_PAGE_NULL &&
++		    (uint64_t)VM_PAGE_GET_PHYS_PAGE(next) + 1 == VM_PAGE_GET_PHYS_PAGE(head)) {
++			vm_page_t rest = NEXT_PAGE(next);
++			NEXT_PAGE(next) = head;
++			head = next;
++			next = rest;
++			flipped++;
++		}
++		if (head != tail) {
++			NEXT_PAGE(tail) = next;
++			*link = head;
++		}
++		link = NEXT_PAGE_PTR(tail);
++	}
++	os_atomic_add(&hosted_refill_pages, list->vmpl_count, relaxed);
++	os_atomic_add(&hosted_refill_flipped, flipped, relaxed);
++}
++
+ static TUNABLE(uint32_t, hosted_fr_on, "oneios-free-report", 1);
+ /*
+  * 0067 (fix-fixed-memory, 2026-11-13): the host may hold the guest's RAM fixed for the session (xnuhost's default
+@@ -5766,6 +5797,11 @@ again:
+ #if HAS_MTE
+ 		mteinfo_page_list_fix_tagging(class, &list);
+ #endif /* HAS_MTE */
++#if XNU_HOSTED
++		if (hosted_page_runs && class == VM_MEMORY_CLASS_REGULAR && list.vmpl_count > 1) {
++			hosted_order_refill(&list);
++		}
++#endif
+ 		/* Steal a page off the list for the caller. */
+ 
+ 		if (grab_options & VM_PAGE_GRAB_PRIME) {

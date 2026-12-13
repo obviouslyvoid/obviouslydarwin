@@ -44,12 +44,29 @@ The baseline's `drm.txt` is blank because `phone hw` reads `card0-DSI-1` only; t
 - `ram-split=1`: the memfd RAM is one memfd per 4 MiB chunk, so the tasks' maps do not all queue on one file's
   mapping lock ([Heat and boot time](#heat-and-boot-time)).
 - Haptics: the default evdev search, since `sec_vibrator_inputff` is a force-feedback device `[F]`.
-- `boot-args-add=oneios-fault-around=8` enables the existing XNU eight-page window (hosted 0046 and 0050).
-  Pages must already permit the access. The kernel remembers completed windows until a flush.
-  [F] With this off, 2,896,734 of 4,559,016 task traps were faults in 132.4 s of Metal boot.
-  In one 30 s interval, 575,732 of 1,036,852 faults were filled directly from page tables.
-  [I] Mapping eligible neighbours together should reduce repeated host transitions. [U] Boot cost
-  and temperature with this setting on the S25 FE. The row retains the default CPU policy.
+- The row requests `oneios-fault-run=1 oneios-page-runs=1` (hosted 0135). The pinned 529782de4370 kernel
+  ignores both and maps on demand. The old eight-page speculative window is off in either case.
+  The new kernel reverses descending physical runs within CPU free-page refills and maps neighbours only
+  when the faulting page and its neighbours fit one equally protected range in one RAM file.
+- [F] At 30–60 s in B1, 975,261 demand maps had 1,933,457 additional neighbour maps with
+  `oneios-fault-around=8`. At about 90 s, 222 live tasks coincided with 1041 MiB SUnreclaim and 441 MiB
+  PageTables. After 96 trims those fell to 1001 and 281 MiB. Earlier 2048 MiB sessions without fault-around
+  had 803–816 MiB SUnreclaim at 218 tasks. Builds and workloads differ.
+  B1 reached the first frame with content 80.3 s after RAM selection. The preceding and following 30 s
+  thermal samples showed 415% and 407% system CPU. The 90 s memory sample had 1923 MiB available.
+  First content and a responsive Lock Screen are separate milestones.
+- [U] Compare at similar task counts and boot milestones. Check `memory: host slab` active objects and allocated
+  MiB before and after trim, PageTables, MemAvailable, `0135 totals`, queue joins, fault count and latency,
+  system CPU, battery and SoC temperatures, time to Lock Screen, touch response and Return to One UI.
+  See [booter §2.6](../booter.md) for counter meanings. No higher RAM default until verified.
+- The RAM headroom stays the default 1536 MiB (iOS gets about 2304 MiB). `[F]` With `ram-session-reserve=1280M`
+  (2026-12-13 evening) iOS got 2816 MiB (MemAvailable was 5427 MiB at the switch), and the phone rebooted about 100 s
+  into the boot, with no return: host MemAvailable fell 2825 -> 2503 -> 1681 -> 1252 MiB in 90 s while the host's
+  unreclaimable slab grew 374 -> 1214 MiB and page tables 43 -> 515 MiB for 249 iOS tasks
+  (`out/s25-fe-b2-logs/`). Combined system-wide growth was 1312 MiB at boot, above the 850 MiB `ram=auto` assumes; with
+  2304 MiB the same boot settled at 1858 MiB available. What is not iOS's either: Android's userspace holds about
+  340 MiB (zygote is stopped in every session), the rest is kernel memory (slab, vmalloc, Samsung's RBIN 400 MiB, CMA
+  380 MiB) that no service stop frees.
 - `ONEIOS_CPU_FAST_FIRST=1` selects fast-first vCPU placement. `[F]`
 - `takeover: false`.
 
@@ -405,7 +422,7 @@ charger, and every run starts at a battery of 34 to 36 °C.
   curve under 47 °C is the measurement that is still missing.
 - `[I]` What is left: context switches from the trap hand-offs (`finish_task_switch`, each fault or syscall is two
   hand-offs between an iOS thread and its vCPU) and Samsung's DEFEX check on every syscall, which xnuhost cannot
-  change. `oneios-fault-around=8` doubles the host maps per fault but halves the faults; its net effect is unmeasured.
+  change. Fewer speculative mappings can increase fault traps. Measure both costs together.
 ## Open questions
 
 - `[I]` backboardd commits few command buffers at first because they wait for ACO (above). `[F]` Once the wait is over its commits take 7 to 15 ms (cached boot). In those boots every IOSurface was served as a copy, so each frame drawn into the swap surface was uploaded (about 170 to 280 ms for 4.5 MB through `texture_subdata`), waited for and read back (`redwoodWriteBackCopy`), and the processor and the GPU took turns. Single-plane surfaces with 256-byte rows are now drawn in place over their own pages ([Textures over buffers](../gpu.md#textures-over-buffers-and-the-framebuffer-format)); `[U]` not booted, so the effect on heat and frame time is unmeasured.

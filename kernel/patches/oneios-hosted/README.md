@@ -3213,3 +3213,18 @@ end of the last `oneios-disable-jobs-add=` list until the line fits (docs/booter
 **Tested:** `git apply --check` against xnu-12377.121.6's `boot.h` and `pe_bootargs.c`, which no earlier patch in
 the UniXNU or hosted series touches; host tests (`runtime/host-tests.sh`: loader layouts at 608, 1024 and 4096,
 `config::tests::old_kernel_line`; `kernel/tests/host.sh`). **Not built into a kernel yet, not booted.**
+
+## 0135: contiguous task page runs
+
+Both boot arguments default to zero in XNU. The Galaxy S25 FE row opts in to both.
+`oneios-page-runs=1` changes only the order of pages already taken for a regular per-CPU refill.
+Reversing a descending sequence gives sequential consumers ascending offsets without searching the free
+queues or taking another page. The list count, flags and membership are unchanged. A fragmented refill
+can contain no such pairs. This makes no guarantee about a particular file or the shared cache.
+
+`oneios-fault-run=1` replaces 0046 for this pmap fill. Under the existing locks, extend the demanded
+page within an eight-page window, checking each neighbour's PTE, protection and RAM offset. Mark all pages
+for nested flushes before submitting the range. Holes and protected pages stop the walk. The 4 MiB boundary
+uses the RAM file origin rounded down to 2 MiB as in xnuhost. The existing one-page path handles a rejected
+submission. No host ABI changes. See [booter §2.6](../../../docs/booter.md) for the 0135 counters and
+`kernel/tests/task-page-runs.c` for the executable examples extracted by `kernel/tests/host.sh`.

@@ -83,9 +83,9 @@ Runtime and kernel options can be tuned in the OneOS **Switches** screen or `/da
 - **Metal GPU acceleration is experimental:** Xclipse 940 (`radeonsi` + `metal-amd`) reaches the Lock Screen and
   Settings with working touch, and is under active bring-up for rendering accuracy, stability, and performance. Default
   sessions stay on `gpu=2d` (CPU composition) until Metal is fully stable.
-- **Heat and boot time:** Sessions run warm and cold boots take longer than on Snapdragon/KGSL devices. Ongoing work
-  (`memfd` + `ram-split` + `gpu-userptr`, shader disk cache, Exynos cluster thermals, `oneios-fault-around=8`) targets
-  both.
+- **Heat and boot time** remain under investigation. The S25 FE requests contiguous page runs on kernels with
+  hosted patch 0135. Earlier kernels fall back to demand paging. Memory savings, temperature and boot latency
+  still need a phone run. The session reserve stays at 1536 MiB.
 - **Direct DRM/KMS takeover (`display=drm`):** The S25 FE panel lives on `/dev/dri/card1` (`exynos_drm`) and has not
   yet been verified on hardware; sessions use the SurfaceFlinger display helper with the CFMS stand-in.
 

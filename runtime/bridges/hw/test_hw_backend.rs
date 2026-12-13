@@ -124,6 +124,9 @@ fn host_device() {
         assert_eq!(e.config.contains(&"s26-gpu-refresh-budget=1"), is_ultra, "{}", e.name);
         assert_eq!(e.config.contains(&"s26-gpu-blob-prep=1"), is_ultra, "{}", e.name);
     }
+    let fe = host_find("galaxy-s25-fe").unwrap();
+    assert!(fe.config.contains(&"boot-args-add=oneios-fault-run=1 oneios-page-runs=1"));
+    assert!(!fe.config.iter().any(|s| s.contains("oneios-fault-around=") || s.starts_with("ram-session-reserve=")));
     // The home device (S24 Ultra): usage-based full GPU/CPU ramping + Boot11-proved fast-first / core_ctl pins.
     assert!(
         t[0].config.contains(&"pen=auto")

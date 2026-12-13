@@ -827,4 +827,16 @@ if command -v "${CC:-cc}" > /dev/null; then
 else
   echo "skipped: 0129 test (no ${CC:-cc})"
 fi
+if command -v "${CC:-cc}" >/dev/null; then
+  t=$(mktemp -d)
+  awk '
+    /^\+uint64_t hosted_(run_calls|refill_pages),/ { copy = 1 }
+    !/^\+/ { copy = 0 }
+    copy { print substr($0, 2) }
+  ' kernel/patches/oneios-hosted/0135-task-page-runs.patch > "$t/runs.h"
+  "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -I "$t" kernel/tests/task-page-runs.c -o "$t/runs"
+  "$t/runs" || fail "0135: page runs"
+  rm -rf "$t"
+  ok "0135: refill order, pmap permissions, holes, RAM file boundaries and rejection"
+fi
 echo "all $pass tests passed"

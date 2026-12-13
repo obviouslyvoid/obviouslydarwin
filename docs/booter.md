@@ -1161,6 +1161,22 @@ The same reading goes to the guest on the bridge's channel 6 (`drivers/thermal`)
   gives a widget extension a few seconds after chronod asks RunningBoard to end it (5 s, read in 24A446's WidgetKit, not
   proven to be that timer) before it logs `Extension process termination watchdogged
   pid (N) after Ns` in chronod's log.
+- **Contiguous task mappings** (hosted 0135, S25 FE). The host row drops `oneios-fault-around=8`.
+  The earlier pinned kernel thus fills on demand. With 0135, `oneios-page-runs=1` reverses descending runs of
+  consecutive physical pages within each private regular CPU refill after releasing the free lock. Sequential
+  allocations such as file page-ins can then take pages in increasing order. No extra pages are reserved.
+  `oneios-fault-run=1` supersedes the 0046 window. Under the pmap lock and task TLB word it extends the
+  faulting page in either direction within an aligned eight-page window. Each PTE must already grant the same
+  permissions and name the adjacent physical RAM page in the same 4 MiB chunk. A hole, access fault, permission
+  change, GPU pool or chunk boundary stops extension. Each page participates in nested invalidation tracking.
+  One task_map submits the run. A rejected submission retries the requested page alone.
+  `oneios-perf:   0135 totals` reports cumulative refill pages, descending adjacent pairs reversed, successful
+  multi-page maps and extra pages mapped. Additional pages are opportunities to avoid traps, not measured hits.
+  `memory: host slab` samples Linux slabinfo 2.1 on the host memory tick when readable. It shows active/total
+  objects and allocated MiB (slabs × pages per slab × host page size) for vm_area_struct, vma_lock and maple_node,
+  plus up to three other large caches. Compare against the initial reading. Caches are system-wide, may include
+  reclaimable objects, and may retain pages after objects are freed. PageTables is separate. Merging VMAs alone
+  need not reduce the page tables for the same virtual coverage.
 - **The trim** (`task-trim`, default 1; `task.rs`, fix/task-trim, 2026-11-23). A task's host mappings are the pmap's
   TLB: dropping them is always allowed, and a page the task touches again faults and is filled from the tables, as
   after the kernel's own flush of a whole pmap (`hosted_tlb_flush_pmap`, which unmaps `[0, user_va_limit)` too). Each
@@ -1396,9 +1412,9 @@ page in the task's process), and the host at 482 % of 800 with 212 % in Linux's 
 - **The deferred queue joins entries** (`queue_join` of `runtime/abi/src/stub.rs`, `stub_abi.h`'s `xs_queue_join` in the C; unit-tested there, `queue_joins` and `queue_join_contained_map_exhaustive`): adjacent VA/file maps with the same protection extend the last map in either direction (ascending or descending, overflow-checked; descending and contained-subset dedup ported 2026-11-29 from `YMGPwcca/OneiOS` `72a54f6b`/`45e51953`, host-tested, not yet booted); a contained subset map with identical protection and backing offset is dropped without changing the larger pending map; adjacent or overlapping unmaps become
   one; an unmap followed by a map of the same range is the map alone (`MAP_FIXED` replaces the old page in one step: the
   pattern of a fault that changes an entry, the flush then the refill); a map followed by an unmap of the same range is
-  the unmap alone; the same range mapped twice keeps the later map. Only the last entry is looked at (one compare per
-  call). An unmap joined into the last entry that has to be taken back (a thread of the task was counted running) puts the
-  entry back as it was and is ordered, as before. The `perf:   queue:` line counts the joins (one host call less each).
+  the unmap alone; the same range mapped twice keeps the later map. Maps search backward across disjoint maps only. An overlap or
+  non-map stops the search. Unmaps still check only the tail. An unmap joined into the last entry that has to be taken back (a thread of the task was counted running) puts the
+  entry back as it was and is ordered, as before. The `perf:   queue:` line counts all joins and the subset across disjoint entries.
 - **Maps are populated** (`MAP_POPULATE`, `XS_MAP_POPULATE`): the stub's maps of the RAM memfd, in the release and in an
   order, and the kernel's `kernel_map` fill the page tables in the same call, so the faulting instruction's retry does
   not take a second, Linux, fault on the page it was just given.

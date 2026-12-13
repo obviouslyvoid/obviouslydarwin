@@ -574,6 +574,9 @@ impl MemoryWatch {
             mi[8] >> 20,
             mi[9] >> 20
         );
+        if let Some(slab) = crate::hostmem::slab_summary() {
+            logi!("memory: host slab (active/total objects, allocated):{slab}");
+        }
         // The fixed RAM (2026-11-13, ramfix.rs): what is held and locked, what was refused, and since the last line the
         // host's swap traffic (all processes) and this process's faults that needed the host's I/O. With the RAM held
         // and locked, `held` stays at the RAM's size, `swapped out` at 0, and the KGSL figures flat once the UI is up.

@@ -14,6 +14,61 @@ use std::fmt::Write as _;
 use xh_core::fs::read_line;
 
 const MIB: u64 = 1 << 20;
+/// slabinfo 2.1. Object counts and allocated pages move independently when
+/// partially empty slabs remain. These are system-wide, including Android.
+fn slab_text(text: &str, page: u64) -> Option<String> {
+    let mut out = String::new();
+    let mut others = Vec::new();
+    for line in text.lines() {
+        let Some((name, stats)) = line.split_once(" : tunables ") else { continue };
+        let Some((_, slabs)) = stats.split_once(" : slabdata ") else { continue };
+        let mut fields = name.split_whitespace();
+        let Some(cache) = fields.next() else { continue };
+        let mut numbers = fields.map(str::parse::<u64>);
+        let (Some(Ok(active)), Some(Ok(total)), Some(Ok(pages))) = (numbers.next(), numbers.next(), numbers.nth(2))
+        else {
+            continue;
+        };
+        let Some(bytes) = slabs
+            .split_whitespace()
+            .nth(1)
+            .and_then(|n| n.parse::<u64>().ok())
+            .and_then(|n| n.checked_mul(pages))
+            .and_then(|n| n.checked_mul(page))
+        else {
+            continue;
+        };
+        if matches!(cache, "vm_area_struct" | "vma_lock" | "maple_node") {
+            let _ = write!(out, " {cache} {active}/{total} {} MiB,", bytes / MIB);
+        } else if bytes >= 16 * MIB {
+            others.push((bytes, cache));
+        }
+    }
+    if out.is_empty() {
+        return None;
+    }
+    out.pop();
+    others.sort_unstable_by(|a, b| b.cmp(a));
+    for (bytes, cache) in others.iter().take(3) {
+        let _ = write!(out, ", {cache} {} MiB", bytes / MIB);
+    }
+    Some(out)
+}
+
+pub fn slab_summary() -> Option<String> {
+    slab_text(&std::fs::read_to_string("/proc/slabinfo").ok()?, xh_core::sys::page_size())
+}
+
+#[cfg(test)]
+#[test]
+fn slab_capacity_includes_partial_slabs() {
+    let s = "vm_area_struct    3000 5120 200 20 1 : tunables 0 0 0 : slabdata 201 256 0\n\
+        maple_node 10 8192 256 32 2 : tunables 0 0 0 : slabdata 1 256 0\n\
+        other 100 4096 4096 1 1 : tunables 0 0 0 : slabdata 2 4096 0";
+    assert_eq!(slab_text(s, 4096).unwrap(), " vm_area_struct 3000/5120 1 MiB, maple_node 10/8192 2 MiB, other 16 MiB");
+    assert!(slab_text(s, 16384).unwrap().contains("maple_node 10/8192 8 MiB"));
+    assert_eq!(slab_text("vm_area_struct 1 : tunables 0 0 0 : slabdata 1 256 0", 4096), None);
+}
 
 /// /proc/meminfo's keys that the line prints in its own words (or that are not RAM of their own: sums, limits, swap,
 /// shares of other figures, the address space). Every other key with 1 MiB or more is printed as the kernel names it:

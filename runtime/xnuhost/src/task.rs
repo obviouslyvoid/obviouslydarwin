@@ -471,6 +471,26 @@ fn wait_for_exit<'a, T>(
     event.wait_timeout_while(held, left, alive).unwrap_or_else(|e| e.into_inner()).0
 }
 
+/// A new map can move past disjoint maps only. Keep the last-entry rule
+/// (including unmap + map) and stop at any intervening overlap or barrier.
+/// Returns the distance from the tail for the perf report. qlock held.
+#[cfg(any(xh_machine, test))]
+fn join_pending_map(pending: &mut [xnuhost_abi::XsOp], op: &xnuhost_abi::XsOp) -> Option<usize> {
+    let end = op.va.checked_add(op.size)?;
+    for (distance, prev) in pending.iter_mut().rev().enumerate() {
+        if distance != 0 && prev.op != xnuhost_abi::XS_OP_MAP {
+            break;
+        }
+        if prev.queue_join(op) {
+            return Some(distance);
+        }
+        if prev.op != xnuhost_abi::XS_OP_MAP || (prev.va < end && op.va < prev.va.checked_add(prev.size)?) {
+            break;
+        }
+    }
+    None
+}
+
 pub use machine::*;
 
 #[cfg(all(xh_machine, not(test)))]
@@ -2078,8 +2098,9 @@ mod machine {
             // comes late only costs the toucher one more fault, which the kernel fills again.
             let mut q = t.qlock();
             let dead = t.dead();
-            let joined = !dead && queue_join(t, &mut q, &op).is_some();
             let n = t.npending.load(Relaxed) as usize;
+            let distance = if dead { None } else { join_pending_map(&mut q.pending[..n], &op) };
+            let joined = distance.is_some();
             let queued = joined || (!dead && n < PENDING_MAX);
             if queued && !joined {
                 q.pending[n] = op;
@@ -2088,6 +2109,9 @@ mod machine {
             drop(q);
             if queued {
                 p.count(Count::MapsDeferred, 1);
+                if distance.is_some_and(|d| d > 0) {
+                    p.count(Count::EarlierMapsJoined, 1);
+                }
                 p.count(Count::OpsJoined, joined as u64);
                 return 0;
             }
@@ -2882,6 +2906,27 @@ mod machine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn join_maps_across_only_disjoint_maps() {
+        use xnuhost_abi::{XsOp, XS_OP_MAP, XS_OP_PROTECT, XS_OP_UNMAP};
+        let page = 16384;
+        let map = |va| XsOp { op: XS_OP_MAP, prot: 1, va, size: page, offset: va, result: 0 };
+        let mut q = [map(0), map(5 * page), map(8 * page)];
+        assert_eq!(join_pending_map(&mut q, &map(page)), Some(2));
+        assert_eq!(q[0].size, 2 * page);
+        assert_eq!(join_pending_map(&mut q, &map(7 * page)), Some(0));
+        for kind in [XS_OP_UNMAP, XS_OP_PROTECT] {
+            let mut q = [map(0), XsOp { op: kind, ..map(5 * page) }];
+            assert_eq!(join_pending_map(&mut q, &map(page)), None);
+        }
+        let mut q = [map(0), XsOp { size: 2 * page, prot: 3, ..map(page) }, map(8 * page)];
+        assert_eq!(join_pending_map(&mut q, &map(page)), None);
+        assert_eq!(q[0].size, page);
+        let mut q = [XsOp { op: XS_OP_UNMAP, ..map(page) }];
+        assert_eq!(join_pending_map(&mut q, &map(page)), Some(0));
+        assert_eq!(q[0].op, XS_OP_MAP);
+    }
 
     mod exit_wait {
         use super::*;

@@ -693,7 +693,7 @@ static TABLE: [HostDevice; 15] = [
             "astc=0",
             "gpu-userptr=1",
             "ram-split=1",
-            "boot-args-add=oneios-fault-around=8",
+            "boot-args-add=oneios-fault-run=1 oneios-page-runs=1",
         ],
         env: &["ONEIOS_CPU_FAST_FIRST=1"],
         takeover: false,

@@ -207,8 +207,9 @@ pub enum Count {
     /// counter ticks spent inside thread_run (the iOS thread's turn) and cpu_idle
     TicksUser,
     TicksIdle,
-    /// task_map/task_unmap calls joined to the queue's last entry (xnuhost-abi's stub.rs, xs_queue_join)
+    /// task_map/task_unmap calls joined to the queue (xnuhost-abi's stub.rs, xs_queue_join)
     OpsJoined,
+    EarlierMapsJoined,
     /// sched_setattr calls that gave an iOS thread its vCPU's uclamp.min (task.rs)
     UclampSets,
     /// raises of another vCPU's line that signalled or woke it; those it had up already
@@ -237,7 +238,7 @@ pub enum Count {
     TimerKept,
     TimerRearms,
 }
-const COUNTS: usize = 28;
+const COUNTS: usize = Count::TimerRearms as usize + 1;
 
 /// `xh_perf`: a vCPU's histograms and counts, and thread_run's bookkeeping between two calls.
 #[derive(Debug)]
@@ -487,11 +488,12 @@ pub fn log(since_start: bool) {
     );
     // host-overhead (2026-11-15): what the queue joined, the clamps given to iOS threads, the cross-vCPU signals.
     logi!(
-        "perf:   queue: {} maps and unmaps joined to the one before (one host call less each); uclamp: {} given to iOS \
+        "perf:   queue: {} maps and unmaps joined ({} maps across disjoint entries); uclamp: {} given to iOS \
          threads, {} to vCPU threads (their own: 0 at each guest idle); interrupt lines raised on other vCPUs: {} signalled or woken ({} of them by a kick of the iOS thread \
          they wait for, sent by the raiser), {} already up (no signal); kicks of iOS threads sent again {} (not back 200 \
          ms after the first)",
         sum.count(OpsJoined),
+        sum.count(EarlierMapsJoined),
         sum.count(UclampSets),
         sum.count(VcpuUclampSets),
         sum.count(Kicks),
@@ -629,12 +631,15 @@ mod tests {
         p.trap(XH_TRAP_SYSCALL);
         p.trap(XH_TRAP_FAULT);
         p.count(Count::OpsJoined, 5);
+        p.count(Count::EarlierMapsJoined, 2);
         p.step(Step::Up, 2500);
         let ((), lines) = xh_core::log::capture(|| log(true));
         let text: Vec<&str> = lines.iter().map(|(_, l)| l.as_str()).collect();
         assert!(text.iter().any(|l| l.contains(" since the start: 3 task traps (")
             && l.contains("syscall 2, fault 1, interrupt 0, other 0")));
-        assert!(text.iter().any(|l| l.contains("perf:   queue: 5 maps and unmaps joined")));
+        assert!(text
+            .iter()
+            .any(|l| l.contains("perf:   queue: 5 maps and unmaps joined (2 maps across disjoint entries)")));
         assert!(text.iter().any(|l| l.contains("perf:   up (trap->vCPU)    n        1  mean    2.50")), "{text:?}");
         assert!(!text.iter().any(|l| l.contains("kernel: fault")));
     }
