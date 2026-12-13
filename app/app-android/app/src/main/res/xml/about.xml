@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="@string/about_cat_app">
+        <Preference
+            android:key="version"
+            android:selectable="false"
+            android:title="@string/about_version_title" />
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_what_summary"
+            android:title="@string/about_what_title" />
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_version_scope_summary"
+            android:title="@string/about_version_scope_title" />
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_tested_summary"
+            android:title="@string/about_tested_title" />
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_safety_summary"
+            android:title="@string/about_safety_title" />
+        <Preference
+            android:key="before_you_start"
+            android:summary="@string/before_link_summary"
+            android:title="@string/before_title" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/about_cat_legal">
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_legal_summary"
+            android:title="@string/about_legal_title" />
+        <!-- 0.5.60: the people and projects are on the Contributors card; the MIT notice stays here. -->
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_credit_oneui_summary"
+            android:title="@string/about_credit_oneui_title" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

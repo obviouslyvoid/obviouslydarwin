@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="environment_boot">Запустить %1$s</string>
+    <string name="environment_root">Root</string>
+    <string name="environment_storage">Свободное место</string>
+    <string name="environment_battery">Батарея</string>
+    <string name="environment_lock">Блокировка экрана</string>
+    <string name="environment_guest_root">Root-доступ в гостевой системе</string>
+    <string name="environment_guest_root_status">Включён через существующий мост root-доступа OneOS</string>
+    <string name="environment_no_root">Root-доступ не обнаружен</string>
+    <string name="environment_lock_off">Выключена</string>
+    <string name="environment_lock_on">Включена</string>
+    <string name="environment_unknown">Не проверено</string>
+    <string name="environment_free">Свободно: %1$s</string>
+    <string name="environment_active">Активно: %1$s</string>
+    <string name="environment_apps">Приложения</string>
+    <string name="environment_bring_summary">Перенести приложения из OneUI вместе с данными и учётными записями</string>
+    <string name="environment_report">Сообщить о проблеме команде OneOS</string>
+    <string name="environment_checking">Проверка телефона и подготовленной системы…</string>
+    <string name="environment_busy_logs">Сохранение логов последнего сеанса (персональные данные убираются). Запуск и обновление начнутся после завершения, обычно через несколько минут.</string>
+    <string name="environment_busy_other">OneOS завершает другую задачу. Запуск и обновление станут доступны после её окончания.</string>
+    <string name="environment_preview">Режим предпросмотра · симуляция среды и запуска</string>
+    <string name="switch_blocked_now">После последней проверки что-то изменилось. Откройте страницу системы, чтобы узнать, что мешает переключению.</string>
+    <string name="boot_cannot_cancel">Отмена уже невозможна</string>
+    <string name="boot_cannot_cancel_line">Переключение достигло этапа, на котором его уже нельзя остановить. Оно завершится через мгновение.</string>
+    <string name="environment_boot_cancelled">Запуск отменён</string>
+    <string name="environment_boot_cancelling">Отмена…</string>
+    <string name="environment_update">Обновить %1$s</string>
+    <string name="environment_restage_title">%1$s требуется настроить заново</string>
+    <string name="environment_restage_summary">Предыдущая настройка не завершилась. Обновите систему перед запуском.</string>
+    <string name="logs_skip">Пропустить сохранение логов</string>
+    <string name="logs_skip_summary">Остановить сохранение логов последнего сеанса, чтобы переключиться или обновить систему сейчас. Ничего не отправляется. Логи можно сохранить в разделе «Последний сеанс» до следующего переключения.</string>
+    <string name="logs_keep">Продолжить сохранение</string>
+    <string name="logs_stopping">Остановка сохранения логов…</string>
+    <string name="environment_busy_logs_stopping">Остановка сохранения логов. Запуск и обновление скоро станут доступны.</string>
+</resources>
