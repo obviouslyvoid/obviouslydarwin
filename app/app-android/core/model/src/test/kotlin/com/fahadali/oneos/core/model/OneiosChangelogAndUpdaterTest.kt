@@ -15,7 +15,7 @@ class OneiosChangelogAndUpdaterTest {
         size: Long = 45_000_000L,
         body: String = "## Highlights\\n- Added iKernel Alpha runtime\\n- Fixed [bug #42](https://github.com/akshaynexus/OneiOS/issues/42)\\n\\nOneOS app: versionName **0.5.166**, versionCode **295**",
         publishedAt: String = "2026-12-13T08:47:40Z",
-        htmlUrl: String = "https://github.com/akshaynexus/OneiOS/releases/tag/$tag",
+        htmlUrl: String = "https://github.com/${OneiosReleases.REPO}/releases/tag/$tag",
         includeSha: Boolean = true,
         prerelease: Boolean = false,
         draft: Boolean = false,
@@ -35,7 +35,7 @@ class OneiosChangelogAndUpdaterTest {
         assertEquals("0.5.166", parsed.versionName)
         assertEquals(295, parsed.versionCode)
         assertEquals("2026-12-13T08:47:40Z", parsed.publishedAt)
-        assertEquals("https://github.com/akshaynexus/OneiOS/releases/tag/v0.2.0", parsed.htmlUrl)
+        assertEquals("https://github.com/${OneiosReleases.REPO}/releases/tag/v0.2.0", parsed.htmlUrl)
         assertTrue(parsed.body!!.contains("Added iKernel Alpha runtime"))
 
         val update = parsed.update("B".repeat(64))
@@ -46,7 +46,7 @@ class OneiosChangelogAndUpdaterTest {
         assertEquals("v0.2.0", update.releaseKey)
         assertEquals("OneiOS v0.2.0 — iKernel Alpha", update.releaseName)
         assertEquals("2026-12-13T08:47:40Z", update.publishedAt)
-        assertEquals("https://github.com/akshaynexus/OneiOS/releases/tag/v0.2.0", update.releaseUrl)
+        assertEquals("https://github.com/${OneiosReleases.REPO}/releases/tag/v0.2.0", update.releaseUrl)
 
         // Release and plain APK naming variants + plain versionCode formats.
         val releaseApk = OneiosAppReleases.parse(
@@ -63,9 +63,16 @@ class OneiosChangelogAndUpdaterTest {
         assertEquals("0.5.171", plainApk!!.versionName)
         assertEquals(301, plainApk.versionCode)
 
-        // Spoofed html_url is sanitized back to akshaynexus/OneiOS.
+        val odApk = OneiosAppReleases.parse(
+            releaseJson(apk = "OneOS-oneios-0.5.183-od-debug.apk", body = "OneOS app versionCode: 312"),
+        )
+        assertNotNull(odApk)
+        assertEquals("0.5.183-od", odApk!!.versionName)
+        assertEquals(312, odApk.versionCode)
+
+        // Spoofed html_url is sanitized back to OneiosReleases.REPO.
         val spoofedUrl = OneiosAppReleases.parse(releaseJson(htmlUrl = "https://evil.example/phish"))
-        assertEquals("https://github.com/akshaynexus/OneiOS/releases/tag/v0.2.0", spoofedUrl!!.htmlUrl)
+        assertEquals("https://github.com/${OneiosReleases.REPO}/releases/tag/v0.2.0", spoofedUrl!!.htmlUrl)
 
         // Prereleases, drafts, and missing .sha256 are ignored.
         assertNull(OneiosAppReleases.parse(releaseJson(prerelease = true)))

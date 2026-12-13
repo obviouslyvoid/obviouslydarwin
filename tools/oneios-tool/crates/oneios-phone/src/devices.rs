@@ -81,7 +81,7 @@ fn images_json() -> Vec<Value> {
 }
 
 fn device_tested(name: &str) -> bool {
-    name == "galaxy-s24-ultra"
+    matches!(name, "galaxy-s24-ultra" | "galaxy-s25-fe")
 }
 
 fn device_images(name: &str) -> &'static [&'static str] {

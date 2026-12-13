@@ -112,7 +112,7 @@ jobs:
               runtime_changed=false apk_changed=false
               while IFS= read -r path; do
                 case "$path" in
-                  app|.github/scripts/check-apk.sh|.github/scripts/gradle-test-events.gradle|.github/scripts/packages-token.sh)
+                  app/*|.github/scripts/check-apk.sh|.github/scripts/gradle-test-events.gradle|.github/scripts/packages-token.sh)
                     apk_changed=true ;;
                   .github/workflows/release.yml)
                     runtime_changed=true; apk_changed=true ;;
@@ -164,11 +164,10 @@ jobs:
         with:
           path: ~/.rustup
           key: ci-rustup-v2-${{ runner.os }}-stable
-      - name: The fork's tree is not in this checkout (app/ stays an empty submodule folder)
+      - name: Verify app/ directory is present in main
         run: |
           set -euo pipefail
-          [ "$(git ls-files -s app | cut -d' ' -f1)" = 160000 ] || { echo "::error::app is not a submodule"; exit 1; }
-          [ -z "$(ls -A app 2>/dev/null)" ] || { echo "::error::app/ has files: runtime jobs must not check out the fork"; exit 1; }
+          [ -d app/app-android ] || { echo "::error::app/app-android is missing"; exit 1; }
       - name: No firmware, no large binaries and no Python in git
         run: .github/scripts/check-tracked-files.sh
       - name: Key runtime, kernel, Metal and release invariants
@@ -345,15 +344,13 @@ jobs:
       signed_with: ${{ steps.apk.outputs.signed_with }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The fork at the head of its branch (app/)
+      - name: Record in-tree app/ commit
         id: fork
         run: |
           set -euo pipefail
-          git submodule update --init --remote app
-          branch=$(git config -f .gitmodules submodule.app.branch)
-          commit=$(git -C app rev-parse HEAD)
-          pinned=$(git ls-tree HEAD app | awk '{print $3}')
-          echo "app/: $(git config -f .gitmodules submodule.app.url) branch $branch at $commit (recorded in OneiOS: $pinned)"
+          branch=$(git rev-parse --abbrev-ref HEAD)
+          commit=$(git rev-parse HEAD)
+          echo "app/: in-tree on branch $branch at $commit"
           { echo "branch=$branch"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
       - name: Which token reads tribalfs' packages
         env:
@@ -478,11 +475,10 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The fork at the head of its branch (app/)
+      - name: Record in-tree app/ commit
         run: |
           set -euo pipefail
-          git submodule update --init --remote app
-          echo "app/: branch $(git config -f .gitmodules submodule.app.branch) at $(git -C app rev-parse HEAD)"
+          echo "app/: in-tree at $(git rev-parse HEAD)"
       - name: Which token reads tribalfs' packages
         env:
           RUN_TOKEN: ${{ secrets.GITHUB_TOKEN }}

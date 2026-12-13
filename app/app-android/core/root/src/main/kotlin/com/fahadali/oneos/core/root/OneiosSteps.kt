@@ -159,9 +159,9 @@ object OneiosSteps {
             built -> Step(Id.KERNEL, State.TODO, "Built; putting it in the image set")
             toolFailed(ToolFlow.KERNEL) -> Step(Id.KERNEL, State.FAILED, tool.failure!!.title, reason = tool.failure.line, log = Log.TOOL)
             current -> Step(Id.KERNEL, State.DONE, "kernel.kc is this runtime's ($imageKernel)")
-            st?.runtimeKernel == null -> Step(Id.KERNEL, State.WAITING, "This runtime carries no kernel: get a newer one")
+            st?.runtimeKernel == null || i.expectedKernel == null -> Step(Id.KERNEL, State.WAITING, "This runtime carries no kernel for this iOS build: update the runtime first")
             imageKernel == null -> Step(Id.KERNEL, State.TODO, "kernel.kc was staged before kernel tracking: build it from this runtime")
-            else -> Step(Id.KERNEL, State.TODO, "kernel.kc is $imageKernel; this runtime's is ${i.expectedKernel ?: "another"}")
+            else -> Step(Id.KERNEL, State.TODO, "kernel.kc is $imageKernel; this runtime's is ${i.expectedKernel}")
         }
 
         // Back to One UI, the session logs and the switch are no steps (the owner, 2026-11-25): the page's primary

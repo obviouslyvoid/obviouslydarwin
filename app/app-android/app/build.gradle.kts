@@ -640,9 +640,12 @@ android {
         // every commit on oneios, and AppUpdate only compares codes. The name is 0.5.<14 + the same count>.
         // In a checkout without that history (a shallow clone): the last released values, so a build is never
         // older than what it carries.
-        val versionBase = "bb1ef384e594125fb6f79be6eace3ebfbd354c46" // OneOS #10's merge: OneiOS 0.1.10's fork commit
-        val commitsSinceBase = try {
-            val p = ProcessBuilder("git", "rev-list", "--count", "$versionBase..HEAD")
+        // obviouslydarwin channel (folded into main at fd12d80177d5cb60eb04d90b1700a6655b283c86; pre-fold
+        // count since bb1ef38 was 169, giving versionCode 312 / versionName 0.5.183-od). Counts only commits
+        // touching app/ after the fold so versionCode grows monotonically without bumping on runtime-only commits.
+        val appFoldBase = "fd12d80177d5cb60eb04d90b1700a6655b283c86"
+        val commitsSinceFold = try {
+            val p = ProcessBuilder("git", "rev-list", "--count", "$appFoldBase..HEAD", "--", "app")
                 .redirectErrorStream(true)
                 .start()
             val n = p.inputStream.readBytes().decodeToString().trim().toIntOrNull()
@@ -651,8 +654,8 @@ android {
         } catch (e: Exception) {
             0
         }
-        versionCode = 143 + commitsSinceBase
-        versionName = "0.5." + (14 + commitsSinceBase)
+        versionCode = 312 + commitsSinceFold
+        versionName = "0.5." + (183 + commitsSinceFold) + "-od"
         // (Merged upstream OneOS 0.5.63 on 2026-12-08; upstream's static versionCode=206/0.5.63 is not taken — the
         // fork's git-history count above grows with the merge's commits and its own certificate signs its APKs.)
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,

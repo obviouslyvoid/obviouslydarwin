@@ -39,7 +39,7 @@ data class OneiosAppRelease(
 object OneiosAppReleases {
     private const val DOWNLOAD_PREFIX = "https://github.com/${OneiosReleases.REPO}/releases/download/"
     private const val TAG_URL_PREFIX = "https://github.com/${OneiosReleases.REPO}/releases/tag/"
-    val ASSET = Regex("^OneOS(?:-(?:oneios|full))?-([0-9]{1,3}(?:\\.[0-9]{1,4}){1,3})(?:-(?:debug|release))?\\.apk$")
+    val ASSET = Regex("^OneOS(?:-(?:oneios|full))?-([0-9]{1,3}(?:\\.[0-9]{1,4}){1,3}(?:-[0-9A-Za-z.]+)?)(?:-(?:debug|release))?\\.apk$")
     private val CODE = Regex("""versionCode\s*[:=]?\s*(?:\*\*|`)?([0-9]{1,9})(?:\*\*|`)?""", RegexOption.IGNORE_CASE)
     private val SEMVER = Regex("^v?([0-9]+(?:\\.[0-9]+)*)(?:-([0-9A-Za-z.-]+))?(?:\\+.*)?$")
 

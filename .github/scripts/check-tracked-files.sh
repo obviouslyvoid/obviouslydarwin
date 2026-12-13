@@ -11,9 +11,22 @@ while IFS= read -r -d '' f; do
   case "$n" in
     kernelcache*|*cryptex*.dmg|*.ipsw|*.dmg|*.aea|*.img|*.simg|*.erofs|*.im4p|*.img4|*.im4m|*.kc|*.trustcache|buildmanifest.plist|restore.plist|*.shsh*|dyld_shared_cache*|*.macho)
       echo "tracked firmware-like file: $f" >&2; bad=1 ;;
-    *.py|*.pyc) echo "tracked Python file: $f" >&2; bad=1 ;;
+    *.py|*.pyc)
+      case "$f" in
+        app/*) ;;
+        *) echo "tracked Python file: $f" >&2; bad=1 ;;
+      esac ;;
   esac
   [ -f "$f" ] || continue
+  case "$f" in
+    app/*)
+      # Upstream OneOS lives in app/ (its APK is validated by .github/scripts/check-apk.sh).
+      # Still reject Mach-O binaries anywhere in the repository.
+      case "$(od -An -tx1 -N4 "$f" | tr -d ' \n')" in
+        cffaedfe|cefaedfe) echo "tracked Mach-O: $f" >&2; bad=1 ;;
+      esac
+      continue ;;
+  esac
   if [ -x "$f" ]; then
     case "$(head -c 128 "$f" | tr -d '\000' | head -1)" in
       "#!"*python*) echo "tracked Python script: $f" >&2; bad=1 ;;

@@ -40,7 +40,7 @@ import java.time.format.DateTimeFormatter
  * - Tracks submitted Report IDs (`GET /api/reports/{id}`) and GitHub issue numbers on demand.
  */
 object OneiosReporting {
-    private const val REPO = "akshaynexus/OneiOS"
+    private const val REPO = "obviouslyvoid/obviouslydarwin"
     private const val ISSUE_PAGE = "https://github.com/$REPO/issues"
     private const val ZIP = "offerPrivateZip"
     private const val WATCHED = "watchedIssues"
