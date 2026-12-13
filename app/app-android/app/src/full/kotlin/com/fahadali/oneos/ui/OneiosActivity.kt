@@ -105,7 +105,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
         val d = UpdateCheck.observe { render() }
         val e = AppUpdater.observe { render() }
         val f = OneiosLogsJob.observe { render() }
-        unsubscribe = { a(); b(); c(); d(); e(); f() }
+        val g = StageCheck.observe { render() }
+        unsubscribe = { a(); b(); c(); d(); e(); f(); g() }
     }
 
     override fun onResume() {
@@ -185,7 +186,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         val newShape = listOf(
             steps.steps.map { listOf(it.state, it.line, it.reason, it.cancel, it.log, it.progress == null) }, steps.next,
             st, s.job, s.waitingFor != null, s.offered, s.failure, s.last, s.flow.problem, t.busy, t.builtKc,
-            OneiosConfJob.state.writing, OneiosJob.kernelCheckLine(this), input.expectedKernel,
+            OneiosConfJob.state.writing, OneiosToolJob.canStart(), OneiosJob.kernelCheckLine(this), input.expectedKernel,
             avail, AppUpdater.state.phase, AppUpdater.snoozedKey(this), OneiosIkernelPrefs.pendingIkernel(this), logsState.exporting,
         )
         if (newShape != shape) {
