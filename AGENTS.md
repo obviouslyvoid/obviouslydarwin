@@ -1,5 +1,14 @@
 # Rules for working on obviouslydarwin
 
+> **TOP PRIORITY — READ FIRST:**
+> 1. **The OneOS Android app (`app/`) is the top priority, never secondary.** It lives directly in `main`. Every change
+>    must work inside the app (staging, switches, kernel updates, Switch to iOS, Return to One UI). Never say *"I don't
+>    know if it will work in the app."*
+> 2. **Upstream has TWO repositories.** Whenever you sync with upstream, you MUST check and sync **both**
+>    `https://github.com/akshaynexus/OneiOS` (`main`) **AND** `https://github.com/akshaynexus/OneOS` (`oneios` -> `app/`),
+>    and run `sh .github/scripts/check-invariants.sh` afterwards so app branding, reporting, and kernel-update guards
+>    never regress.
+
 Read this first, then `README.md` and the `docs/` pages for the area you work on. These rules apply to people and AI
 agents alike. `CLAUDE.md` is a symlink to this file: edit `AGENTS.md` only.
 

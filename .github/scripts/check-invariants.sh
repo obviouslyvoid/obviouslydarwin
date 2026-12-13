@@ -93,6 +93,16 @@ if [ -d app/app-android/app/src/full/assets/kb ] || ls -d app/app-android/app/sr
   fail "app/app-android/app/src/full/assets/kb* must not be bundled in the OneOS APK (prelink kb lives in runtime lib/kb/)"
 fi
 
+# OD-1: obviouslydarwin app & S25 FE invariants (must never regress during upstream OneOS/OneiOS syncs).
+grep -qF 'REPO = "obviouslyvoid/obviouslydarwin"' app/app-android/app/src/full/kotlin/com/fahadali/oneos/ui/OneiosReporting.kt \
+  || fail "app OneiosReporting.kt must target obviouslyvoid/obviouslydarwin"
+grep -qF 'REPO = "obviouslyvoid/obviouslydarwin"' app/app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/Oneios.kt \
+  || fail "app OneiosReleases.REPO must target obviouslyvoid/obviouslydarwin"
+grep -qF 'i.expectedKernel == null' app/app-android/core/root/src/main/kotlin/com/fahadali/oneos/core/root/OneiosSteps.kt \
+  || fail "app OneiosSteps.kt must guard expectedKernel == null so kernel-less runtimes do not show a broken Update button"
+grep -qF '"galaxy-s25-fe"' tools/oneios-tool/crates/oneios-phone/src/devices.rs \
+  || fail "devices.rs must mark galaxy-s25-fe as tested"
+
 if [ "$bad" = 0 ]; then
   echo "invariants: ok"
 fi
