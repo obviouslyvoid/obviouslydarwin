@@ -723,3 +723,29 @@ fn runtime_kb_folders_are_validated_and_recorded_in_manifest() {
     );
     let _ = std::fs::remove_dir_all(&bad);
 }
+
+#[test]
+fn runtime_version_must_be_strict_semver() {
+    for good in
+        ["0.1.84", "1.0.0", "0.1.84-dev.1", "0.1.84-rc.2", "0.2.0-alpha.1", "0.2.0-beta.3", "0.0.0-ci", "0.0.0-test"]
+    {
+        assert!(validate_version(good).is_ok(), "expected '{good}' to be accepted");
+    }
+    for bad in [
+        "fe6",
+        "fe3",
+        "v0.1.84",
+        "0.1",
+        "0.1.74-uf1",
+        "0.1.74-cslog1",
+        "0.1.84-dev",
+        "0.1.84-dev.0",
+        "01.2.3",
+        "0.1.84-foo.1",
+    ] {
+        assert!(
+            matches!(validate_version(bad), Err(Stop::Refused(m)) if m.contains("invalid runtime version")),
+            "expected '{bad}' to be refused"
+        );
+    }
+}

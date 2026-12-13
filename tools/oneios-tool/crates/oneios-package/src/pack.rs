@@ -711,6 +711,48 @@ fn checked(stage: &Path) -> Result<Checked> {
     Ok(Checked { kernel, kernels, kbs, metal, camera, metals, cameras, metal_a56 })
 }
 
+/// Strict runtime version check: `MAJOR.MINOR.PATCH` with an optional `-dev.N`, `-rc.N`, `-alpha.N`,
+/// `-beta.N`, `-ci`, or `-test` prerelease suffix (no ad-hoc names like `fe6` or `0.1.74-uf1`).
+pub fn validate_version(version: &str) -> Result<()> {
+    let bad = || {
+        refused(format!(
+            "invalid runtime version '{version}': expected MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-(dev|rc|alpha|beta).N (or -ci/-test)"
+        ))
+    };
+    let (core, pre) = match version.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (version, None),
+    };
+    let mut parts = core.split('.');
+    for _ in 0..3 {
+        let Some(num) = parts.next() else {
+            return bad();
+        };
+        if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit()) || (num.len() > 1 && num.starts_with('0')) {
+            return bad();
+        }
+    }
+    if parts.next().is_some() {
+        return bad();
+    }
+    if let Some(p) = pre {
+        if matches!(p, "ci" | "test") {
+            return Ok(());
+        }
+        let Some((channel, n)) = p.split_once('.') else {
+            return bad();
+        };
+        if !matches!(channel, "dev" | "rc" | "alpha" | "beta")
+            || n.is_empty()
+            || !n.bytes().all(|b| b.is_ascii_digit())
+            || n.starts_with('0')
+        {
+            return bad();
+        }
+    }
+    Ok(())
+}
+
 /// STAGE/runtime.json: every file with its size, SHA-256 and mode (which is set to 0755 or 0644 on the way).
 pub fn manifest(
     stage: &Path,
@@ -720,6 +762,7 @@ pub fn manifest(
     min_fork: &str,
     placeholder: &str,
 ) -> Result<()> {
+    validate_version(version)?;
     let Checked { kernel, kernels, kbs, metal, camera, metals, cameras, metal_a56 } = checked(stage)?;
     let mut entries = Value::list();
     let mut has_xnuhost = false;
