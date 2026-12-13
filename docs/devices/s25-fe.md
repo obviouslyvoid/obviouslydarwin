@@ -232,8 +232,8 @@ Default sessions run `gpu=2d` (CPU composition). Where the GPU path stands, from
     trampoline that sends `doesNotRecognizeSelector:`, so the method exists, `respondsToSelector:` says yes, and a
     call aborts naming our subclass. `external/Jesvi-iOS/tools/metal/owesclass.py` (with `ipsw` 3.1.761, and its
     A11 class names changed to `AGXG18PFamily`) counts such a base method as answered and finds no send sites in
-    iOS 27's QuartzCore, so it misses this. `userland/metal-amd/tools/abstracts.py` lists them instead, from
-    `ipsw dyld disass` of Metal.framework: 383 stubs in 24B156, of which our classes left 60 un-overridden
+    iOS 27's QuartzCore, so it misses this. Scanning `ipsw dyld disass` of Metal.framework directly listed them instead:
+    383 stubs in 24B156, of which our classes left 60 un-overridden
     (none on the device). Checked against each framework's selector references (`ipsw dyld objc sel`):
     QuartzCore, RenderBox, CoreImage, UIKitCore and SpringBoard reference none of the 60; MPSCore references
     residency sets, `barrierAfterQueueStages:beforeStages:` and the attribute-stride binds. The plug-in now
