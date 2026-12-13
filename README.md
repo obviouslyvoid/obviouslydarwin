@@ -1,134 +1,164 @@
 # obviouslydarwin
 
-**iOS 27 next to One UI on the Samsung Galaxy S25 FE.** This fork is developed for the S25 FE.
-The model tested here is `SM-S731B` (`r13s`, Exynos 2400). No flashing: the iOS image lives in a folder and
-One UI’s kernel keeps running.
+Run **iOS 27** alongside One UI on a rooted **Samsung Galaxy S25 FE** (`SM-S731B`, `r13s`, Exynos 2400 / Xclipse 940).
+Nothing is flashed: the iOS image lives in a folder beside One UI and Samsung's Linux kernel keeps running.
 
-obviouslydarwin is **a fork of [OneiOS](https://github.com/akshaynexus/OneiOS)** (MIT), which runs iOS 27 on the
-Snapdragon Galaxy S24 Ultra. This fork ports it to the Galaxy S25 FE (Exynos 2400) and keeps the rest of OneiOS's
-work, credits and licenses.
+[![Latest Release](https://img.shields.io/github/v/release/obviouslyvoid/obviouslydarwin?label=Download&style=flat-square&logo=github&color=brightgreen)](https://github.com/obviouslyvoid/obviouslydarwin/releases/latest)
+![Device](https://img.shields.io/badge/Device-Galaxy%20S25%20FE%20%7C%20Exynos%202400-555555?style=flat-square)
+![iOS](https://img.shields.io/badge/iOS-27.2.1%20(24B156)-007AFF?style=flat-square&logo=apple&logoColor=white)
+![Runtime](https://img.shields.io/badge/Runtime-Rust%20%2B%20Xclipse%20940-DEA584?style=flat-square&logo=rust&logoColor=white)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-For other phones, see the [OneiOS device list](https://github.com/akshaynexus/OneiOS#devices).
+**Fork of [OneiOS](https://github.com/akshaynexus/OneiOS)** (MIT), ported specifically to the Galaxy S25 FE. For other
+Galaxy devices, see the [OneiOS device list](https://github.com/akshaynexus/OneiOS#devices).
+
+[Status](#status) · [How it works](#how-it-works) · [Requirements](#requirements) · [Install](#install) · [Known issues](#known-issues) · [Build from source](#build-from-source) · [Repository layout](#repository-layout) · [Credits](#credits) · [License](#license)
+
+---
 
 ## Status
 
-**In development. iOS 27.2.1 boots on the S25 FE with CPU composition.**
+**In development.** iOS 27.2.1 (`24B156`) boots to the Lock Screen on the Galaxy S25 FE with CPU composition (2D) and
+returns to One UI in place. Xclipse 940 Metal GPU acceleration is experimental.
 
-| Area | State |
-|---|---|
-| Device profile (`galaxy-s25-fe`) | Done, host-tested: detection, 2D display defaults, CPU placement |
-| Hardware baseline | Read on an `SM-S731B`: CPU, GPU, panel, input, kernel features ([details](docs/devices/s25-fe.md)) |
-| OneOS app offers iOS on the S25 FE | Works: the "iOS 27" card on an SM-S731B |
-| Runtime | OneOS downloads it from this repository’s releases with "Get the runtime" |
-| iOS 27.2.1 image | Made on the phone by the app (24B156) |
-| Boot (2D, CPU-composited) | Works: lock screen on SM-S731B; posts in under 4 ms since the CFMS stand-in |
-| Touch, side buttons, audio, battery | Activity verified in the session logs |
-| Return to One UI | In-place return verified by request and by holding Volume Up + Volume Down; temporary root survived |
-| GPU acceleration (Xclipse 940) | Experimental Metal reaches the iOS logo. First content at about two minutes from runtime startup. The phone still heats up and the Metal Lock Screen is unverified |
+| Area | Status | Notes |
+|---|---|---|
+| Device profile (`galaxy-s25-fe`) | Works | Strict `SM-S731` / `r13s` / `s5e9945` match; 2D display defaults, 10-core Exynos CPU placement & cluster thermals |
+| OneOS Android app (`app/`) | Works | In-tree in `main`; offers the **iOS 27** card on `SM-S731B`, downloads releases from this repo, includes in-app updater |
+| iOS 27.2.1 image (`24B156`) | Works | Built on the phone directly from Apple's servers (18.3 GB on disk) |
+| 2D boot (CPU-composited) | Works | Reaches the Lock Screen on `SM-S731B`; CFMS stand-in fixes Samsung's 5-second SurfaceFlinger stall (< 4 ms posts) |
+| Touch, side buttons, audio, battery | Works | Activity verified in session logs; One UI audio volume restored on return |
+| Return to One UI | Works | In-place return via **Volume Up + Volume Down** (3 s) or `oneios-tool phone return`; temporary KernelSU root survives |
+| Metal GPU (Xclipse 940 / radeonsi) | Experimental | Reaches the iOS logo (~2 min to first content); `memfd` + `gpu-userptr` + `ram-split` + shader stage reuse & disk cache in `main`; Lock Screen unverified |
 
-The device page, [docs/devices/s25-fe.md](docs/devices/s25-fe.md), has the measured facts, the chosen defaults and
-the open questions.
+Full hardware measurements, chosen defaults, and GPU bring-up details: [docs/devices/s25-fe.md](docs/devices/s25-fe.md).
+
+---
 
 ## How it works
 
-iOS needs Apple's XNU kernel, so obviouslydarwin runs a source-built **XNU 12377** as an ordinary Linux process
-(`xnuhost`, written in Rust) on top of One UI's kernel:
+iOS userland requires Apple's XNU kernel. obviouslydarwin runs a source-built **XNU 12377** as an ordinary Linux
+userspace process (`runtime/xnuhost`, written in Rust) on top of One UI's kernel:
 
-- **Nothing flashed.** The iOS image set is a folder beside One UI; One UI's kernel and partitions stay as they are.
-- **Hardware bridges.** `xnuhost` gives iOS a virtual machine backed by the phone's real hardware: display, touch,
-  audio, Wi-Fi, Bluetooth and haptics.
-- **Return to One UI.** Hold **Volume Up + Volume Down** to request an in-place return. The S25 FE return test used
-  `oneios-tool phone return`. `xnuhost` never grabs the side keys exclusively, runs realtime threads, or writes to
-  `/sys/power`.
+- **Zero flashing:** The iOS image set lives in a directory beside One UI; One UI's kernel and partitions stay untouched.
+- **Hardware bridges:** `xnuhost` exposes a virtual machine backed by the S25 FE's real hardware: display (with Samsung
+  CFMS stand-in), evdev touch and side keys, AAudio, Wi-Fi, Bluetooth, haptics, and experimental Xclipse 940 (`sgpu` /
+  `amdgpu` + Mesa `radeonsi`) GPU acceleration.
+- **Safe return to One UI:** Hold **Volume Up + Volume Down** for 3 seconds to return in place to One UI. `xnuhost`
+  never grabs side keys exclusively, never runs realtime threads, and never writes `/sys/power`.
 
-More: [architecture](docs/architecture.md), [runtime switches](docs/switches.md), [GPU stack](docs/gpu.md),
-[hardware bridges](docs/hardware.md).
+[Architecture](docs/architecture.md) · [Runtime switches & boot-args](docs/switches.md) · [GPU stack](docs/gpu.md) · [Hardware bridges](docs/hardware.md)
+
+---
 
 ## Requirements
 
-- **Phone:** Galaxy S25 FE. The tested model is `SM-S731B` (`r13s`, Exynos 2400).
-- **Root:** KernelSU on the running One UI system. Temporary root worked with a locked bootloader on the tested
-  phone. Root has to be active when switching.
-- **Storage:** Allow about 36 GB free to build the image. The completed iOS 27.2.1 image set measured 18.3 GB.
-  [Device measurements](docs/devices/s25-fe.md#verified-on-the-phone)
-- **Setup:** Wi-Fi and a charger.
+- **Phone:** Samsung Galaxy S25 FE (`SM-S731B`, `r13s`, Exynos 2400).
+- **Root:** KernelSU on the running One UI system (temporary root on a locked bootloader works; root must be active when switching).
+- **Storage:** About 36 GB free while building the image; the finished iOS 27.2.1 (`24B156`) image set uses ~18.3 GB.
+- **Setup:** Wi-Fi and a charger for the initial download and prelink.
 
-The iOS system files are downloaded directly from Apple's servers on the phone. **No Apple files are in this
+iOS system files are downloaded directly from Apple's CDN on the phone. **No Apple files are distributed in this
 repository or its releases.**
+
+---
 
 ## Install
 
-1. Download `OneOS-oneios-*-debug.apk` from the [latest release](https://github.com/obviouslyvoid/obviouslydarwin/releases/latest)
-   and install it on the rooted S25 FE (grant it root).
-2. Open the **iOS 27** card, then **Get the runtime** and **Make iOS image** (downloaded from
-   Apple on the phone).
-3. **Switch to iOS**. Hold **Volume Up + Volume Down** to return to One UI.
+1. Download `OneOS-oneios-*-od-debug.apk` from the [latest release](https://github.com/obviouslyvoid/obviouslydarwin/releases/latest)
+   and install it on your rooted S25 FE (grant root).
+2. Open the **iOS 27** card in OneOS, tap **Get the runtime**, then **Make iOS image** (downloads iOS 27.2.1 from
+   Apple and prelinks XNU locally on the phone).
+3. When a newer runtime ships an updated XNU kernel, run **Update the kernel** in the app.
+4. Tap **Switch to iOS**. Hold **Volume Up + Volume Down** for 3 seconds at any time to return to One UI.
 
-How releases are made: [docs/releases.md](docs/releases.md).
+Runtime and kernel options can be tuned in the OneOS **Switches** screen or `/data/local/tmp/oneios/config/xnuhost.conf`
+([docs/switches.md](docs/switches.md)). Release packaging details: [docs/releases.md](docs/releases.md).
+
+---
+
+## Known issues
+
+- **Metal GPU acceleration is experimental:** Xclipse 940 (`radeonsi` + `metal-amd`) is under active bring-up. Default
+  sessions stay on `gpu=2d` (CPU composition) until Metal reaches the Lock Screen reliably.
+- **Heat and boot time:** Sessions run warm and cold boots take longer than on Snapdragon/KGSL devices. Ongoing work
+  (`memfd` + `ram-split` + `gpu-userptr`, shader disk cache, Exynos cluster thermals, `oneios-fault-around=8`) targets
+  both.
+- **Direct DRM/KMS takeover (`display=drm`):** The S25 FE panel lives on `/dev/dri/card1` (`exynos_drm`) and has not
+  yet been verified on hardware; sessions use the SurfaceFlinger display helper with the CFMS stand-in.
+
+---
 
 ## Build from source
 
-Linux x86_64 with Rust 1.95+, Android NDK 28.2, and the `aarch64-linux-android` and `aarch64-unknown-none` targets.
-See [docs/building.md](docs/building.md) for the full toolchain requirements.
+Linux x86_64 with Rust 1.95+, Android NDK `28.2.13676358`, and the `aarch64-linux-android` and `aarch64-unknown-none`
+targets. See [docs/building.md](docs/building.md) for the full setup.
 
 ```sh
 cargo build --release --manifest-path tools/oneios-tool/Cargo.toml
 T=tools/oneios-tool/target/release/oneios-tool
 
-# Everything: kernel, runtime, guest helpers, package and image.
+# Everything: kernel, runtime, guest helpers, package, and image
 $T build all --profile 24B156
 
-# Or one stage at a time: fetch, kernel, runtime, guest, helpers, package, image.
-$T build image --help
+# Or one stage at a time: fetch, kernel, runtime, guest, helpers, package, image
+$T build package --help
 ```
 
-Tools, phone paths and protocol names keep OneiOS's `oneios` prefix (`oneios-tool`, `/data/local/tmp/oneios`,
-`oneios-*` boot arguments), so obviouslydarwin stays compatible with OneiOS's runtime, kernel and app.
+To build the Android app (`app/`):
+
+```sh
+cd app && scripts/build-guest-manager.sh --debug && cd app-android && ./gradlew assembleFullDebug
+```
+
+Tools, phone paths, and protocol names keep OneiOS's `oneios` prefix (`oneios-tool`, `/data/local/tmp/oneios`,
+`oneios-*` boot args) to preserve ABI compatibility with OneiOS.
+
+---
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [`runtime/`](runtime) | `xnuhost`, the loader, the display helper, hardware bridges, switches and packaging |
-| [`kernel/`](kernel) | Hosted XNU build, the `oneios-hosted` patch series, prelink scripts |
+| [`runtime/`](runtime) | `xnuhost`, loader, display helper (with CFMS stand-in), hardware bridges, switches, packaging |
+| [`kernel/`](kernel) | Hosted XNU build, `oneios-hosted` patch series, prelink scripts |
 | [`drivers/`](drivers) | iOS-side drivers for the host bridges |
-| [`userland/`](userland) | iOS userland tweaks, Metal and camera plug-ins |
+| [`userland/`](userland) | iOS userland tweaks, Metal (`metal/`, `metal-amd/`) and camera plug-ins |
 | [`tools/`](tools) | `oneios-tool` (build and phone CLI), desktop GUI, hardware probes |
 | [`profiles/`](profiles) | IPSW manifests and per-device host records |
 | [`scripts/`](scripts) | Image assembly, phone helpers, release pipeline |
-| [`app/`](app), [`oneos/`](oneos) | The OneOS app (submodule) and the switch ABI |
-| [`docs/`](docs) | Reference documentation; device pages in [`docs/devices/`](docs/devices) |
+| [`app/`](app), [`oneos/`](oneos) | The OneOS Android app (in-tree) and the switch ABI |
+| [`docs/`](docs) | Reference documentation; S25 FE page in [`docs/devices/s25-fe.md`](docs/devices/s25-fe.md) |
 
-[AGENTS.md](AGENTS.md) has the rules for working on this repository, for people and AI agents.
+Read [AGENTS.md](AGENTS.md) before contributing (applies to both humans and AI agents).
 
-## Other devices
+<details>
+<summary>Other devices kept in the tree for upstream merge compatibility</summary>
 
-obviouslydarwin’s development and documented phone testing focus on the Galaxy S25 FE. The other phones’ host
-rows remain so OneiOS changes can merge cleanly. OneOS can still offer iOS on phones that match those rows.
-For releases and test results for those phones, see [OneiOS](https://github.com/akshaynexus/OneiOS#devices).
+obviouslydarwin focuses exclusively on the **Galaxy S25 FE**. Other phones' host rows remain so upstream OneiOS
+changes merge cleanly; for releases and status on those devices, see [OneiOS](https://github.com/akshaynexus/OneiOS#devices).
+Reference device notes kept here for S25 FE work:
+[Galaxy S24 Ultra](docs/hardware.md) (reference defaults),
+[Galaxy A55 / A56](docs/devices/a56-gpu.md) (other Xclipse GPUs),
+[Galaxy S25](docs/devices/s25.md) (same-generation Samsung services).
 
-This repository keeps these device notes because the S25 FE work uses them:
+</details>
 
-| Device | Why it is here |
-|---|---|
-| Galaxy S24 Ultra (Snapdragon), OneiOS's main device | The reference for the runtime's defaults: [hardware.md](docs/hardware.md), [s24u-firmware-mining.md](docs/devices/s24u-firmware-mining.md), [performance](docs/devices/s24-ultra-performance-validation.md), [display and thermals](docs/devices/s24-fps-heat-camera.md) |
-| Galaxy A55, A56 (Exynos, Xclipse 530 / 540) | The other Xclipse GPUs; a contributor reports the A55 reaching the UI with Metal over Vulkan: [a55.md](docs/devices/a55.md), [a56.md](docs/devices/a56.md), [a56-gpu.md](docs/devices/a56-gpu.md) |
-| Galaxy S25 (Snapdragon) | The same generation of Samsung services and display stack: [s25.md](docs/devices/s25.md) |
+---
 
 ## Credits
 
-obviouslydarwin is built on **[OneiOS](https://github.com/akshaynexus/OneiOS)** by akshaynexus and its
-contributors, which in turn builds on [OneOS](https://github.com/fahadalijaved/OneOS),
-[UniXNU](https://github.com/UniXNU/UniXNU), [Droid-VM](https://github.com/Droid-VM),
-[metal2vulkan](https://github.com/steelbrain/metal2vulkan), [Mesa](https://gitlab.freedesktop.org/mesa/mesa) and
-many community ports. The full list, with commit-by-commit attribution, is in [CREDITS.md](CREDITS.md); upstream pins
-and licenses are in [docs/references.md](docs/references.md).
+obviouslydarwin is built on **[OneiOS](https://github.com/akshaynexus/OneiOS)** by akshaynexus and contributors, which
+builds on [OneOS](https://github.com/fahadalijaved/OneOS), [UniXNU](https://github.com/UniXNU/UniXNU),
+[Droid-VM](https://github.com/Droid-VM), [metal2vulkan](https://github.com/steelbrain/metal2vulkan),
+[Mesa](https://gitlab.freedesktop.org/mesa/mesa), and community ports. Full attribution is in [CREDITS.md](CREDITS.md);
+upstream pins and licenses are in [docs/references.md](docs/references.md).
 
 ## License
 
 The project's own code is under the **MIT License** ([LICENSE](LICENSE)). Third-party and upstream components,
-including the XNU patches under APSL-2.0 in `kernel/` and the drivers and renderers listed in
+including the XNU patches under APSL-2.0 in `kernel/` and the drivers/renderers listed in
 [docs/references.md](docs/references.md) and [kernel/NOTICE.kernel](kernel/NOTICE.kernel), keep their own licenses.
 
-obviouslydarwin is an independent open-source project, not affiliated with Apple Inc., Samsung Electronics or the
+obviouslydarwin is an independent open-source project, not affiliated with Apple Inc., Samsung Electronics, or the
 OneiOS project.

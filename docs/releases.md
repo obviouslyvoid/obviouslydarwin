@@ -15,9 +15,9 @@
 
 ## obviouslydarwin releases
 
-obviouslydarwin publishes its own releases on `obviouslyvoid/obviouslydarwin`. The OneOS app (branch `app`) reads
-runtime packages, kernels and app updates from there (`OneiosReleases.REPO`) and the device list from `main`'s
-`devices.json`. A release holds:
+obviouslydarwin publishes its own releases on `obviouslyvoid/obviouslydarwin`. The OneOS app (in-tree at `app/` on
+`main`) reads runtime packages, kernels and app updates from there (`OneiosReleases.REPO`) and the device list from
+`main`'s `devices.json`. A release holds:
 
 | Asset | Built from |
 |---|---|
@@ -219,12 +219,14 @@ from `KERNEL_MORE_DIRS` and `METAL_MORE_DIRS` (its header); `scripts/release/rel
 
 ## Versions
 
-- `N.N.N` (semantic versioning) for releases, `N.N.N-suffix` for pre-releases (`0.1.0-rc1`); the tag is `v` + version.
+- `MAJOR.MINOR.PATCH` (strict semantic versioning, enforced by `oneios-package`) for releases, and
+  `MAJOR.MINOR.PATCH-(dev|rc|alpha|beta).N` for pre-releases/dev builds (`0.1.84-dev.1`, `0.1.84-rc.1`; `-ci`/`-test`
+  for CI/tests only); the tag is `v` + version. Ad-hoc names (`fe6`, `0.1.74-uf1`) are refused at package time.
 - A tag push is the whole release: the tag fires `release.yml` and every job after it runs by itself; a hand
   `workflow run` dispatch only picks the runtime or the APK alone.
-- The APK's versionName and versionCode need no hand bump: `app-android/app/build.gradle.kts` reads the fork's git
-  history (the commits since OneiOS 0.1.10's fork commit on top of 143 for the code, the same count in the name's
-  patch number), and the apk step only checks the code grew past 143 (`AppUpdate` compares codes).
+- The APK's versionName and versionCode need no hand bump: `app/app-android/app/build.gradle.kts` counts commits
+  touching `app/` since the in-tree fold (`fd12d801`) on top of 312 for `versionCode`, and formats `versionName` as
+  `0.5.<183 + count>-od` (`AppUpdate` compares codes and accepts `-od` assets).
 - The CI caches the pinned NDK, the Rust toolchain and cargo between runs (`actions/cache`): the first run after a
   change to the pin or `Cargo.lock` saves them, the next runs restore in seconds and skip the installs.
 - 0.x while nothing boots. The minor number goes up when the session ABI, the image format or the kernel-to-booter
