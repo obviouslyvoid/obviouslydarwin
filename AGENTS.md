@@ -59,9 +59,9 @@ Full hardware measurements, host row defaults, and current Metal blockers are in
 
 ## Hard rules
 
-- **Fix, do not only probe.** Every commit and phone boot must be a real fix (or a fix plus a lasting tool). Never build
-  a one-boot log-only probe just to "see what happens". Start from existing logs (`out/`, `oneios-tool log summary`,
-  `oneios-tool ioslog`), trace the cause in code, and fix it.
+- **Fix, do not only probe (when debugging runtime/kernel/GPU issues).** Every debugging build and phone boot must test
+  a real fix (or a fix plus a lasting tool). Never build a one-boot log-only probe just to "see what happens". Start
+  from existing logs (`out/`, `oneios-tool log summary`, `oneios-tool ioslog`), trace the cause in code, and fix it.
 - **No Apple files in git or in releases.** IPSWs, cryptexes, kernelcaches, `kernel.kc`, image sets, and device trees
   stay in `out/` and `inputs/` (gitignored). `oneios-tool build package` and `.github/scripts/check-tracked-files.sh`
   refuse them.
@@ -130,7 +130,8 @@ Full hardware measurements, host row defaults, and current Metal blockers are in
 ## Git and releases
 
 - Remotes: `origin` is `obviouslyvoid/obviouslydarwin`; `upstream` is `akshaynexus/OneiOS.git`. Merge/cherry-pick
-  upstream deliberately (skip commits upstream backported from us).
+  upstream deliberately: when upstream adapted a commit from us, compare the diffs before deciding — adopt any cleaner
+  implementation, rollback flag, or tests if upstream improved on ours, and skip only when our tree is already ahead.
 - **Commit your own work** as soon as it is checked, using explicit file paths (never `git add -A`). Verify with
   `git status --short` and `git log -1 --stat`.
 - Use the GitHub no-reply commit email; never put a personal email in commits or external requests.
