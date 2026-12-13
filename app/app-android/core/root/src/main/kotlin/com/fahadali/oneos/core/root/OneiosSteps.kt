@@ -159,7 +159,7 @@ object OneiosSteps {
             built -> Step(Id.KERNEL, State.TODO, "Built; putting it in the image set")
             toolFailed(ToolFlow.KERNEL) -> Step(Id.KERNEL, State.FAILED, tool.failure!!.title, reason = tool.failure.line, log = Log.TOOL)
             current -> Step(Id.KERNEL, State.DONE, "kernel.kc is this runtime's ($imageKernel)")
-            st?.runtimeKernel == null || i.expectedKernel == null -> Step(Id.KERNEL, State.WAITING, "This runtime carries no kernel for this iOS build: update the runtime first")
+            st.runtimeKernel == null || i.expectedKernel == null -> Step(Id.KERNEL, State.WAITING, "This runtime carries no kernel for this iOS build: update the runtime first")
             imageKernel == null -> Step(Id.KERNEL, State.TODO, "kernel.kc was staged before kernel tracking: build it from this runtime")
             else -> Step(Id.KERNEL, State.TODO, "kernel.kc is $imageKernel; this runtime's is ${i.expectedKernel}")
         }
