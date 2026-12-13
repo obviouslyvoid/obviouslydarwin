@@ -19,7 +19,8 @@ Galaxy devices, see the [OneiOS device list](https://github.com/akshaynexus/Onei
 ## Status
 
 **In development.** iOS 27.2.1 (`24B156`) boots to the Lock Screen on the Galaxy S25 FE with CPU composition (2D) and
-returns to One UI in place. Xclipse 940 Metal GPU acceleration is experimental.
+returns to One UI in place. Experimental Xclipse 940 Metal GPU acceleration also reaches the Lock Screen and Settings
+with working touch.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -29,7 +30,7 @@ returns to One UI in place. Xclipse 940 Metal GPU acceleration is experimental.
 | 2D boot (CPU-composited) | Works | Reaches the Lock Screen on `SM-S731B`; CFMS stand-in fixes Samsung's 5-second SurfaceFlinger stall (< 4 ms posts) |
 | Touch, side buttons, audio, battery | Works | Activity verified in session logs; One UI audio volume restored on return |
 | Return to One UI | Works | In-place return via **Volume Up + Volume Down** (3 s) or `oneios-tool phone return`; temporary KernelSU root survives |
-| Metal GPU (Xclipse 940 / radeonsi) | Experimental | Reaches the iOS logo (~2 min to first content); `memfd` + `gpu-userptr` + `ram-split` + shader stage reuse & disk cache in `main`; Lock Screen unverified |
+| Metal GPU (Xclipse 940 / radeonsi) | Experimental | Reaches the Lock Screen and Settings with working touch; `memfd` + `gpu-userptr` + `ram-split`, shader stage reuse & disk cache, and Xclipse 940 MGFX2 SH/scratch fixes in `main` |
 
 Full hardware measurements, chosen defaults, and GPU bring-up details: [docs/devices/s25-fe.md](docs/devices/s25-fe.md).
 
@@ -79,8 +80,9 @@ Runtime and kernel options can be tuned in the OneOS **Switches** screen or `/da
 
 ## Known issues
 
-- **Metal GPU acceleration is experimental:** Xclipse 940 (`radeonsi` + `metal-amd`) is under active bring-up. Default
-  sessions stay on `gpu=2d` (CPU composition) until Metal reaches the Lock Screen reliably.
+- **Metal GPU acceleration is experimental:** Xclipse 940 (`radeonsi` + `metal-amd`) reaches the Lock Screen and
+  Settings with working touch, and is under active bring-up for rendering accuracy, stability, and performance. Default
+  sessions stay on `gpu=2d` (CPU composition) until Metal is fully stable.
 - **Heat and boot time:** Sessions run warm and cold boots take longer than on Snapdragon/KGSL devices. Ongoing work
   (`memfd` + `ram-split` + `gpu-userptr`, shader disk cache, Exynos cluster thermals, `oneios-fault-around=8`) targets
   both.

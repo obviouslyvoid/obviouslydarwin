@@ -454,4 +454,20 @@ charger, and every run starts at a battery of 34 to 36 °C.
   - Surfaces: every IOSurface texture was still a CPU copy in that boot (`wired IOSurface 0`), because the buffer
     handoff was refused (456 `no dma-bufs on Darwin`). Fixed since (in-process handoff, [gpu.md](../gpu.md#textures-over-buffers-and-the-framebuffer-format)),
     staged, `[U]` not booted.
+- `[F]` Booted 2026-12-13 with runtime `0.1.84-dev.1` (kernel `529782de4370`, OneOS `0.5.185-od`, per-blob userptr windows,
+  Metal enabled): reached the iOS 27.2.1 (`24B156`) Lock Screen and Settings with working touch for the first time under
+  Metal. Before the session ended in a full phone reboot when opening Settings -> General, the Lock Screen clock showed
+  rendering glitches, the screen repeatedly went black and returned, and performance lagged 2D.
+  - `power_off_reset_reason.txt` and `lastkmsg.log` identified a `DP` `SError` (`ITMON Report (READ) CPU4 -> G3D_P1`)
+    during `GPU reset(273)` after 39 consecutive `sgpu` resets in 130 s: 37× `gfx_v10_0_priv_reg_irq` (`Illegal register
+    access in command stream`) halting at `PKT3_SET_SH_REG` for `R_00B21C_SPI_SHADER_PGM_RSRC3_GS` (`0x087 -> 0x08a`) and
+    `R_00B204_SPI_SHADER_PGM_RSRC4_GS` (`0x081 -> 0x08b`) from `SpringBoard` and `iconservicesagent`, plus 3×
+    `GCVM_L2_PROTECTION_FAULT` (`TCP`, `RW: 1`) when spilling shaders such as RenderBox `uber_vertex` ran without
+    `SPI_GFX_SCRATCH_BASE_LO/HI` programmed.
+  - `userland/metal-amd/patches/mesa/0011-amdgpu-xclipse940-scratch-and-sh-guards.patch` suppresses both GS CU-mask SH
+    writes on `gfx11_shader_core`, enables `has_scratch_base_registers` (emitting `SPI_GFX_SCRATCH_BASE_LO/HI` and
+    dropping the GFX10 `scratch_offset` SGPR in `si_shader_args.c`), disables `has_kernelq_reg_shadowing` and
+    `v_permlane64_b32`, and restores 12-bit signed (`-2048..2047`) ACO scratch/global immediate offsets (matching
+    `JimVulkan/radv-xclipse`). Host-tested (`metal-amd/host-test.sh`, `air/host-test.sh`) and staged for verification;
+    `[U]` on-device retest pending.
 - `[F]` A Fedora 45 guest reached its serial console using `/dev/kvm` with root. Hosted XNU is the supported configuration. `[U]` The optional [KVM backend](../gunyah.md) has yet to boot XNU on the S25 FE.
