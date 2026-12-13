@@ -132,6 +132,8 @@ Full hardware measurements, host row defaults, and current Metal blockers are in
 - Remotes: `origin` is `obviouslyvoid/obviouslydarwin`; `upstream` is `akshaynexus/OneiOS.git`. Merge/cherry-pick
   upstream deliberately: when upstream adapted a commit from us, compare the diffs before deciding — adopt any cleaner
   implementation, rollback flag, or tests if upstream improved on ours, and skip only when our tree is already ahead.
+- **Inspect `git status` before starting work.** Never revert, overwrite, discard, or accidentally commit unrelated
+  changes made by the user or another agent.
 - **Commit your own work** as soon as it is checked, using explicit file paths (never `git add -A`). Verify with
   `git status --short` and `git log -1 --stat`.
 - Use the GitHub no-reply commit email; never put a personal email in commits or external requests.
