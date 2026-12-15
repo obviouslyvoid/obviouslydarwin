@@ -1,4 +1,6 @@
-IMPORTANT: This project is deprecated! Due to how hosted XNU works, how complicated this project is, and the many issues it has, I have decided to focus on another implementation. I am currently working on iOS booting through KVM on the S25 FE. A new repository will appear soon, and that repository will be linked here. Anything below may be outdated, and no support is provided anymore.
+# IMPORTANT:
+
+This project is deprecated! Due to how hosted XNU works, how complicated this project is, and the many issues it has, I have decided to focus on another implementation. I am currently working on iOS booting through KVM on the S25 FE. A new repository will appear soon, and that repository will be linked here. Anything below may be outdated, and no support is provided anymore.
 
 # obviouslydarwin
 
